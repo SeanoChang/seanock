@@ -6,6 +6,34 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.17.0 (2026-12-02)
+
+Added:
+
+- A second workflow, `.github/workflows/claude-review.yml`, that runs after
+  each push to `main` and on demand. It reports what the tests cannot see and
+  blocks nothing, since the push has already landed.
+- **Link check.** `.github/scripts/link_check.py` finds relative links and
+  heading anchors in the tracked Markdown that point at nothing. It runs
+  offline and costs nothing. Links in code spans and fenced code are skipped,
+  and so is any `templates/` folder. `tests/test_link_check.py` covers it,
+  and CI runs that test with the rest of `tests/`.
+- **Claude review.** `.github/scripts/claude_review.py` sends one request to
+  Claude Opus 5.5 with the diff of the push, the list of tracked paths, and
+  the rules, workers, skill instructions, commands, README, architecture
+  document, decision records, settings template and manifest. It asks for
+  contradictions, drift, dangling references and ambiguous rules, in a fixed
+  JSON shape. `docs/known-limits.md` is left out for size; a change to it
+  still arrives in the diff. A run is about 100K tokens in, which is about
+  $0.40 to $0.70 at list price. On a safety decline, the API re-runs the
+  request on a fallback model.
+- The report goes to the run summary. When the link check or the review
+  finds something, the job opens an issue titled "Claude review", or
+  comments on the one that is open.
+- The workflow needs the repository secret `ANTHROPIC_API_KEY`. Without it,
+  the link check still runs and the review step says it was skipped. The
+  job may write issues and only read the repo.
+
 ## 0.16.0 (2026-11-20)
 
 Added:

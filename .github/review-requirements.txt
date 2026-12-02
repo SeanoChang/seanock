@@ -1,0 +1,4 @@
+# Packages for .github/scripts/claude_review.py, which the claude-review
+# workflow runs after each push to main. The repo's tests do not need them.
+anthropic==2.9.0
+pydantic==2.14.3

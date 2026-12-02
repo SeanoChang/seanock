@@ -23,6 +23,7 @@ here.
 | Mods        | `config/claude/mods/`                 | Changes to the Claude Code interface            |
 | Status line | `config/claude/statusline-command.sh` | Three lines under the prompt                    |
 | Tests       | `tests/`, and beside each hook and skill | Run by `.github/workflows/ci.yml`            |
+| Review      | `.github/workflows/claude-review.yml` | After each push to `main`: a link check and a Claude review of the harness |
 
 The harness has one version, in [`VERSION`](VERSION). Each pull request into
 `dev` raises its middle number by one (or, when you name it a major step, the

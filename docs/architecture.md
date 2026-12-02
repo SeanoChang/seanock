@@ -62,6 +62,7 @@ hook. Every other step is a rule that the agent must follow.
 | Mods        | `config/claude/mods/` (2 folders)     | Their own tests, not run in CI    |
 | Status line | `config/claude/statusline-command.sh` | `tests/test_harness_version.py`   |
 | CI          | `.github/workflows/ci.yml`            | The merge-gate hook reads it      |
+| Review      | `.github/workflows/claude-review.yml` | `tests/test_link_check.py` (link check only) |
 | Install     | `install.sh`, `manifest.txt`          | `tests/test_install_manifest.py`  |
 
 The [README](../README.md) says what each part does. The status line has two
@@ -76,6 +77,15 @@ Five hooks are wired in the settings template: `merge-gate.py` on
 `floor-guard.py` and `comment-check.py` run on demand. The floor guard and
 the comment check read a repo they do not trust, so they call git plumbing
 only and treat every git warning as a failure.
+
+A second workflow, `claude-review.yml`, runs after each push to `main`, so
+after each release pull request. It is not a check: it blocks nothing and the
+merge-gate hook never sees it. A link check runs offline. Then one Claude Opus
+5.5 request reads the release diff with the rules, workers, skill instructions
+and docs, and lists contradictions, drift, dangling references and ambiguous
+rules. Findings go to the run summary and to one open issue titled "Claude
+review". The review needs the repository secret `ANTHROPIC_API_KEY` and costs
+about $0.40 to $0.70 a run.
 
 The reasons for the main choices are in [decisions/](decisions/), one short
 record each. Minor findings that were logged and not fixed are in
