@@ -1,0 +1,129 @@
+# Reads the harness after each push to main (a merged release pull request)
+# and reports what the tests cannot see.
+#
+#   1. Link check. Every relative link and heading anchor in the Markdown files
+#      must resolve. Offline and free: .github/scripts/link_check.py.
+#   2. Claude review. One Claude Opus 5.5 request reads the release diff, the
+#      rules, the workers, the skill instructions and the docs, and lists
+#      contradictions, drift, dangling references and ambiguous rules:
+#      .github/scripts/claude_review.py. About $0.40 to $0.70 a run.
+#
+# Nothing here blocks or changes code: the push has already landed. The report
+# goes to the run summary. When either step finds something, the job opens an
+# issue titled "Claude review", or adds a comment to the one already open.
+# Close the issue when its findings are dealt with.
+#
+# Setup: add the repository secret ANTHROPIC_API_KEY (Settings > Secrets and
+# variables > Actions). Without it the link check still runs and the review
+# step says it was skipped. Run it by hand from the Actions tab
+# (workflow_dispatch) to review the current main.
+name: claude-review
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read the repo, write one issue. No other write access.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: claude-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      # Each action is pinned to a commit, as in ci.yml.
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 100
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Link check
+        id: links
+        run: |
+          set +e
+          python3 .github/scripts/link_check.py > links.txt
+          status=$?
+          cat links.txt
+          echo "broken=$([ $status -ne 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Install the review packages
+        if: env.HAS_KEY == 'true'
+        run: python3 -m pip install -r .github/review-requirements.txt
+
+      - name: Claude review
+        id: claude
+        if: env.HAS_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The push's `before` commit; empty on a manual run, where the script
+          # compares with the parent of HEAD.
+          BEFORE: ${{ github.event.before }}
+        # The script writes findings=<count> to $GITHUB_OUTPUT.
+        run: python3 .github/scripts/claude_review.py --base "$BEFORE" --head HEAD --out review.md
+
+      - name: Say that the review was skipped
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::ANTHROPIC_API_KEY is not set, so the Claude review was skipped."
+
+      - name: Write the report
+        id: report
+        if: always()
+        env:
+          BROKEN: ${{ steps.links.outputs.broken }}
+          FINDINGS: ${{ steps.claude.outputs.findings }}
+        run: |
+          {
+            echo "## Claude review"
+            echo
+            echo "Commit \`${GITHUB_SHA::7}\` on main. [This run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            echo
+            echo "### Link check"
+            echo
+            echo '```'
+            cat links.txt 2>/dev/null || echo "The link check did not run."
+            echo '```'
+            echo
+            if [ -f review.md ]; then
+              cat review.md
+            elif [ "$HAS_KEY" = true ]; then
+              echo "The Claude review failed. See the job log."
+            else
+              echo "The Claude review was skipped: the secret ANTHROPIC_API_KEY is not set."
+            fi
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$BROKEN" = true ] || [ "${FINDINGS:-0}" -gt 0 ]; then
+            echo "notify=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the issue
+        if: always() && steps.report.outputs.notify == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --author "app/github-actions" --search 'in:title "Claude review"' \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file report.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Claude review" --body-file report.md
+          fi
