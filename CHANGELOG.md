@@ -6,6 +6,24 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.20.0 (2026-12-09)
+
+Changed:
+
+- `verifier.md` and `adversary.md`: for each Important finding, the report
+  names the bug class and says where else that cause can occur, the places
+  checked and the places not checked. The Codex forms of both carry the
+  same text.
+- `review-merge`: a fix is a change of its own. It gets the test that fails
+  first, a search for the cause in other places, and its own check, before
+  the reviewer is resumed.
+- `delegate`: the `Files:` line of a brief names also the tests, the
+  checkers and the built files that the change must update.
+- The source is one month of transcripts: about half of the Important
+  findings of failed re-checks were defects that a fix brought in, and 11 of
+  16 builder reports that ended partial or blocked stopped at a file the
+  brief did not name. Both new rules are lines that only Claude loads.
+
 ## 0.19.0 (2026-12-09)
 
 Changed:
