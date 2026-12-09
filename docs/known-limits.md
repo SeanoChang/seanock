@@ -3280,6 +3280,20 @@ Not tested:
   backticks fails with "has no row for"; a wrong saved level fails with a
   message that ends "With no saved level". Both still fail.
 
+- From the adversary pass on 0.18.0 (`review-checks.py`):
+  - `--timeout` limits each check. It does not limit the two `git rev-parse`
+    calls that read the commit, and it does not reach the comment check,
+    which has a limit of its own (100 s).
+  - At the time limit only the check is stopped, not a process that the
+    check started.
+  - A `--timeout` too large for the system ends the command with exit 1 and
+    an `OverflowError`, not with a message.
+  - In CI the base is `origin/<branch>`. A tag of that name in the repo is
+    read in its place. `refs/remotes/origin/<branch>` would name the branch
+    only.
+  - Present before 0.18.0: `~/.claude/hooks` links into the main checkout,
+    so the checks a verifier runs are those of whatever that checkout has.
+
 ### Not tested
 
 - A run on GitHub: that `fetch-depth: 0` gives the job `origin/<base>`, and
@@ -3288,6 +3302,7 @@ Not tested:
 - Other repos. Their CI does not run the checks.
 - Windows, and a tree on a disk that is not case-sensitive in a way that
   differs from the floor guard's own tests.
+
 ## Rules that load on demand (`review-merge`, `delegate`, 2026-12-09)
 
 ### By design
@@ -3368,5 +3383,4 @@ Not tested:
 - Any model but Sonnet in the live tests (3 sessions, run on 2026-12-09:
   the control wrote no merge command, and both loads came before the write).
 - Whether the shorter `CLAUDE.md` changes what sessions do in other ways.
-  `evals/review_stats.py --split` can compare the review numbers before and
-  after.
+  No number in the repo compares the reviews before and after this change.

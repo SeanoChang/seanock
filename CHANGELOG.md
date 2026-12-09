@@ -6,6 +6,41 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.19.0 (2026-12-09)
+
+Changed:
+
+- The rules for review rounds, pull requests and merges, and the rules for
+  delegation, load on demand. They moved, word for word, from `CLAUDE.md`
+  to two skills: `review-merge` and `delegate`. `CLAUDE.md` keeps the tier
+  table and one line for each skill that says when to load it. A session
+  now loads 10,138 characters of global rules, where it loaded 16,428.
+- Run `./install.sh` after this version is checked out. It links the two new
+  skills into `~/.claude/skills/`. Without the links, `CLAUDE.md` names two
+  skills that a session cannot load, and only the merge gate checks a merge.
+- Six rules that stayed got a short reason: why the outcome is restated, why
+  work goes on between checkpoints, why the design gate comes first, why a
+  stub is not allowed, why only outer boundaries are mocked, and why a
+  refuter reads each finding. Five of them are lines that only Claude loads
+  (`<rule>.why`), so the Codex file did not grow.
+- The Codex file `AGENTS.md` still holds every rule, each word for word as
+  before. The build reads the rules from three files now, and stops when a
+  name is in two of them.
+- Decision 0009 records the move and replaces decision 0001.
+
+Fixed:
+
+- The build reads a skill's frontmatter as Claude Code does: the block ends
+  at the first `---` after line 1. A skill file where that is not a line of
+  its own stops the build, and a test holds the same for every skill.
+
+Added:
+
+- Three live tests (`RULES_ON_DEMAND_LIVE=1`, off by default): a session
+  that is asked to merge loads `review-merge` before it writes the steps,
+  a session that is asked to hand work over loads `delegate` before it
+  writes the brief, and a control with no skills writes neither.
+
 ## 0.18.0 (2026-12-09)
 
 Added:
