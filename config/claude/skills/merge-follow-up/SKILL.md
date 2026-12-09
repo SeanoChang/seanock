@@ -10,7 +10,7 @@ that are now behind, reinstall, go on. This skill lets a session see the
 merge itself and do those steps, so the user does not have to type "merged".
 
 This skill never merges a pull request. A task pull request is merged by the
-rules in `CLAUDE.md` (review, CI, the merge gate). A release pull request is
+rules of the `review-merge` skill (review, CI, the merge gate). A release pull request is
 merged by the user.
 
 ## 1. Look
@@ -119,7 +119,7 @@ The user merged a release. Fetch, then read `squashed_release`.
   will conflict. Prepare the repair and **hand the push to the user**. In
   the commands, `<release>` is the event's `base` and `<head_sha>` is its
   `head_sha`, the last commit of the release pull request. `<integration>`
-  is the integration branch of the repo, as `CLAUDE.md` picks it; it is not
+  is the integration branch of the repo, as the `review-merge` skill picks it; it is not
   always the event's `head`, because a release can come from a branch such
   as `release/1.2.0`. Use `<integration>` only when it is a plain name
   (letters, digits and `. _ / -`) and not a release branch; otherwise build

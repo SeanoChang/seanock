@@ -56,8 +56,9 @@
 <!-- adapts: verify.recurs@ae4c79d178 -->
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 
@@ -108,7 +109,7 @@
 
 ### Reviews
 
-<!-- adapts: verify.refuter@39873df4ce -->
+<!-- adapts: verify.refuter@927ede6b71 -->
 - A finding reaches me only after ≥1 refuter in fresh context (a `verifier`
   subagent), on the finder's model or higher. One refuter checks a review's
   whole finding list; release-blocking claims get 2-of-3 refuters of their own.
@@ -165,4 +166,5 @@
   failure scenario, and your confidence. The caller refutes every finding before
   I see it, so report only what you can defend; don't pad the list.
 
-<!-- claude-only: review.merge, delegation.codex -->
+<!-- claude-only: review.merge, delegation.codex, review.load, delegation.load -->
+<!-- claude-only: working.expectation.why, working.checkpoints.why, working.design-gate.why, working.craft.why, verify.checks.why -->

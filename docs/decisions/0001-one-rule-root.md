@@ -2,7 +2,7 @@
 title: One rule root for both harnesses
 date: 2026-11-11
 type: analysis
-status: current
+status: superseded
 ---
 
 # 0001 One rule root for both harnesses

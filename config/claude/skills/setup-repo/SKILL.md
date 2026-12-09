@@ -5,14 +5,15 @@ description: Prepare a repo for the way of working in CLAUDE.md. A read-only scr
 
 # setup-repo
 
-The rules in `CLAUDE.md` assume things about a repo: a branch that takes the
+The global rules (`CLAUDE.md` and the `review-merge` skill) assume things
+about a repo: a branch that takes the
 task pull requests, CI that the merge gate can read, a map that names the
 commands, a file that names the risky paths. In a repo that lacks one of
 them, a rule has nothing to hold on to. This skill finds what is missing and
 fills it.
 
 This skill never merges a pull request. A task pull request is merged by the
-rules in `CLAUDE.md` (review, CI, the merge gate).
+rules of the `review-merge` skill (review, CI, the merge gate).
 
 ## 1. Look
 

@@ -371,7 +371,7 @@ def test_the_plan_template_uses_the_one_theme(browser, scheme, bg):
 
 
 # ── plan pages ──────────────────────────────────────────────────────────────
-# Every agent brief ends with these two lines of the eight-line brief (CLAUDE.md, Delegation).
+# Every agent brief ends with these two lines of the eight-line brief (the `delegate` skill).
 BRIEF_TAIL = [
     "Do not: ask questions, start agents, or run a command that needs approval. Report it instead.",
     "Return: five short lines: Result, Changes, Evidence (the check output), Not covered, Open.",

@@ -58,7 +58,7 @@ verifier.
 | Rules       | `config/claude/CLAUDE.md`             | `tests/test_global_rules.py`      |
 | Codex rules | `config/codex/AGENTS.md`              | `tests/test_codex_rules.py`       |
 | Workers     | `config/claude/agents/` (6 files)     | `tests/test_worker_roles.py`      |
-| Skills      | `config/claude/skills/` (16 folders)  | `tests/test_skill_frontmatter.py` |
+| Skills      | `config/claude/skills/` (18 folders)  | `tests/test_skill_frontmatter.py` |
 | Hooks       | `config/claude/hooks/`                | `config/claude/hooks/tests/`      |
 | Permissions | `config/claude/settings.json.tmpl`    | Not tested                        |
 | Commands    | `config/claude/commands/` (2 files)   | Not tested                        |
@@ -149,6 +149,12 @@ a later record replaces it and says so.
   at once. The status line shows the harness version and marks this state.
 - **A session loads `CLAUDE.md` without its HTML comments.** A rule that sits
   only in a comment is not a rule. The size cap counts the loaded text.
+- **Two groups of rules are not in `CLAUDE.md`.** The rules for review rounds
+  and merges are in the skill `review-merge`, and the rules for delegation
+  are in the skill `delegate` (see
+  [decision 0009](decisions/0009-rules-that-load-on-demand.md)). A session
+  has them only after it loads the skill. `CLAUDE.md` holds the tier table
+  and one line for each skill that says when to load it.
 - **`settings.json` is a rendered copy.** Claude Code writes to the live file,
   so it can differ from the template. `install.sh` stops when it sees that.
 - **The merge gate is not a security boundary.** It checks the normal path,

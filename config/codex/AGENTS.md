@@ -1,6 +1,6 @@
 # Global rules — Sean (Codex)
 
-<!-- Built by build_agents_md.py from ../claude/CLAUDE.md and AGENTS.src.md. Do not edit. -->
+<!-- Built by build_agents_md.py from ../claude/CLAUDE.md, two skills and AGENTS.src.md. Do not edit. -->
 
 ## Which mode you are in
 
@@ -104,8 +104,9 @@
   external search; search externally only for the gap it reports.
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 

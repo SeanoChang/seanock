@@ -3280,6 +3280,20 @@ Not tested:
   backticks fails with "has no row for"; a wrong saved level fails with a
   message that ends "With no saved level". Both still fail.
 
+- From the adversary pass on 0.18.0 (`review-checks.py`):
+  - `--timeout` limits each check. It does not limit the two `git rev-parse`
+    calls that read the commit, and it does not reach the comment check,
+    which has a limit of its own (100 s).
+  - At the time limit only the check is stopped, not a process that the
+    check started.
+  - A `--timeout` too large for the system ends the command with exit 1 and
+    an `OverflowError`, not with a message.
+  - In CI the base is `origin/<branch>`. A tag of that name in the repo is
+    read in its place. `refs/remotes/origin/<branch>` would name the branch
+    only.
+  - Present before 0.18.0: `~/.claude/hooks` links into the main checkout,
+    so the checks a verifier runs are those of whatever that checkout has.
+
 ### Not tested
 
 - A run on GitHub: that `fetch-depth: 0` gives the job `origin/<base>`, and
@@ -3288,3 +3302,85 @@ Not tested:
 - Other repos. Their CI does not run the checks.
 - Windows, and a tree on a disk that is not case-sensitive in a way that
   differs from the floor guard's own tests.
+
+## Rules that load on demand (`review-merge`, `delegate`, 2026-12-09)
+
+### By design
+
+- **The two skills are rule files.** A session loads `review-merge` before a
+  review, a pull request or a merge, and `delegate` before it starts an agent
+  or writes a brief. `CLAUDE.md` keeps the tier table and one line for each
+  skill that says when to load it and why.
+- **The Codex file changed in two sentences only.** Codex has no skill that
+  loads on demand, so `AGENTS.md` still holds every rule, each word for word
+  as before. Its first comment and one sentence now say that the rules are
+  in `CLAUDE.md` and two skills: 34 bytes more.
+- **A reason is a rule of its own, named `<rule>.why`.** The Codex file is at
+  16,326 of its 16,384 bytes, and one project on this machine has an
+  `AGENTS.md` of 16,070 bytes, so the two together are 372 bytes under the
+  32 KiB that Codex reads. The reasons are about 500 bytes. They are lines
+  that only Claude loads. A session reads each as the last sentence of the
+  rule above it, because the comment line between them is not loaded.
+- **Not every kept rule has a reason.** Six got one: five as `.why` lines
+  (expectation, checkpoints, design gate, no stubs, mocks) and one inside
+  the rule (the refuter). The two new pointers say why they load on demand.
+  The safety rule got none: a
+  reason such as "these cannot be taken back" is not true of every item, and
+  a session could read it as a test for when the rule applies. A
+  reason was written only where the repo records it or the rule's own logic
+  gives it. No reason is recorded for the style rules, the attribution rule,
+  the vault rule and the report format, and none was made up.
+
+- **The build ends a skill's frontmatter where Claude Code ends it.** Claude
+  Code 2.1.337 ends the block at the first `---` after line 1, also after a
+  blank or in the middle of a description (the pattern
+  `/^---\s*\n([\s\S]*?)---\s*\n?/` in its bundle). The build takes a skill
+  file only when that first `---` is a line of its own, and stops at any
+  other. So a description with `---` in it stops the build, although its
+  YAML is valid. A test holds the same for every skill in the repo.
+
+### Minor, not fixed
+
+- Two messages of the build name no line: a rule name that is in two files
+  (the file is named), and a rule with no decision (neither the file nor the
+  line). The build still stops.
+- Nothing in the build says that a `.why` rule is `claude-only`. A test
+  names the five. A sixth that the frame places by mistake reaches Codex,
+  unless the size budget (58 bytes left) stops it. The build also does not
+  check that a `.why` rule follows its parent.
+- The helper of the live tests, `loads_before_it_writes`, reads names and
+  order only. It is also true for a skill of another plugin with the same
+  last name, for a write to a file of that name in another folder, for a
+  `Skill` call that returned an error, and for a `Skill` call and a write in
+  one turn. The content checks of the live tests cover these cases. It is
+  false when a file with a longer name (`my-steps.md`) is written before
+  the load.
+- After the release, `~/.claude/CLAUDE.md` names two skills that
+  `~/.claude/skills` does not have until `./install.sh` runs. The
+  `merge-follow-up` skill does not reinstall here, because this repo has no
+  root `CLAUDE.md` that names an install command. The merge gate still
+  checks each merge in that time.
+- A `.why` line follows the last bullet of its rule. A rule of several
+  bullets (`working.craft`, `verify.checks`) can carry one reason only, for
+  its last bullet.
+- A session shows the `<!-- rule: name -->` lines of a skill to the model.
+  Claude Code leaves HTML comments out of `CLAUDE.md` when it loads it; for a
+  skill body this was not checked.
+- The pointer in `CLAUDE.md` names the moments in words. A session that
+  reaches a merge at the end of a long task, with no request that names the
+  step, must still match them.
+
+### Not tested
+
+- A skill under `~/.claude/skills`, as the installer places it. The live
+  tests load both skills from a plugin folder, where the name has a prefix.
+- A session whose context was summarized after it loaded a skill.
+- What makes a session load a skill: the line in `CLAUDE.md` or the skill's
+  own description. No run has the skills with the two lines taken out.
+- Whether loading a skill asks for permission in an unattended run, where a
+  hook denies every permission prompt. If it does, a merge in such a run
+  has no `review-merge` rules, and only the merge gate checks it.
+- Any model but Sonnet in the live tests (3 sessions, run on 2026-12-09:
+  the control wrote no merge command, and both loads came before the write).
+- Whether the shorter `CLAUDE.md` changes what sessions do in other ways.
+  No number in the repo compares the reviews before and after this change.

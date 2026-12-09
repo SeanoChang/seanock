@@ -119,7 +119,7 @@ def test_the_docs_name_the_models_that_the_role_files_hold():
     limits = (REPO / "docs" / "known-limits.md").read_text(encoding="utf-8")
     assert f"**The builder runs on {spoken(agent('builder')['model'])} at `high`.**" in limits
     skill = (REPO / "config" / "claude" / "skills" / "codex-exec" / "SKILL.md").read_text(encoding="utf-8")
-    rules = (REPO / "config" / "claude" / "CLAUDE.md").read_text(encoding="utf-8")
+    rules = (REPO / "config" / "claude" / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8")
     table = [[cell.strip() for cell in line.strip("|").split("|")] for line in skill.splitlines() if line.startswith("| `")]
     for role in ROLES:
         model, effort = agent(role)["model"], agent(role)["model_reasoning_effort"]

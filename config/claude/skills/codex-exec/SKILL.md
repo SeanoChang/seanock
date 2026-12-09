@@ -115,7 +115,7 @@ native: the harness tracks them, so they need no watchdog.)
 
 Every brief starts with the line `Mode: subagent`. It tells Codex to follow
 the subagent rules in `~/.codex/AGENTS.md` instead of the main-worker rules.
-Then comes the eight-line brief from CLAUDE.md (Delegation), with these
+Then comes the eight-line brief from the `delegate` skill, with these
 lines written for Codex:
 
 ```text
@@ -171,7 +171,7 @@ Return:   Reply in five short lines: Result, Changes, Evidence (the check
   an allowed or ignored file in the worktree can sway a check there. Remove
   the worktree with `git -C <repo> worktree remove --force <worktree>`.
 - If Codex fails the check twice, take the task back to Claude.
-- Codex runs count toward the workflow agent count in CLAUDE.md.
+- Codex runs count toward the workflow agent count in the `delegate` skill.
 
 ## Review of local changes
 
@@ -263,7 +263,7 @@ saw.
 - Re-check the roles' models with the `verify-current` skill when a new model
   ships.
 
-Earlier (2026-10-26), for the ranking in CLAUDE.md:
+Earlier (2026-10-26), for the ranking in the global rules:
 
 - Artificial Analysis Intelligence Index: Opus 5.5 58, Sonnet 5.5 56 (AA
   site); Astra 53 (secondary sources only); GPT-6.1 Sol (high) 50 vs Opus

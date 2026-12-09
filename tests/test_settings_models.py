@@ -1,6 +1,7 @@
 """The settings template agrees with the model table in the rules.
 
-The model table in CLAUDE.md says which model does what, at which effort. The
+The model table of the rules says which model does what, at which effort. It
+is in the `delegate` skill (in CLAUDE.md until 2026-12-09). The
 settings template is what makes a session start that way. The two drifted with
 no error: the table named Fable 5.2 from 2026-11-10, and the template saved an
 effort level for Fable 5.1 only until 2026-12-09. A model with no saved level
@@ -34,7 +35,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "config" / "claude" / "settings.json.tmpl"
-RULES = ROOT / "config" / "claude" / "CLAUDE.md"
+# The model table is a rule that loads on demand: it is in the `delegate` skill.
+RULES = ROOT / "config" / "claude" / "skills" / "delegate" / "SKILL.md"
 
 # A model that can be the lead of a session: its name in the table -> the name
 # under which Claude Code saves its effort level.
@@ -68,7 +70,7 @@ def test_the_model_table_is_found():
     """Guards the two tests below: a table that the pattern no longer reads
     would make them fail for the wrong reason."""
     assert set(LEADS) <= set(table_efforts()), (
-        f"the model table in CLAUDE.md names {sorted(table_efforts())}; "
+        f"the model table in the `delegate` skill names {sorted(table_efforts())}; "
         f"LEADS in this file expects {sorted(LEADS)}"
     )
 
@@ -76,7 +78,7 @@ def test_the_model_table_is_found():
 @pytest.mark.parametrize("name", sorted(LEADS))
 def test_a_lead_model_has_the_effort_of_the_table(name):
     want = table_efforts().get(name)
-    assert want, f"the model table in CLAUDE.md has no row for {name}"
+    assert want, f"the model table in the `delegate` skill has no row for {name}"
     saved = settings().get("modelSettings", {}).get(LEADS[name], {}).get("effortLevel")
     assert saved == want, (
         f"{name}: the table says `{want}`, the template saves {saved!r} under "
