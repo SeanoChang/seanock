@@ -615,10 +615,17 @@ def read_agent(run, s):
                     seen_texts.add((key, b["text"]))
                     rounds[-1].texts.append(b["text"])
 
-    readers = {"user": user_line, "assistant": assistant_line}
+    def agent_line(obj):
+        kind = obj.get("type")
+        if kind == "user":
+            user_line(obj)
+        elif kind == "assistant":
+            assistant_line(obj)
+
+    # Nothing reads a line's content outside the guard, the choice of the
+    # reader included.
     for obj in _lines(run.agent_path, Scan()):
-        if obj.get("type") in readers:
-            _guarded(readers[obj.get("type")], s, obj)
+        _guarded(agent_line, s, obj)
     run.reports = round_reports(rounds, run.kind)
     run.tokens = tuple(sum(v[i] for v in usage.values()) for i in range(3))
 

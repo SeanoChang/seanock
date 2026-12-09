@@ -549,6 +549,80 @@ def test_a_meta_file_that_cannot_be_read_never_stops_the_script(tmp_path):
         assert tier(run_json(root), "verifier", "1")["with_important"] == 1, bad[:20]
 
 
+ODD_VALUES = [None, True, 0, -1, 1.5, "", "x", "\x1b[31m", [], ["user"], [["x"]], {}, {"a": 1}, {"type": "text"},
+              "user", "assistant", "tool_use", "tool_result", "text", "Agent", "Read", "SubagentHandback", "verifier",
+              "2026-11-12T10:00:00Z", "not a date", 10 ** 30]
+
+
+def _odd(rng):
+    """One odd value, as a copy: a later change must not reach the list above."""
+    return json.loads(json.dumps(rng.choice(ODD_VALUES)))
+
+
+def _spots(value, path=()):
+    """Every place in a JSON value: (path, value) for each key and each list item, at any depth."""
+    out = []
+    items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else ()
+    for k, v in items:
+        out.append((path + (k,), v))
+        out += _spots(v, path + (k,))
+    return out
+
+
+def _odd_copy(rng, obj):
+    """A copy of one transcript line with one to three values changed to a
+    value of another type, or dropped, at random places."""
+    obj = json.loads(json.dumps(obj))
+    for _ in range(rng.randint(1, 3)):
+        spots = _spots(obj)
+        if not spots:
+            return _odd(rng)
+        path, _ = rng.choice(spots)
+        holder = obj
+        for k in path[:-1]:
+            holder = holder[k]
+        if rng.random() < 0.2:
+            del holder[path[-1]]
+        else:
+            holder[path[-1]] = _odd(rng)
+    return obj
+
+
+def test_no_change_of_a_value_or_its_type_ends_the_script(tmp_path, capsys):
+    """Transcripts with values of the wrong type at random places: every line
+    of every file, the meta files too. The script must give a result for
+    each tree. A break of this class was found three times by reading the
+    code, so this test looks for the next one by trying."""
+    mod = load()
+    t = Tree(tmp_path / "seed")
+    t.review("proj", "s1", "2026-11-12", prompt="Your brief is at /tmp/brief.md.", read_text="Tier: 2",
+             reports=[report("fail", 2), report("fail", 1), report("pass", 0)], handback=[True, False, True],
+             use=usage(inp=3, create=1, read=5, out=7), lead_use=usage(inp=9, out=2))
+    t.review("proj", "s1", "2026-11-13", kind="adversary", prompt="Break it. Tier 2.", reports=[report("held", 0)], link="result")
+    t.review("proj", "s2", "2026-11-01", reports=["Verdict: pass"], handback=False)
+    seed = t.write()
+    files = sorted(p for p in seed.rglob("*") if p.is_file())
+    rng = random.Random(20261209)
+    changed_results = 0
+    for n in range(300):
+        root = tmp_path / f"t{n}"
+        for src in files:
+            dst = root / src.relative_to(seed)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.name.endswith(".meta.json"):
+                meta = json.loads(src.read_text())
+                dst.write_text(json.dumps(_odd_copy(rng, meta) if rng.random() < 0.3 else meta))
+                continue
+            lines = [json.loads(ln) for ln in src.read_text().splitlines()]
+            dst.write_text("".join(json.dumps(_odd_copy(rng, ln) if rng.random() < 0.4 else ln) + "\n" for ln in lines))
+        for args in (["--json"], ["--list"], []):
+            assert mod.main(["--root", str(root), *args]) == 0, n
+        out = capsys.readouterr().out
+        changed_results += '"first_passes": 3' not in out
+    # The changes reach the parts that the script reads: many trees give other numbers.
+    assert changed_results > 50, changed_results
+
+
 def test_list_prints_an_agent_id_as_an_id(tmp_path):
     t = Tree(tmp_path / "p")
     ts = "2026-11-12T10:00:00.000Z"

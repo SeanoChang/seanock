@@ -3347,7 +3347,8 @@ Not tested:
   counts, in a report with no declared Count line.
 - A brief that is written inside a code fence has no tier. A brief that
   names its file with `~` is not matched with a Read of the full path.
-  "Tier: `2`" and "Tier — 2" name no tier.
+  "Tier: `2`" and "Tier — 2" name no tier. "Tier: 0, 1 or 2" reads as tier
+  0, and "Tier: 1 -> 2" as tier 1.
 
 - A quote of a declared Count line that stands on a line of its own, outside
   a code fence and with no quote marks, counts as a second branch. A quote
