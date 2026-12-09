@@ -69,6 +69,10 @@ test files: `tests/test_harness_version.py` covers the version segment of line
 1, and `tests/test_statusline_git_safety.py` checks that its git calls run no
 program named by a repo's config. Lines 2 and 3 are not tested.
 
+`tests/test_settings_models.py` checks the model and effort keys of the
+settings template against the model table of the rules. The permissions in
+the template are not tested.
+
 Five hooks are wired in the settings template: `merge-gate.py` on
 `gh pr merge`, `visual-artifacts-route.sh` on the Artifact tool,
 `second-brain-log-prompt.sh` on each prompt, and the `hook` command of the

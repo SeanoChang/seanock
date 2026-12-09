@@ -6,6 +6,24 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.17.0 (2026-12-09)
+
+Fixed:
+
+- The settings template saves an effort level for Fable 5.2 (`high`, as the
+  model table in `CLAUDE.md` says). It had an entry for Fable 5.1 only, and an
+  entry for another version does not apply. The top-level `effortLevel` is no
+  fallback either: in the user settings file Claude Code ignores it for the
+  5.5 models and Fable 5.2. So a fresh install ran a Fable 5.2 session at the
+  model's own default, `medium`.
+
+Added:
+
+- `tests/test_settings_models.py`: each model that can lead a session has
+  the effort level of the model table in the template, the default model for
+  subagents is Sonnet, and the template does not force that default over the
+  `model` of a worker file.
+
 ## 0.16.0 (2026-11-20)
 
 Added:
