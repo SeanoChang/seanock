@@ -3412,6 +3412,9 @@ Not tested:
   review tokens was not measured.
 - The Codex rules file has neither new rule. A Codex session that leads a
   task does not get them.
+- The fix rule says "write the test that fails first" for every fix. The
+  rule it follows (`verify.checks`) asks for a test where a test can express
+  the behaviour. A finding that is only wording has no such test.
 
 ### Not tested
 
