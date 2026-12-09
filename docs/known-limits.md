@@ -3280,6 +3280,20 @@ Not tested:
   backticks fails with "has no row for"; a wrong saved level fails with a
   message that ends "With no saved level". Both still fail.
 
+- From the adversary pass on 0.18.0 (`review-checks.py`):
+  - `--timeout` limits each check. It does not limit the two `git rev-parse`
+    calls that read the commit, and it does not reach the comment check,
+    which has a limit of its own (100 s).
+  - At the time limit only the check is stopped, not a process that the
+    check started.
+  - A `--timeout` too large for the system ends the command with exit 1 and
+    an `OverflowError`, not with a message.
+  - In CI the base is `origin/<branch>`. A tag of that name in the repo is
+    read in its place. `refs/remotes/origin/<branch>` would name the branch
+    only.
+  - Present before 0.18.0: `~/.claude/hooks` links into the main checkout,
+    so the checks a verifier runs are those of whatever that checkout has.
+
 ### Not tested
 
 - A run on GitHub: that `fetch-depth: 0` gives the job `origin/<base>`, and
@@ -3314,10 +3328,26 @@ Not tested:
   report sends that report again, and adds none.
 - A line is read up to 2,000 characters, so that no text makes the script
   slow. A count or a tier after that point is not found.
+- A line, or a meta file, with content of a shape that the script does not
+  know is skipped. A skipped line is counted in "skipped lines". So an error
+  in the script's own reading of a line also shows there, not as a
+  traceback: the real data gives 0.
 - An adversary run whose brief names no tier is tier 2. A verifier run with
   no tier is "assumed 1".
 
 ### Minor, not fixed
+
+- A report that a hand-back sends again after a plain-text report counts
+  twice. A re-check that ran no tool and ended in plain text is read as a
+  report sent again, and does not count. The real data has neither.
+- A code span of three backticks at the start of a line
+  (`` ```git diff a b``` ``) is read as the start of a code fence, and can
+  hide a Count line below it.
+- Only straight double quotes are quote marks. A count in curly quotes
+  counts, in a report with no declared Count line.
+- A brief that is written inside a code fence has no tier. A brief that
+  names its file with `~` is not matched with a Read of the full path.
+  "Tier: `2`" and "Tier — 2" name no tier.
 
 - A quote of a declared Count line that stands on a line of its own, outside
   a code fence and with no quote marks, counts as a second branch. A quote

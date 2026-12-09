@@ -387,6 +387,23 @@ def test_a_report_sent_again_is_not_a_second_recheck(tmp_path):
     assert (t1["rechecks"], t1["rechecks_failed"]) == (1, 1)
 
 
+def test_a_plain_report_with_no_tool_counts_when_no_report_came_before_it(tmp_path):
+    t = Tree(tmp_path / "p")
+    # Round 2 gave no report (the agent only said that it waits). Round 3 has
+    # no tool call, but it sends nothing again: it is the first report of that re-check.
+    t.review("proj", "s1", "2026-11-12", reports=[report("fail", 2), "I wait for the test run.", report("fail", 1)],
+             handback=[True, False, False], tools=[True, True, False])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["rechecks"], t1["rechecks_failed"]) == (1, 1)
+
+
+def test_a_run_whose_texts_have_no_verdict_takes_its_last_text(tmp_path):
+    t = Tree(tmp_path / "p")
+    t.review("proj", "s1", "2026-11-01", reports=["All four checks ran, and I found nothing to report."], handback=False)
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["no_count"], t1["no_report"]) == (1, 1, 0)
+
+
 def test_a_reply_with_no_verdict_and_no_count_is_not_a_recheck(tmp_path):
     t = Tree(tmp_path / "p")
     t.review("proj", "s1", "2026-11-12", reports=[report("pass", 0), "Noted. I stop here."], handback=[True, False])
@@ -521,6 +538,17 @@ def test_odd_transcript_content_never_stops_the_script(tmp_path):
     assert run(root, "--list").returncode == 0
 
 
+def test_a_meta_file_that_cannot_be_read_never_stops_the_script(tmp_path):
+    t = Tree(tmp_path / "p")
+    _, aid = t.review("proj", "s1", "2026-11-12", reports=[report("fail", 1)])
+    root = t.write()
+    meta = root / "proj" / "s1" / "subagents" / f"agent-{aid}.meta.json"
+    for bad in ("[" * 200_000 + "]" * 200_000, "[1, 2]", "not json", '{"toolUseId": ["x"]}', ""):
+        meta.write_text(bad)
+        # The run is still found, through the tool result of the lead.
+        assert tier(run_json(root), "verifier", "1")["with_important"] == 1, bad[:20]
+
+
 def test_list_prints_an_agent_id_as_an_id(tmp_path):
     t = Tree(tmp_path / "p")
     ts = "2026-11-12T10:00:00.000Z"
@@ -618,6 +646,10 @@ def parse_table(out):
         ("Break it. Tier 2.\nThe brief format has a line Tier: 0 | 1 | 2.", 2),
         ("Tier: 0 | 1 | 2\nTier: 1", 1),
         ("Tier 2, 4 files", 2),
+        ("Tier: 2, 3 files changed", 2),
+        ("Tier 1, 2 commits on dev", 1),
+        ("tier 2 / 1 commit", 2),
+        ("tier 0|1|2", None),
         # Quoted text and code are not the brief's own words.
         ('The script reads "Tier: 0" wrong. Tier 2.', 2),
         ("```\n+Tier: 1\n```\nTier: 2", 2),

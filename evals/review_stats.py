@@ -67,7 +67,8 @@ The data it reads:
   line dated in it.
 
 Exit status: 0 with a result; 2 when the root does not exist or a date
-cannot be used. A line that is not a JSON object is skipped and counted.
+cannot be used. A line that is not a JSON object, or that has content of a
+shape the script does not know, is skipped and counted.
 
 Run: python3 -I evals/review_stats.py --from 2026-11-10 --to 2026-12-08 --job verifier
 """
@@ -114,9 +115,10 @@ COUNT_LABEL = re.compile(r"^[*_#`\s]*(?:\d+[.)][*_#`\s]*)?count\b[^:\n]{0,80}:",
 COUNT_NIT = re.compile(r"[·|,;][^\w\n]{0,20}\bNit\b[^\w\n]{0,20}\d+\b", re.I)
 REVIEW_LINE = re.compile(r"^[^\w\n]*review\b\s*:", re.I)
 REVIEW_IMPORTANT = re.compile(r"\bimportant\b\s*=\s*(\d+)\b", re.I)
-# "tier N", but not "Tier: 0 | 1 | 2": a template names more than one tier.
+# "tier N", but not "Tier: 0 | 1 | 2", "tier 1 or 2" or "tier 1/2": a template
+# or a choice names more than one tier. A comma does not: "Tier: 2, 3 files".
 TIER = re.compile(
-    r"\btier\b([\s:=*_-]{0,12})([0-3])\b(?![*_\s]{0,6}(?:[|/,]|or\b)[*_\s]{0,6}[0-3]\b)", re.I
+    r"\btier\b([\s:=*_-]{0,12})([0-3])\b(?!(?:[*_\s]{0,6}(?:\||or\b)[*_\s]{0,6}|/)[0-3]\b)", re.I
 )
 TIER_COLON = re.compile(r"[*_\s]*:[*_\s]*")
 REFUTE = re.compile(r"^[^\w\n]*(?:goal\b[^\w\n]*)?(?:refute\b|confirm or (?:refute|correct)\b)|\brefuter\b", re.I)
@@ -296,8 +298,8 @@ def find_tier(text):
     """The tier a brief declares: the first "Tier: N", else the first "tier N"; None when none.
 
     Read outside code fences and double quotes. A statement that names more
-    than one tier ("Tier: 0 | 1 | 2", "tier 1 or 2") is a template or a
-    choice, and names no tier.
+    than one tier ("Tier: 0 | 1 | 2", "tier 1 or 2", "tier 1/2") is a
+    template or a choice, and names no tier.
     """
     mention = None
     for ln in plain_lines(cut_lines(text)):
@@ -377,8 +379,18 @@ def _larger(a, b):
     return tuple(max(x, y) for x, y in zip(a, b))
 
 
+def _json(raw):
+    """The JSON object in raw, or None when raw is not one that can be read
+    (not JSON, not an object, or nested too deep)."""
+    try:
+        obj = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
 def _lines(path, scan):
-    """Yield each JSON object of a .jsonl file; count lines that are not JSON."""
+    """Yield each JSON object of a .jsonl file; count lines that are not one."""
     try:
         f = open(path, "rb")
     except OSError:
@@ -387,15 +399,26 @@ def _lines(path, scan):
         for raw in f:
             if not raw.strip():
                 continue
-            try:
-                obj = json.loads(raw)
-            except (ValueError, RecursionError):
+            obj = _json(raw)
+            if obj is None:
                 scan.skipped += 1
-                continue
-            if isinstance(obj, dict):
-                yield obj
             else:
-                scan.skipped += 1
+                yield obj
+
+
+def _key(msg, obj, unkeyed):
+    """What makes an assistant message one message: its id, else the line's uuid, else nothing."""
+    key = msg.get("id") or obj.get("uuid")
+    return key if isinstance(key, str) else ("no id", next(unkeyed))
+
+
+def _guarded(read, scan, *args):
+    """Read one line. A line with content of a shape that the script does not
+    know is skipped and counted: no transcript content ends the script."""
+    try:
+        read(*args)
+    except Exception:
+        scan.skipped += 1
 
 
 def _blocks(obj):
@@ -451,47 +474,49 @@ def scan(root, projects=()):
     for p in metas:
         try:
             with open(p, "rb") as f:
-                meta = json.load(f)
-        except (OSError, ValueError):
+                meta = _json(f.read())
+        except OSError:
             continue
-        if isinstance(meta, dict) and isinstance(meta.get("toolUseId"), str):
+        if meta is not None and isinstance(meta.get("toolUseId"), str):
             by_meta[meta["toolUseId"]] = os.path.basename(p)[len("agent-"):-len(".meta.json")]
 
     by_result = {}  # tool use id -> agent id
     unkeyed = itertools.count()
+
+    def lead_line(p, obj):
+        kind = obj.get("type")
+        if kind == "assistant":
+            msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
+            day = _date(obj.get("timestamp"))
+            key = _key(msg, obj, unkeyed)
+            seen = s.messages.get(key)
+            use = _usage(msg.get("usage"))
+            s.messages[key] = (seen[0] or day,) + _larger(seen[1:], use) if seen else (day,) + use
+            if p in sessions and day:
+                s.session_dates.setdefault(p, set()).add(day)
+            for b in _blocks(obj):
+                if not isinstance(b, dict) or b.get("type") != "tool_use":
+                    continue
+                inp = b.get("input")
+                if not isinstance(inp, dict) or inp.get("subagent_type") not in KINDS:
+                    continue
+                cid = b.get("id")
+                if not isinstance(cid, str):
+                    continue
+                run = s.runs.get(cid)
+                if run is None or (day and (run.date is None or day < run.date)):
+                    prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+                    s.runs[cid] = Run(call_id=cid, kind=inp["subagent_type"], date=day, prompt=prompt)
+        elif kind == "user":
+            tur = obj.get("toolUseResult")
+            if isinstance(tur, dict) and isinstance(tur.get("agentId"), str):
+                for b in _blocks(obj):
+                    if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str):
+                        by_result.setdefault(b["tool_use_id"], tur["agentId"])
+
     for p in jsonl:
         for obj in _lines(p, s):
-            kind = obj.get("type")
-            if kind == "assistant":
-                msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
-                day = _date(obj.get("timestamp"))
-                key = msg.get("id") or obj.get("uuid") or ("no id", next(unkeyed))
-                if not isinstance(key, (str, tuple)):
-                    key = ("no id", next(unkeyed))
-                seen = s.messages.get(key)
-                use = _usage(msg.get("usage"))
-                s.messages[key] = (seen[0] or day,) + _larger(seen[1:], use) if seen else (day,) + use
-                if p in sessions and day:
-                    s.session_dates.setdefault(p, set()).add(day)
-                for b in _blocks(obj):
-                    if not isinstance(b, dict) or b.get("type") != "tool_use":
-                        continue
-                    inp = b.get("input")
-                    if not isinstance(inp, dict) or inp.get("subagent_type") not in KINDS:
-                        continue
-                    cid = b.get("id")
-                    if not isinstance(cid, str):
-                        continue
-                    run = s.runs.get(cid)
-                    if run is None or (day and (run.date is None or day < run.date)):
-                        prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
-                        s.runs[cid] = Run(call_id=cid, kind=inp["subagent_type"], date=day, prompt=prompt)
-            elif kind == "user":
-                tur = obj.get("toolUseResult")
-                if isinstance(tur, dict) and isinstance(tur.get("agentId"), str):
-                    for b in _blocks(obj):
-                        if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str):
-                            by_result.setdefault(b["tool_use_id"], tur["agentId"])
+            _guarded(lead_line, s, p, obj)
 
     for cid, run in s.runs.items():
         run.agent_id = by_meta.get(cid) or by_result.get(cid)
@@ -544,32 +569,27 @@ def read_agent(run, s):
     seen_tools, seen_texts = set(), set()
     usage = {}  # message key -> tokens
     rounds = [Round()]
-    first_read_id = None
-    started = False
+    state = {"first_read_id": None, "started": False}
     unkeyed = itertools.count()
-    for obj in _lines(run.agent_path, Scan()):
-        kind = obj.get("type")
-        if kind == "user":
-            content = obj["message"].get("content") if isinstance(obj.get("message"), dict) else None
-            blocks = content if isinstance(content, list) else []
-            if first_read_id and not run.first_read:
-                for b in blocks:
-                    if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") == first_read_id:
-                        run.first_read = _text_of(b.get("content")) or ""
-            if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
-                continue
-            # The brief starts the first round; a message of the lead starts
-            # the next. A notice of the harness starts none.
-            if _text_of(content).lstrip().startswith(COORDINATOR) and started:
-                rounds.append(Round())
-            started = True
-            continue
-        if kind != "assistant":
-            continue
+
+    def user_line(obj):
+        content = obj["message"].get("content") if isinstance(obj.get("message"), dict) else None
+        blocks = content if isinstance(content, list) else []
+        if state["first_read_id"] and not run.first_read:
+            for b in blocks:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") == state["first_read_id"]:
+                    run.first_read = _text_of(b.get("content")) or ""
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
+            return
+        # The brief starts the first round; a message of the lead starts
+        # the next. A notice of the harness starts none.
+        if _text_of(content).lstrip().startswith(COORDINATOR) and state["started"]:
+            rounds.append(Round())
+        state["started"] = True
+
+    def assistant_line(obj):
         msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
-        key = msg.get("id") or obj.get("uuid") or ("no id", next(unkeyed))
-        if not isinstance(key, (str, tuple)):
-            key = ("no id", next(unkeyed))
+        key = _key(msg, obj, unkeyed)
         usage[key] = _larger(usage.get(key, (0, 0, 0)), _usage(msg.get("usage")))
         for b in _blocks(obj):
             if not isinstance(b, dict):
@@ -587,12 +607,18 @@ def read_agent(run, s):
                     continue
                 rounds[-1].tools += 1
                 path = inp.get("file_path")
-                if b.get("name") == "Read" and first_read_id is None and isinstance(path, str) and path and path in run.prompt:
-                    first_read_id = tid
+                named = isinstance(path, str) and path and path in run.prompt
+                if b.get("name") == "Read" and state["first_read_id"] is None and named and isinstance(tid, str):
+                    state["first_read_id"] = tid
             elif b.get("type") == "text" and isinstance(b.get("text"), str) and b["text"].strip():
                 if (key, b["text"]) not in seen_texts:
                     seen_texts.add((key, b["text"]))
                     rounds[-1].texts.append(b["text"])
+
+    readers = {"user": user_line, "assistant": assistant_line}
+    for obj in _lines(run.agent_path, Scan()):
+        if obj.get("type") in readers:
+            _guarded(readers[obj.get("type")], s, obj)
     run.reports = round_reports(rounds, run.kind)
     run.tokens = tuple(sum(v[i] for v in usage.values()) for i in range(3))
 
