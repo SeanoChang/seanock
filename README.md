@@ -160,6 +160,20 @@ and `correct`:
 | `handoff`               | Writes a resume note for a work tree (facts from git, then the parts you fill) and checks it; never commits   |
 | `unattended`            | Runs a plan while you are away under a written contract: approvals asked first, blocked steps logged, a report from the log. Two hooks refuse a stop while tasks are left and the time is not up, and deny a permission prompt during a run, except one for the skill's own script |
 
+## Measuring the reviews
+
+`evals/review_stats.py` reads the Claude Code transcripts on this machine and
+counts how the `verifier` and `adversary` reviews went: first passes by tier,
+the share with at least one Important finding, re-checks and failed
+re-checks, and the tokens of the review agents. With `--split DATE` it prints
+two periods side by side, so a change to the harness can be compared with the
+time before it. It reads only, and it prints counts, never transcript text.
+
+```bash
+python3 -I evals/review_stats.py --from 2026-11-10 --to 2026-12-08
+python3 -I evals/review_stats.py --split 2026-12-10 --job verifier
+```
+
 ## Codex
 
 `config/codex/AGENTS.md` holds the same global rules for Codex. It is built

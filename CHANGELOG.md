@@ -6,6 +6,22 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.19.0 (2026-12-09)
+
+Added:
+
+- `evals/review_stats.py` counts how the `verifier` and `adversary` reviews
+  went, from the Claude Code transcripts on the machine. For each tier it
+  prints first passes, how many had an Important finding, re-checks and
+  failed re-checks, and the tokens of the review agents. `--split DATE`
+  prints two periods side by side, so a change to the harness can be
+  compared with the time before it. It reads only, and it prints counts,
+  never transcript text. The README has the commands.
+- First numbers, 2026-11-10 to 2026-12-08: 45 of 87 tier 1 first passes of
+  the verifier had an Important finding, and 48 of 96 at tier 2. 67 of 343
+  verifier re-checks failed, and 69 of 181 adversary re-checks. These are
+  the reason the tier 1 verifier stays as it is.
+
 ## 0.18.0 (2026-12-09)
 
 Added:
