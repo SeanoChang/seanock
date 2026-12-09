@@ -3288,3 +3288,38 @@ Not tested:
 - Other repos. Their CI does not run the checks.
 - Windows, and a tree on a disk that is not case-sensitive in a way that
   differs from the floor guard's own tests.
+
+## Review stats (`evals/review_stats.py`, 2026-12-09)
+
+### By design
+
+- It measures what the reviewers wrote. "With Important" is the reviewer's
+  own count, not a judgement of whether each finding was a true defect.
+- It compares two periods of real use. Nothing is held equal between them:
+  the projects, the tasks and the models can all differ.
+- A sentence such as "the fix closes Important 1 and Nit 1" is not a Count
+  line. A count with no `Count` label needs a list separator before `Nit`.
+  On the real data of 2026-11-10 to 2026-12-08 this gives 70 failed verifier
+  re-checks where a hand count gave 71; the one run that differs says
+  `Important 0` on its Count line.
+- An adversary run whose brief names no tier is tier 2. A verifier run with
+  no tier is "assumed 1".
+
+### Minor, not fixed
+
+- A Count line with no label and no separator ("Important 1 Nit 2") is not
+  found, and a Count line that runs over two lines is not found.
+- "Verdict: not broken" reads as broken. The word alone decides.
+- An adversary first pass with no count and a broken verdict is in the "no
+  count" row, not in "with Important". A re-check of that kind is failed.
+- A session counts in a period when it has any assistant line dated in it,
+  so a resumed session counts in each period it touches.
+- The refute rule reads the first sentence of a brief. A brief that asks for
+  a review and then for one finding to be refuted counts as a review.
+
+### Not tested
+
+- Any transcript layout but that of Claude Code 2.1.337. The tests build
+  transcripts by the layout seen on 2026-12-09.
+- The adversary numbers against a hand count of first passes. Only its
+  failed re-checks were compared (69 of 180, the same as the hand count).

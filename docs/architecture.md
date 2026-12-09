@@ -66,6 +66,7 @@ verifier.
 | Status line | `config/claude/statusline-command.sh` | `tests/test_harness_version.py`   |
 | CI          | `.github/workflows/ci.yml`            | The merge-gate hook reads it      |
 | Install     | `install.sh`, `manifest.txt`          | `tests/test_install_manifest.py`  |
+| Stats       | `evals/review_stats.py`               | `tests/test_review_stats.py`      |
 
 The [README](../README.md) says what each part does. The status line has two
 test files: `tests/test_harness_version.py` covers the version segment of line
