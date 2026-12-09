@@ -115,7 +115,7 @@ native: the harness tracks them, so they need no watchdog.)
 
 Every brief starts with the line `Mode: subagent`. It tells Codex to follow
 the subagent rules in `~/.codex/AGENTS.md` instead of the main-worker rules.
-Then comes the eight-line brief from CLAUDE.md (Delegation), with these
+Then comes the eight-line brief from the `delegate` skill, with these
 lines written for Codex:
 
 ```text

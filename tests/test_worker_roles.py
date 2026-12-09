@@ -114,8 +114,8 @@ def test_a_writing_worker_cannot_start_agents(role):
     assert "Agent" in denied, f"{role}.md: disallowedTools must name Agent"
 
 
-def test_the_rules_file_routes_work_to_every_worker_and_names_the_lead():
-    rules = (CLAUDE / "CLAUDE.md").read_text(encoding="utf-8")
+def test_the_rules_route_work_to_every_worker_and_name_the_lead():
+    rules = (CLAUDE / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8")
     table = [line for line in rules.splitlines() if line.lstrip().startswith("|")]
     for role in WORKERS:
         assert any(f"`{role}`" in line for line in table), f"no delegation row sends work to `{role}`"
@@ -125,7 +125,7 @@ def test_the_rules_file_routes_work_to_every_worker_and_names_the_lead():
 def test_the_planner_is_only_for_a_task_that_a_builder_or_codex_takes():
     """One case, said the same way in both places. The rules keep design and
     dependent work in the lead, so a wider planner would have two readings."""
-    rules = (CLAUDE / "CLAUDE.md").read_text(encoding="utf-8")
+    rules = (CLAUDE / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8")
     row = next(line for line in rules.splitlines() if "`planner`" in line and line.lstrip().startswith("|"))
     meta, body = parts("planner")
     for where, text in (("the delegation row", row), ("the description", meta["description"]), ("the opening", flat(body))):

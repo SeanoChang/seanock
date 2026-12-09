@@ -38,6 +38,11 @@ spec.loader.exec_module(bam)
 # budget was 16,000 until 2026-11-17, when the reference rule came in.
 MAX_BYTES = 16_384
 
+
+def on_demand():
+    """The rule files that load on demand, as the build reads them: (label, text)."""
+    return [(label, path.read_text(encoding="utf-8")) for label, path in bam.ON_DEMAND]
+
 # phrase -> what is lost when it goes missing from the Codex file
 PINNED = {
     "you build far faster than a human": "why build cost must not pick the design",
@@ -81,7 +86,7 @@ def hash_of(text):
 # ── the real files ───────────────────────────────────────────────────────────
 
 def test_the_built_file_is_current():
-    want = bam.build(bam.ROOT.read_text(encoding="utf-8"), bam.FRAME.read_text(encoding="utf-8"))
+    want = bam.build(bam.ROOT.read_text(encoding="utf-8"), bam.FRAME.read_text(encoding="utf-8"), on_demand())
     assert bam.BUILT.read_text(encoding="utf-8") == want, (
         "config/codex/AGENTS.md is stale or was edited by hand: run config/codex/build_agents_md.py"
     )
@@ -113,8 +118,8 @@ def test_a_pinned_rule_is_in_the_codex_file(phrase):
 
 
 def test_every_rule_in_the_root_has_a_name():
-    found = bam.rules(bam.ROOT.read_text(encoding="utf-8"))
-    assert len(found) >= 25
+    found = bam.all_rules(bam.ROOT.read_text(encoding="utf-8"), on_demand())
+    assert len(found) >= 27
     body = flat("\n".join(found.values()))
     for phrase in ("Work toward my defined expectation", "Never mutate remote infra state", "Build reports:"):
         assert phrase in body
@@ -182,13 +187,13 @@ def test_an_adapted_rule_keeps_the_codex_wording_and_drops_the_marker():
 
 def test_a_changed_root_rule_stops_the_build_until_the_hash_is_set():
     frame = f"# Codex\n\n<!-- adapts: a@{hash_of('- old wording')} -->\n- codex wording\n"
-    with pytest.raises(bam.BuildError, match=r"'a' changed in CLAUDE.md.*" + hash_of("- new wording")):
+    with pytest.raises(bam.BuildError, match=r"'a' changed in its rule file.*" + hash_of("- new wording")):
         bam.build(root(("a", "- new wording")), frame)
 
 
 def test_a_rule_with_no_decision_stops_the_build():
     src = root(("a", "- one"), ("b", "- two"))
-    with pytest.raises(bam.BuildError, match="'b' in CLAUDE.md has no decision"):
+    with pytest.raises(bam.BuildError, match="the rule 'b' has no decision"):
         bam.build(src, "# Codex\n\n{{rule: a}}\n")
 
 
@@ -224,7 +229,7 @@ def test_all_problems_are_reported_in_one_run():
     with pytest.raises(bam.BuildError) as err:
         bam.build(src, "# Codex\n\n{{rule: nope}}\n<!-- adapts: a@0000000000 -->\n- x\n")
     text = str(err.value)
-    assert "no rule named 'nope'" in text and "'a' changed" in text and "'b' in CLAUDE.md has no decision" in text
+    assert "no rule named 'nope'" in text and "'a' changed" in text and "the rule 'b' has no decision" in text
 
 
 # ── what a Claude session is left with, against what the build carries ───────
@@ -279,6 +284,77 @@ def test_the_real_root_is_read_the_same_way():
     text = bam.ROOT.read_text(encoding="utf-8")
     carried = [line for rule in bam.rules(text).values() for line in rule.splitlines() if line.strip()]
     assert carried == left_for_claude(text)
+
+
+# ── rules that load on demand, from a skill file ─────────────────────────────
+
+def skill(*blocks, front="---\nname: s\ndescription: d\n---\n"):
+    return front + "\n" + root(*blocks)
+
+
+def test_each_on_demand_file_is_read_the_same_way():
+    """What a session gets from a skill, less its frontmatter, is what the
+    build carries: no line of a skill is outside a rule."""
+    for label, text in on_demand():
+        body = text.split("\n---\n", 1)[1]
+        carried = [line for rule in bam.rules(text, label, skill=True).values() for line in rule.splitlines() if line.strip()]
+        assert carried and carried == left_for_claude(body), label
+
+
+def test_a_rule_is_written_once_in_the_three_files():
+    names = list(bam.rules(bam.ROOT.read_text(encoding="utf-8")))
+    for label, text in on_demand():
+        names += list(bam.rules(text, label, skill=True))
+    assert len(names) == len(set(names))
+    for moved in ("review.merge", "review.converge", "delegation.brief", "models"):
+        assert moved not in bam.rules(bam.ROOT.read_text(encoding="utf-8")), f"{moved} is back in CLAUDE.md"
+    for kept in ("review.tiers", "review.load", "delegation.load"):
+        assert kept in bam.rules(bam.ROOT.read_text(encoding="utf-8")), f"CLAUDE.md lost {kept}"
+
+
+def test_a_rule_from_a_skill_is_placed_word_for_word_and_its_frontmatter_is_not():
+    out = bam.build(root(("a", "- one")), "# Codex\n\n{{rule: a}}\n{{rule: b}}\n",
+                    [("skills/s/SKILL.md", skill(("b", "- two\n  more")))])
+    assert "- one\n- two\n  more\n" in out
+    assert "description" not in out and "name: s" not in out
+
+
+def test_a_name_in_two_files_stops_the_build():
+    with pytest.raises(bam.BuildError, match=r"skills/s/SKILL.md: the rule name 'a' is also in CLAUDE.md"):
+        bam.build(root(("a", "- one")), "# Codex\n\n{{rule: a}}\n", [("skills/s/SKILL.md", skill(("a", "- two")))])
+    with pytest.raises(bam.BuildError, match=r"skills/t/SKILL.md: the rule name 'b' is also in skills/s/SKILL.md"):
+        bam.build(root(("a", "- one")), "# Codex\n\n{{rule: a}}\n{{rule: b}}\n",
+                  [("skills/s/SKILL.md", skill(("b", "- two"))), ("skills/t/SKILL.md", skill(("b", "- three")))])
+
+
+def test_a_rule_in_a_skill_needs_a_decision_too():
+    with pytest.raises(bam.BuildError, match="the rule 'b' has no decision"):
+        bam.build(root(("a", "- one")), "# Codex\n\n{{rule: a}}\n", [("skills/s/SKILL.md", skill(("b", "- two")))])
+
+
+@pytest.mark.parametrize("text, word", [
+    (root(("b", "- two")), "must start with a frontmatter block"),
+    ("---\nname: s\n" + root(("b", "- two")), "never closed"),
+    (skill(("b", "- two"), "## Next", "text outside a rule"), "text outside a named rule"),
+    (skill(("b", "- two"), "#1 not a heading"), "not a heading"),
+    (skill(("b", "- two"), "## Next", "<!-- open"), "never closed"),
+    # a comment ends at the first `-->`, here that of the rule line: the rule's text is then outside a rule
+    (skill("<!-- open", ("b", "- two")), "text outside a named rule"),
+    (skill(("b", "- two"), "<!-- a note -->"), "an HTML comment inside the rule"),
+])
+def test_a_skill_file_the_build_cannot_trust_is_refused(text, word):
+    with pytest.raises(bam.BuildError, match=word) as err:
+        bam.rules(text, "skills/s/SKILL.md", skill=True)
+    assert "skills/s/SKILL.md" in str(err.value), "the message names the file it is about"
+
+
+def test_a_frontmatter_line_is_never_read_as_a_rule():
+    """A `rule:` line or a heading inside the frontmatter block is skill
+    metadata. Line numbers in a message still count from the top of the file."""
+    front = "---\nname: s\n<!-- rule: ghost -->\n# not a heading here\ndescription: d\n---\n"
+    assert list(bam.rules(skill(("b", "- two"), front=front), "x", skill=True)) == ["b"]
+    with pytest.raises(bam.BuildError, match=r"x:13: text outside a named rule"):
+        bam.rules(skill(("b", "- two"), "## Next", "stray", front=front), "x", skill=True)
 
 
 # ── random roots against what was put into them ──────────────────────────────

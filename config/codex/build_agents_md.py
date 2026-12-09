@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
-"""Build config/codex/AGENTS.md, the rules Codex loads, from two sources.
+"""Build config/codex/AGENTS.md, the rules Codex loads, from the rule files and a frame.
 
-  config/claude/CLAUDE.md     the root: every rule is written once, here
+  config/claude/CLAUDE.md     the root: the rules every session loads
+  config/claude/skills/review-merge/SKILL.md
+  config/claude/skills/delegate/SKILL.md
+                              rules that a Claude session loads on demand
   config/codex/AGENTS.src.md  the Codex frame: what is only for Codex, and
-                              where each rule from the root goes
+                              where each rule goes
+
+Every rule is written once, in one of the three rule files. A rule name that
+is in two of them stops the build. Codex has no skills that load on demand,
+so its file holds the text of all three.
 
 Why: the two rule files were kept in step by hand. Twelve commits changed
 CLAUDE.md in ten days and none of them changed AGENTS.md.
 
-In CLAUDE.md a line `<!-- rule: name -->` starts a named rule. The rule runs
+In a rule file a line `<!-- rule: name -->` starts a named rule. The rule runs
 to the next such line, the next heading, or the end of the file. Claude Code
 leaves HTML comments out when it loads the file, so the names cost a session
 nothing.
@@ -19,6 +26,10 @@ other. Outside a rule a line is blank, a heading (one to six `#`, then a
 blank or the line end), or part of a comment that ends, with nothing after
 its end on that line. A line that starts with `#` and is not such a heading
 stops the build, in a rule too: to Claude Code it is text.
+
+A skill file starts with a frontmatter block, from a first line `---` to the
+next line `---`. The build skips it: it is the skill's name and trigger text,
+not a rule. After it the same lines are allowed as in CLAUDE.md.
 
 AGENTS.src.md must say what happens to every rule, in one of three ways:
 
@@ -46,6 +57,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent / "claude" / "CLAUDE.md"
+SKILLS = HERE.parent / "claude" / "skills"
+# The rule files that load on demand, each with the name the messages use.
+ON_DEMAND = [
+    ("skills/review-merge/SKILL.md", SKILLS / "review-merge" / "SKILL.md"),
+    ("skills/delegate/SKILL.md", SKILLS / "delegate" / "SKILL.md"),
+]
 FRAME = HERE / "AGENTS.src.md"
 BUILT = HERE / "AGENTS.md"
 
@@ -66,13 +83,23 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
 
 
-def rules(root_text):
-    """The named rules of the root file, in order: {name: text}.
+def rules(root_text, label="CLAUDE.md", skill=False):
+    """The named rules of one rule file, in order: {name: text}.
 
     Text that is in no rule may only be a heading, a blank line, or an HTML
     comment that is not a rule name: anything else would be a rule that the
-    Codex file never has to account for."""
+    Codex file never has to account for. With `skill`, the file must start
+    with a frontmatter block, and the block is skipped."""
     found, name, lines, comment_from = {}, None, [], 0
+    all_lines = root_text.splitlines()
+    body_from = 0
+    if skill:
+        if not all_lines or all_lines[0] != "---":
+            raise BuildError(f"{label}:1: a skill file must start with a frontmatter block (`---`)")
+        try:
+            body_from = all_lines.index("---", 1) + 1
+        except ValueError:
+            raise BuildError(f"{label}:1: the frontmatter block is never closed")
 
     def comment_end(number, line, start):
         """Whether the comment ends on this line. Text after its end is text
@@ -82,7 +109,7 @@ def rules(root_text):
             return False
         if line[end + 3:].strip():
             raise BuildError(
-                f"CLAUDE.md:{number}: text after the end of a comment: {line[end + 3:].strip()[:60]!r}. "
+                f"{label}:{number}: text after the end of a comment: {line[end + 3:].strip()[:60]!r}. "
                 "Claude Code loads it. Put it on a line of its own, under a rule name."
             )
         return True
@@ -93,10 +120,12 @@ def rules(root_text):
         while lines and not lines[-1].strip():
             lines.pop()
         if not lines:
-            raise BuildError(f"CLAUDE.md: the rule {name!r} has no text")
+            raise BuildError(f"{label}: the rule {name!r} has no text")
         found[name] = "\n".join(lines)
 
-    for number, line in enumerate(root_text.splitlines(), 1):
+    for number, line in enumerate(all_lines, 1):
+        if number <= body_from:
+            continue
         if comment_from:
             if comment_end(number, line, 0):
                 comment_from = 0
@@ -106,10 +135,10 @@ def rules(root_text):
             close()
             name, lines = start.group(1), []
             if name in found:
-                raise BuildError(f"CLAUDE.md:{number}: the rule name {name!r} is used twice")
+                raise BuildError(f"{label}:{number}: the rule name {name!r} is used twice")
             continue
         if line.lstrip().startswith("<!-- rule"):
-            raise BuildError(f"CLAUDE.md:{number}: not a rule name line: {line!r}")
+            raise BuildError(f"{label}:{number}: not a rule name line: {line!r}")
         if line.startswith("<!--") and name is None:
             # The end is looked for from the third character, so `<!-->` and `<!--->` end at once, as in the
             # Markdown reader of Claude Code. (Its stripping step keeps a line that is only that: docs/known-limits.md.)
@@ -119,7 +148,7 @@ def rules(root_text):
         if line.startswith("#"):
             if not HEADING.fullmatch(line):
                 raise BuildError(
-                    f"CLAUDE.md:{number}: starts with # but is not a heading: {line[:60]!r}. A heading is one to "
+                    f"{label}:{number}: starts with # but is not a heading: {line[:60]!r}. A heading is one to "
                     "six # and then a blank. Claude Code loads this line as text, so write it another way."
                 )
             close()
@@ -128,31 +157,45 @@ def rules(root_text):
         if name is None:
             if line.strip():
                 raise BuildError(
-                    f"CLAUDE.md:{number}: text outside a named rule: {line.strip()[:60]!r}. "
+                    f"{label}:{number}: text outside a named rule: {line.strip()[:60]!r}. "
                     "Put a `<!-- rule: name -->` line above it, then say in "
                     "AGENTS.src.md what Codex gets."
                 )
             continue
         if "<!--" in line:
-            raise BuildError(f"CLAUDE.md:{number}: an HTML comment inside the rule {name!r}")
+            raise BuildError(f"{label}:{number}: an HTML comment inside the rule {name!r}")
         lines.append(line)
     if comment_from:
         raise BuildError(
-            f"CLAUDE.md:{comment_from}: a comment that is never closed. Claude Code loads what comes after it."
+            f"{label}:{comment_from}: a comment that is never closed. Claude Code loads what comes after it."
         )
     close()
     return found
 
 
-def build(root_text, frame_text):
+def all_rules(root_text, on_demand=()):
+    """The rules of the root and of each on-demand file: {name: text}.
+
+    `on_demand` is a list of (label, text). A name may be in one file only."""
+    known = rules(root_text)
+    where = {name: "CLAUDE.md" for name in known}
+    for label, text in on_demand:
+        for name, body in rules(text, label, skill=True).items():
+            if name in known:
+                raise BuildError(f"{label}: the rule name {name!r} is also in {where[name]}. A rule is written once.")
+            known[name], where[name] = body, label
+    return known
+
+
+def build(root_text, frame_text, on_demand=()):
     """The text of AGENTS.md. Raises BuildError when a rule has no decision,
     two decisions, an unknown name, or a hash that no longer fits."""
-    known = rules(root_text)
+    known = all_rules(root_text, on_demand)
     decided, out, problems = {}, [], []
 
     def decide(name, how, number):
         if name not in known:
-            problems.append(f"AGENTS.src.md:{number}: no rule named {name!r} in CLAUDE.md")
+            problems.append(f"AGENTS.src.md:{number}: no rule named {name!r} in the rule files")
         elif name in decided:
             problems.append(f"AGENTS.src.md:{number}: {name!r} is already decided ({decided[name]})")
         else:
@@ -168,7 +211,7 @@ def build(root_text, frame_text):
             decide(name, "adapted", number)
             if name in known and digest(known[name]) != was:
                 problems.append(
-                    f"AGENTS.src.md:{number}: the rule {name!r} changed in CLAUDE.md since the Codex "
+                    f"AGENTS.src.md:{number}: the rule {name!r} changed in its rule file since the Codex "
                     f"wording was written. Read both, update the Codex wording when it needs it, "
                     f"then set the hash to {digest(known[name])}."
                 )
@@ -182,7 +225,7 @@ def build(root_text, frame_text):
     for name in known:
         if name not in decided:
             problems.append(
-                f"the rule {name!r} in CLAUDE.md has no decision in AGENTS.src.md: place it "
+                f"the rule {name!r} has no decision in AGENTS.src.md: place it "
                 f"({{{{rule: {name}}}}}), adapt it (<!-- adapts: {name}@{digest(known[name])} -->), "
                 f"or list it under claude-only"
             )
@@ -196,12 +239,18 @@ def build(root_text, frame_text):
 
 def main(argv):
     root_text = ROOT.read_text(encoding="utf-8")
+    on_demand = [(label, path.read_text(encoding="utf-8")) for label, path in ON_DEMAND]
     if argv == ["--hashes"]:
-        for name, text in rules(root_text).items():
+        try:
+            known = all_rules(root_text, on_demand)
+        except BuildError as err:
+            print(err, file=sys.stderr)
+            return 1
+        for name, text in known.items():
             print(f"{digest(text)}  {name}")
         return 0
     try:
-        text = build(root_text, FRAME.read_text(encoding="utf-8"))
+        text = build(root_text, FRAME.read_text(encoding="utf-8"), on_demand)
     except BuildError as err:
         print(err, file=sys.stderr)
         return 1

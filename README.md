@@ -1,7 +1,7 @@
 # seanock
 
 An agent harness for Claude Code and Codex: global working rules, six workers,
-sixteen skills, hooks that check risky steps with code, and the tests that keep
+eighteen skills, hooks that check risky steps with code, and the tests that keep
 all of it in step.
 
 It was part of the terminal setup in
@@ -87,7 +87,10 @@ Everything under `config/claude/` installs into `~/.claude/`.
 outcome and the check that proves it, reproduce a bug before fixing it, show
 evidence before claiming success, review each change at a depth that follows
 what it touches, never change remote infrastructure, and write in plain, short
-sentences.
+sentences. Two groups of rules apply only at certain moments, so they load on
+demand from a skill and not into every session: `review-merge` (fix rounds,
+pull requests, the merge command) and `delegate` (what to hand to an agent,
+the brief, which model does what). `CLAUDE.md` says when to load each.
 
 **Workers.** Six subagent definitions in `config/claude/agents/`. The builder
 and the scribe write. The verifier, the adversary, the planner and the scout
@@ -95,7 +98,7 @@ only read and report, so a review cannot change the tree it judges. Each file
 names its model and effort.
 
 **Hooks.** `merge-gate.py` checks each `gh pr merge` against the review rules
-in `CLAUDE.md`. `visual-artifacts-route.sh` points a request for a page at the
+of the `review-merge` skill. `visual-artifacts-route.sh` points a request for a page at the
 right skill. `second-brain-log-prompt.sh` logs each prompt for 30 days.
 `second-brain-sweep.sh` is a read-only command that lists the logged questions
 when you ask for a sweep. `floor-guard.py` is a command too. You can run it
@@ -159,14 +162,17 @@ and `correct`:
 | `correct`               | Turns a correction you gave more than once into a rule with an enforcer, and keeps the table of those rules   |
 | `handoff`               | Writes a resume note for a work tree (facts from git, then the parts you fill) and checks it; never commits   |
 | `unattended`            | Runs a plan while you are away under a written contract: approvals asked first, blocked steps logged, a report from the log. Two hooks refuse a stop while tasks are left and the time is not up, and deny a permission prompt during a run, except one for the skill's own script |
+| `review-merge`          | Rules that load on demand: fix rounds, which branch a pull request targets, the review line, the merge command |
+| `delegate`              | Rules that load on demand: what to hand to an agent or Codex, the eight-line brief, which model does what     |
 
 ## Codex
 
 `config/codex/AGENTS.md` holds the same global rules for Codex. It is built
-from `config/claude/CLAUDE.md` and `config/codex/AGENTS.src.md` by
+from `config/claude/CLAUDE.md`, the two skills whose rules load on demand
+(`review-merge`, `delegate`) and `config/codex/AGENTS.src.md` by
 `config/codex/build_agents_md.py`, and the build stops when a rule has no
-decision for Codex. After any edit to `CLAUDE.md`, run the build and
-`tests/test_codex_rules.py`.
+decision for Codex. After any edit to one of the three rule files, run the
+build and `tests/test_codex_rules.py`.
 
 `config/codex/agents/` holds three Codex agents: builder, verifier and
 adversary.

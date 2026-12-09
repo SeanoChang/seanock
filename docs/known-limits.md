@@ -3288,3 +3288,48 @@ Not tested:
 - Other repos. Their CI does not run the checks.
 - Windows, and a tree on a disk that is not case-sensitive in a way that
   differs from the floor guard's own tests.
+## Rules that load on demand (`review-merge`, `delegate`, 2026-12-09)
+
+### By design
+
+- **The two skills are rule files.** A session loads `review-merge` before a
+  review, a pull request or a merge, and `delegate` before it starts an agent
+  or writes a brief. `CLAUDE.md` keeps the tier table and one line for each
+  skill that says when to load it and why.
+- **The Codex file did not change.** Codex has no skill that loads on demand,
+  so `AGENTS.md` still holds every rule. It is byte for byte what it was.
+- **A reason is a rule of its own, named `<rule>.why`.** The Codex file is at
+  16,292 of its 16,384 bytes, and one project on this machine has an
+  `AGENTS.md` of 16,070 bytes, so the two together are 406 bytes under the
+  32 KiB that Codex reads. The reasons are about 500 bytes. They are lines
+  that only Claude loads. A session reads each as the last sentence of the
+  rule above it, because the comment line between them is not loaded.
+- **Not every kept rule has a reason.** Eight got one: five as `.why` lines
+  (expectation, checkpoints, design gate, no stubs, mocks) and three inside
+  the rule (the refuter, the irreversible commands, the two pointers). A
+  reason was written only where the repo records it or the rule's own logic
+  gives it. No reason is recorded for the style rules, the attribution rule,
+  the vault rule and the report format, and none was made up.
+
+### Minor, not fixed
+
+- A `.why` line follows the last bullet of its rule. A rule of several
+  bullets (`working.craft`, `verify.checks`) can carry one reason only, for
+  its last bullet.
+- A session shows the `<!-- rule: name -->` lines of a skill to the model.
+  Claude Code leaves HTML comments out of `CLAUDE.md` when it loads it; for a
+  skill body this was not checked.
+- The pointer in `CLAUDE.md` names the moments in words. A session that
+  reaches a merge at the end of a long task, with no request that names the
+  step, must still match them.
+
+### Not tested
+
+- A skill under `~/.claude/skills`, as the installer places it. The live
+  tests load both skills from a plugin folder, where the name has a prefix.
+- A session whose context was summarized after it loaded a skill.
+- Any model but Sonnet in the live tests (3 sessions, run on 2026-12-09:
+  the control wrote no merge command, and both loads came before the write).
+- Whether the shorter `CLAUDE.md` changes what sessions do in other ways.
+  `evals/review_stats.py --split` can compare the review numbers before and
+  after.

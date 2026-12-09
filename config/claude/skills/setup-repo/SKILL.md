@@ -12,7 +12,7 @@ them, a rule has nothing to hold on to. This skill finds what is missing and
 fills it.
 
 This skill never merges a pull request. A task pull request is merged by the
-rules in `CLAUDE.md` (review, CI, the merge gate).
+rules of the `review-merge` skill (review, CI, the merge gate).
 
 ## 1. Look
 
