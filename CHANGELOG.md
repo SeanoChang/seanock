@@ -6,6 +6,30 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.18.0 (2026-12-09)
+
+Added:
+
+- `review-checks.py`, one command that runs the floor guard and the comment
+  check and ends with one line: `review-checks: floor=<status>
+  comments=<status> sha=<commit>`. A status is `clean`, `hits`, `not-run`, or
+  for the comment check `no-base`. A result needs the exit code of a check
+  and the check's own last line. The command exits 2 when a check did not
+  run, and 0 otherwise: a hit is for a reviewer to judge.
+- CI runs the command on each pull request, through
+  `.github/scripts/review_checks_ci.sh`, with the three scripts of the base
+  branch, so a pull request cannot change the check that reads it. The job
+  fails when a check did not run. Hits show in the log and in the run
+  summary. The checkout now fetches the whole history, for the base branch.
+
+Changed:
+
+- `verifier.md`: steps 8 and 9 (40 lines on how to run two scripts and read
+  an exit code and a last line for each) are one step 8 of 29 lines. The
+  verifier runs `review-checks.py` and reads its last line. What each status
+  means for the verdict did not change: no floor guard result is unverified,
+  a comment hit is advice, and only the goal explains a floor hit.
+
 ## 0.17.0 (2026-12-09)
 
 Fixed:

@@ -3239,3 +3239,44 @@ Not tested:
 - What Claude Code does with these keys. `tests/test_settings_models.py`
   reads the template and the rules only. The order of the model sources and
   the ignored key are taken from the docs of v2.1.337, not from a session.
+
+## Review checks (`config/claude/hooks/review-checks.py`, `.github/scripts/review_checks_ci.sh`, 2026-12-09)
+
+### By design
+
+- The verifier still runs the checks itself. It reads a commit before the
+  pull request exists, and it works in repos whose CI does not have the step.
+  CI is the proof that they ran on the pull request; it is not the only run.
+- A hit never fails CI. A hit that the goal of the change explains is no
+  finding, and CI does not know the goal.
+- CI takes the three scripts from the base branch. The pull request that adds
+  a script runs its own copy of it, with a notice in the log.
+- `comments=no-base` is exit 0. With no base the comment check cannot run,
+  and the verifier says so under Not covered.
+
+### Minor, not fixed
+
+- The CI script itself and the workflow file come from the pull request. A
+  pull request that removes the step, or changes the script, is not read by
+  the step. The floor guard reports a workflow file that is gone or a step
+  that may fail silently; it does not report a step that was removed.
+- `sha=` names the commit, and the floor guard also reads files that are not
+  committed. On a tree with other changes the result is not that of the
+  commit. The verifier writes no review line for such a tree.
+- Step 8 of `verifier.md` is 29 lines, where steps 8 and 9 were 40. The plan
+  said about 8. The reading of exit codes and last lines moved into the
+  command; the rules for judging a hit stayed, because they need the goal.
+- From the review of 0.17.0 (`tests/test_settings_models.py`): the docstring
+  says the model table named Fable 5.2 "from 2026-11-10", and the first
+  commit with that row is dated 2026-11-11. A row whose level has no
+  backticks fails with "has no row for"; a wrong saved level fails with a
+  message that ends "With no saved level". Both still fail.
+
+### Not tested
+
+- A run on GitHub: that `fetch-depth: 0` gives the job `origin/<base>`, and
+  that the summary shows on the run page. The first pull request with the
+  step shows it.
+- Other repos. Their CI does not run the checks.
+- Windows, and a tree on a disk that is not case-sensitive in a way that
+  differs from the floor guard's own tests.

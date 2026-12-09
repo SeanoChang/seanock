@@ -48,7 +48,10 @@ flowchart TD
 ```
 
 **What to notice:** only two steps are enforced by code, CI and the merge-gate
-hook. Every other step is a rule that the agent must follow.
+hook. Every other step is a rule that the agent must follow. CI also runs the
+review checks (the floor guard and the comment check) on each pull request,
+and fails when one did not run. It does not judge a hit: that stays with the
+verifier.
 
 | Part        | Where                                 | Checked by                        |
 | ----------- | ------------------------------------- | --------------------------------- |
@@ -77,9 +80,11 @@ Five hooks are wired in the settings template: `merge-gate.py` on
 `gh pr merge`, `visual-artifacts-route.sh` on the Artifact tool,
 `second-brain-log-prompt.sh` on each prompt, and the `hook` command of the
 `unattended` skill's script on each stop and on each permission prompt. `second-brain-sweep.sh`,
-`floor-guard.py` and `comment-check.py` run on demand. The floor guard and
-the comment check read a repo they do not trust, so they call git plumbing
-only and treat every git warning as a failure.
+`floor-guard.py`, `comment-check.py` and `review-checks.py` run on demand.
+`review-checks.py` runs the other two and prints one result line; the
+verifier and CI both call it. The floor guard and the comment check read a
+repo they do not trust, so they call git plumbing only and treat every git
+warning as a failure.
 
 The reasons for the main choices are in [decisions/](decisions/), one short
 record each. Minor findings that were logged and not fixed are in
