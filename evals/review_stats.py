@@ -20,38 +20,54 @@ The data it reads:
 - A review run starts with an Agent tool_use whose input.subagent_type is
   "verifier" or "adversary". Its tool_result line links it to the agent
   through toolUseResult.agentId; the meta file links it through toolUseId.
-- A run's reports are its SubagentHandback calls. A run with none (older
-  runs) has one report per round: the last assistant text before the next
-  user message.
+- A run has rounds. The brief starts the first round, and each message of
+  the lead ("The coordinator sent a message ...") starts the next one. Other
+  user lines (a notice of the harness, an image) start no round.
+- A run's reports are its SubagentHandback calls. A round with none can
+  still hold a report, as plain text (older runs, and a hand-back that the
+  harness refused): the round's last assistant text that has a verdict or a
+  count. Such a round, when it ran no tool and follows a round with a
+  report, sends that report again and adds none. A run with no report at
+  all takes its last assistant text.
 - The first report is the first pass. Each later report is a re-check. A
   re-check fails when its Important count is above 0; an adversary re-check
   with no count also fails when its verdict is broken.
 - A report has a Verdict line (verifier: pass, fail, unverified; adversary:
   broken, held, inconclusive, where "broke" and "not held" are broken) and,
-  from 2026-11-10, a Count line "Important N · Nit N · Pre-existing N". A
-  Count line has "Important N" and either the label "Count" at its start or
-  "Nit N" after it; its count is the first N after "Important". With no Count
-  line, "important=N" on a line that starts with "review:" is the count. A
-  report with neither goes in the "no count" row and has no Important number.
-  A report with two Count lines (two branches) has an Important finding when
-  either is above 0.
+  from 2026-11-10, a Count line "Important N · Nit N · Pre-existing N".
+- A report or a brief also quotes such lines, so a line declares something
+  only outside a code fence, and only with its text outside double quotes.
+  A line is read up to 2,000 characters.
+- A declared Count line starts with the label "Count" (after a list number
+  or markup, not after a bullet), has a colon after the label, and then
+  "Important N". Its count is that N. When a report has a declared Count
+  line, only declared lines count. With none, a line that has "Important N"
+  and then "Nit N" behind a list separator is a Count line. With none of
+  those either, "important=N" on a line that starts with "review:" is the
+  count. A report with no count goes in the "no count" row and has no
+  Important number. A report with two Count lines (two branches) has an
+  Important finding when either is above 0.
 - The tier comes from the brief: the first "Tier: N" with a colon, else the
-  first "tier N" mention. When the brief names no tier, the agent's first Read
-  result is read as the brief (a brief can be a pointer to a file). No tier
-  anywhere is tier 1 for a verifier, shown as "assumed 1", and tier 2 for an
-  adversary (the review rules send only tier 2 work to the adversary).
+  first "tier N" mention. "Tier: 0 | 1 | 2" names more than one tier, so it
+  is a template and not a tier. When the brief names no tier and names a
+  file, the first Read of such a file is read as the brief (a brief can be a
+  pointer to a file). No tier anywhere is tier 1 for a verifier, shown as
+  "assumed 1", and tier 2 for an adversary (the review rules send only tier
+  2 work to the adversary).
 - A verifier brief whose first sentence asks to refute or confirm a list is a
   refute job. Refute jobs are counted apart, not in the first-pass rows.
-- Resumed sessions repeat lines. Each tool_use id and each assistant message
-  id counts once, and tokens come from type == "assistant" lines only.
-  Tokens: new input = input_tokens + cache_creation_input_tokens; cache read;
-  output.
+- Resumed sessions repeat lines, and older transcripts write one line for
+  each block of a message, with the output tokens so far. Each tool_use id
+  and each assistant message id counts once, and a message's tokens are the
+  largest value that any of its lines gives. Tokens come from
+  type == "assistant" lines only. Tokens: new input = input_tokens +
+  cache_creation_input_tokens; cache read; output.
 - Dates are the UTC date of the line's timestamp. A run belongs to the period
   of its Agent call. A session belongs to a period when it has an assistant
   line dated in it.
 
-Exit status: 0 with a result; 2 when the root does not exist or a date does
-not parse. A line that is not JSON is skipped and counted.
+Exit status: 0 with a result; 2 when the root does not exist or a date
+cannot be used. A line that is not a JSON object is skipped and counted.
 
 Run: python3 -I evals/review_stats.py --from 2026-11-10 --to 2026-12-08 --job verifier
 """
@@ -84,17 +100,30 @@ VERDICT_SPELLINGS = {
 PASS_WORDS = {"pass", "held"}
 UNSURE_WORDS = {"unverified", "inconclusive"}
 
-COUNT_IMPORTANT = re.compile(r"\bImportant\b[^\w\n]*(\d+)\b", re.I)
-COUNT_LABEL = re.compile(r"^[^\w\n]*(?:\d+\b[^\w\n]*)?count\b", re.I)
+# No repeat in these patterns is without a bound next to another repeat of the
+# same characters, and a line is cut at LINE_CAP, so that no text makes a
+# search slow.
+LINE_CAP = 2000
+FENCE = re.compile(r"^[ \t]*(?:```|~~~)")
+QUOTED = re.compile(r'"[^"\n]*"')
+COUNT_IMPORTANT = re.compile(r"\bImportant\b[^\w\n]{0,20}(\d+)\b", re.I)
+# The label "Count" at the start of a line, after markup or a list number
+# (a bullet is prose), with a colon after it: "**Count (new findings):**".
+COUNT_LABEL = re.compile(r"^[*_#`\s]*(?:\d+[.)][*_#`\s]*)?count\b[^:\n]{0,80}:", re.I)
 # "Nit N" after a list separator; "closes Important 1 and Nit 1" is prose.
-COUNT_NIT = re.compile(r"[·|,;][^\w\n]*\bNit\b[^\w\n]*\d+\b", re.I)
+COUNT_NIT = re.compile(r"[·|,;][^\w\n]{0,20}\bNit\b[^\w\n]{0,20}\d+\b", re.I)
 REVIEW_LINE = re.compile(r"^[^\w\n]*review\b\s*:", re.I)
 REVIEW_IMPORTANT = re.compile(r"\bimportant\b\s*=\s*(\d+)\b", re.I)
-TIER_DECLARED = re.compile(r"\btier\b[*_\s]*:[*_\s]*([0-3])\b", re.I)
-TIER_MENTION = re.compile(r"\btier\b[\s:=*_-]*([0-3])\b", re.I)
+# "tier N", but not "Tier: 0 | 1 | 2": a template names more than one tier.
+TIER = re.compile(
+    r"\btier\b([\s:=*_-]{0,12})([0-3])\b(?![*_\s]{0,6}(?:[|/,]|or\b)[*_\s]{0,6}[0-3]\b)", re.I
+)
+TIER_COLON = re.compile(r"[*_\s]*:[*_\s]*")
 REFUTE = re.compile(r"^[^\w\n]*(?:goal\b[^\w\n]*)?(?:refute\b|confirm or (?:refute|correct)\b)|\brefuter\b", re.I)
 SENTENCE_END = re.compile(r"[.!?](?:\s|$)|\n")
-READ_LINE_NO = re.compile(r"^\s*\d+\t", re.M)
+READ_LINE_NO = re.compile(r"^[ \t]*\d+\t", re.M)
+COORDINATOR = "The coordinator sent a message"
+SAFE_ID = re.compile(r"[^A-Za-z0-9_.-]")
 
 TIER_KEYS = ("0", "1", "assumed 1", "2", "all")
 TIER_TITLES = [("0", "tier 0"), ("1", "tier 1"), ("assumed 1", "assumed 1"), ("2", "tier 2"), ("all", "all tiers")]
@@ -142,30 +171,63 @@ def _verdict(kind, spelled):
     raise ValueError(spelled)
 
 
-def report_counts(lines):
-    """The Important count of each Count line; else of each "review:" line's important=N.
+def cut_lines(text):
+    """The lines of text, each cut at LINE_CAP."""
+    return [ln[:LINE_CAP] for ln in text.splitlines()]
 
-    A Count line has "Important N", and either starts with the label "Count"
-    (after markup or a list number) or has "Nit N" after it, behind a list
-    separator (· | , ;), so that "closes Important 1 and Nit 1" stays prose. Its count is the
-    first N after "Important". A later "Important N" on the same line counts
-    too when "Nit N" follows it before the next "Important N" (two branches
-    in one line). "Pre-existing" is optional.
+
+def plain_lines(lines):
+    """The lines that can declare something: outside code fences, without text in double quotes.
+
+    A fence line opens a block and the next one closes it. A last fence that
+    nothing closes opens no block, so it cannot hide the rest of the text.
     """
-    counts = []
-    for ln in lines:
-        ms = list(COUNT_IMPORTANT.finditer(ln))
-        if not ms or not (COUNT_LABEL.match(ln) or COUNT_NIT.search(ln, ms[0].end())):
+    fences = [i for i, ln in enumerate(lines) if FENCE.match(ln)]
+    hidden = set()
+    for a, b in zip(fences[::2], fences[1::2]):  # zip leaves out a last fence with no pair
+        hidden.update(range(a, b + 1))
+    return [QUOTED.sub('""', ln) for i, ln in enumerate(lines) if i not in hidden]
+
+
+def _line_counts(ln, start):
+    """The Important counts of one Count line, read from start: the first
+    "Important N", and each later one that "Nit N" follows before the next
+    (two branches in one line)."""
+    ms = list(COUNT_IMPORTANT.finditer(ln, start))
+    out = [int(ms[0].group(1))]
+    for a, m in enumerate(ms[1:], 1):
+        stop = ms[a + 1].start() if a + 1 < len(ms) else len(ln)
+        if COUNT_NIT.search(ln, m.end(), stop):
+            out.append(int(m.group(1)))
+    return out
+
+
+def report_counts(lines):
+    """The Important counts of a report; [] when it has none. lines: cut_lines of the report.
+
+    The strongest form in the report wins:
+    1. Declared Count lines: the label "Count" at the start (after markup or
+       a list number), a colon, then "Important N".
+    2. Lines with "Important N" and then "Nit N" behind a list separator
+       (· | , ;), so that "closes Important 1 and Nit 1" stays prose.
+    3. "important=N" on lines that start with "review:".
+    Forms 1 and 2 are read outside code fences and double quotes (a report
+    quotes such lines); form 3 is read on every line, because a review line is
+    often inside a fence. "Pre-existing" is optional.
+    """
+    declared, loose = [], []
+    for ln in plain_lines(lines):
+        label = COUNT_LABEL.match(ln)
+        if label:
+            if COUNT_IMPORTANT.search(ln, label.end()):
+                declared += _line_counts(ln, label.end())
             continue
-        counts.append(int(ms[0].group(1)))
-        # A later "Important N" on the line is another branch (one run can
-        # review two branches) when "Nit N" follows it before the next one.
-        for a, m in enumerate(ms[1:], 1):
-            stop = ms[a + 1].start() if a + 1 < len(ms) else len(ln)
-            if COUNT_NIT.search(ln, m.end(), stop):
-                counts.append(int(m.group(1)))
-    if counts:
-        return counts
+        first = COUNT_IMPORTANT.search(ln)
+        if first and COUNT_NIT.search(ln, first.end()):
+            loose += _line_counts(ln, 0)
+    if declared or loose:
+        return declared or loose
+    counts = []
     for ln in lines:
         if REVIEW_LINE.match(ln):
             m = REVIEW_IMPORTANT.search(ln)
@@ -191,16 +253,16 @@ def parse_report(text, kind):
     no verdict. A Verdict line starts with "Verdict" (after markup or a list
     number); its word is the first verdict word after it on the line, or the
     first word of the next non-empty line; else "other". With no Verdict
-    line: a "review: <word>" or "check: <word>" line, else the report's first
-    word.
+    line: a "review: <word>", "check: <word>" or "adversary: <word>" line,
+    else the report's first word.
     important counts: see report_counts; [] when none.
     """
     words = _word(kind)
     in_line = re.compile(r"\b" + words, re.I)
     label = re.compile(r"^[^\w\n]*(?:\d+\b[^\w\n]*)?verdict\b", re.I)
     at_start = re.compile(r"^[^\w\n]*" + words, re.I)
-    labelled = re.compile(r"^[^\w\n]*(?:review|check)\b[^\w\n]*" + words, re.I)
-    lines = text.splitlines()
+    labelled = re.compile(r"^[^\w\n]{0,20}(?:review|check|adversary)\b[^\w\n]{0,20}" + words, re.I)
+    lines = cut_lines(text)
 
     verdict = None
     for i, ln in enumerate(lines):
@@ -231,9 +293,20 @@ def parse_report(text, kind):
 
 
 def find_tier(text):
-    """The tier a brief declares: the first "Tier: N", else the first "tier N"; None when none."""
-    m = TIER_DECLARED.search(text) or TIER_MENTION.search(text)
-    return int(m.group(1)) if m else None
+    """The tier a brief declares: the first "Tier: N", else the first "tier N"; None when none.
+
+    Read outside code fences and double quotes. A statement that names more
+    than one tier ("Tier: 0 | 1 | 2", "tier 1 or 2") is a template or a
+    choice, and names no tier.
+    """
+    mention = None
+    for ln in plain_lines(cut_lines(text)):
+        for m in TIER.finditer(ln):
+            if TIER_COLON.fullmatch(m.group(1)):
+                return int(m.group(2))
+            if mention is None:
+                mention = int(m.group(2))
+    return mention
 
 
 def is_refute(text):
@@ -265,7 +338,7 @@ class Run:
     tier: object = None  # 0, 1, 2, or None for assumed
     reports: list = field(default_factory=list)  # [(verdict, [important counts])]
     tokens: tuple = (0, 0, 0)
-    first_read: str = ""  # the text of the agent's first Read result
+    first_read: str = ""  # the result of the agent's first Read of a file the brief names
 
     @property
     def tier_key(self):
@@ -276,7 +349,7 @@ class Run:
 class Scan:
     runs: dict = field(default_factory=dict)  # call id -> Run
     skipped: int = 0
-    # message key -> (date, new input, cache read, output), first seen
+    # message key -> (date of its first line, new input, cache read, output)
     messages: dict = field(default_factory=dict)
     session_dates: dict = field(default_factory=dict)  # session path -> set of dates
 
@@ -293,9 +366,15 @@ def _usage(u):
 
     def n(k):
         v = u.get(k)
-        return v if isinstance(v, int) else 0
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
     return (n("input_tokens") + n("cache_creation_input_tokens"), n("cache_read_input_tokens"), n("output_tokens"))
+
+
+def _larger(a, b):
+    """The larger value of each token kind: a message written over several
+    lines repeats its input tokens and gives its output tokens so far."""
+    return tuple(max(x, y) for x, y in zip(a, b))
 
 
 def _lines(path, scan):
@@ -310,7 +389,7 @@ def _lines(path, scan):
                 continue
             try:
                 obj = json.loads(raw)
-            except ValueError:
+            except (ValueError, RecursionError):
                 scan.skipped += 1
                 continue
             if isinstance(obj, dict):
@@ -329,13 +408,18 @@ def _text_of(content):
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        return "\n".join(
+            b["text"] for b in content if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)
+        )
     return ""
 
 
 def walk(root, projects):
-    """The .jsonl and agent meta files under root, in the projects that match."""
-    jsonl, metas = [], []
+    """The .jsonl files, the agent meta files and the session files under root, in the projects that match.
+
+    A session file is a .jsonl file directly in a project folder.
+    """
+    jsonl, metas, sessions = [], [], set()
     for proj in sorted(os.listdir(root)):
         pdir = os.path.join(root, proj)
         if not os.path.isdir(pdir):
@@ -348,22 +432,21 @@ def walk(root, projects):
                 p = os.path.join(dirpath, fn)
                 if fn.endswith(".jsonl"):
                     jsonl.append(p)
+                    if dirpath == pdir and not fn.startswith("agent-"):
+                        sessions.add(p)
                 elif fn.startswith("agent-") and fn.endswith(".meta.json"):
                     metas.append(p)
-    return jsonl, metas
+    return jsonl, metas, sessions
 
 
 def scan(root, projects=()):
     s = Scan()
-    jsonl, metas = walk(root, projects)
+    jsonl, metas, sessions = walk(root, projects)
     agent_files = {}  # agent id -> path
-    sessions = set()
     for p in jsonl:
         fn = os.path.basename(p)
         if fn.startswith("agent-"):
             agent_files.setdefault(fn[len("agent-"):-len(".jsonl")], p)
-        elif os.path.dirname(os.path.dirname(p)) == os.path.normpath(root):
-            sessions.add(p)
     by_meta = {}  # tool use id -> agent id
     for p in metas:
         try:
@@ -383,8 +466,11 @@ def scan(root, projects=()):
                 msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
                 day = _date(obj.get("timestamp"))
                 key = msg.get("id") or obj.get("uuid") or ("no id", next(unkeyed))
-                if key not in s.messages:
-                    s.messages[key] = (day,) + _usage(msg.get("usage"))
+                if not isinstance(key, (str, tuple)):
+                    key = ("no id", next(unkeyed))
+                seen = s.messages.get(key)
+                use = _usage(msg.get("usage"))
+                s.messages[key] = (seen[0] or day,) + _larger(seen[1:], use) if seen else (day,) + use
                 if p in sessions and day:
                     s.session_dates.setdefault(p, set()).add(day)
                 for b in _blocks(obj):
@@ -394,6 +480,8 @@ def scan(root, projects=()):
                     if not isinstance(inp, dict) or inp.get("subagent_type") not in KINDS:
                         continue
                     cid = b.get("id")
+                    if not isinstance(cid, str):
+                        continue
                     run = s.runs.get(cid)
                     if run is None or (day and (run.date is None or day < run.date)):
                         prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
@@ -402,8 +490,8 @@ def scan(root, projects=()):
                 tur = obj.get("toolUseResult")
                 if isinstance(tur, dict) and isinstance(tur.get("agentId"), str):
                     for b in _blocks(obj):
-                        if isinstance(b, dict) and b.get("type") == "tool_result":
-                            by_result.setdefault(b.get("tool_use_id"), tur["agentId"])
+                        if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str):
+                            by_result.setdefault(b["tool_use_id"], tur["agentId"])
 
     for cid, run in s.runs.items():
         run.agent_id = by_meta.get(cid) or by_result.get(cid)
@@ -413,21 +501,56 @@ def scan(root, projects=()):
     return s
 
 
+@dataclass
+class Round:
+    handbacks: list = field(default_factory=list)  # parsed reports
+    texts: list = field(default_factory=list)  # assistant texts
+    tools: int = 0  # tool calls other than SubagentHandback
+
+
+def round_reports(rounds, kind):
+    """The reports of a run, in order, from its rounds.
+
+    Each hand-back is a report. A round with none can hold a report as plain
+    text: its last text with a verdict or a count. Such a round, when it is
+    not the first, ran no tool and follows a round with a report, sends that
+    report again and adds none. A run with no report at all takes its last
+    text (an older report with no verdict word).
+    """
+    reports = []
+    before = False  # the round before this one gave a report
+    for n, rnd in enumerate(rounds):
+        if rnd.handbacks:
+            reports += rnd.handbacks
+            before = True
+            continue
+        said = [r for r in (parse_report(t, kind) for t in rnd.texts) if r[0] is not None or r[1]]
+        again = n > 0 and rnd.tools == 0 and before
+        if said and not again:
+            reports.append(said[-1])
+        before = bool(said)
+    if not reports:
+        texts = [t for rnd in rounds for t in rnd.texts]
+        if texts:
+            reports.append(parse_report(texts[-1], kind))
+    return reports
+
+
 def read_agent(run, s):
-    """Fill run.reports and run.tokens from the agent's transcript, and keep its first Read result."""
+    """Fill run.reports and run.tokens from the agent's transcript, and keep
+    the result of its first Read of a file that the brief names."""
     if not run.agent_path:
         return
-    seen_msgs, seen_tools = set(), set()
-    tokens = [0, 0, 0]
-    handbacks = []
-    rounds = [[]]  # assistant texts per round, for runs with no handback
+    seen_tools, seen_texts = set(), set()
+    usage = {}  # message key -> tokens
+    rounds = [Round()]
     first_read_id = None
     started = False
     unkeyed = itertools.count()
     for obj in _lines(run.agent_path, Scan()):
         kind = obj.get("type")
         if kind == "user":
-            content = (obj.get("message") or {}).get("content") if isinstance(obj.get("message"), dict) else None
+            content = obj["message"].get("content") if isinstance(obj.get("message"), dict) else None
             blocks = content if isinstance(content, list) else []
             if first_read_id and not run.first_read:
                 for b in blocks:
@@ -435,41 +558,43 @@ def read_agent(run, s):
                         run.first_read = _text_of(b.get("content")) or ""
             if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in blocks):
                 continue
-            t = _text_of(content).lstrip()
-            if not t or t.startswith("<system-reminder>"):
-                continue
-            if started:
-                rounds.append([])
+            # The brief starts the first round; a message of the lead starts
+            # the next. A notice of the harness starts none.
+            if _text_of(content).lstrip().startswith(COORDINATOR) and started:
+                rounds.append(Round())
             started = True
             continue
         if kind != "assistant":
             continue
         msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
         key = msg.get("id") or obj.get("uuid") or ("no id", next(unkeyed))
-        if key not in seen_msgs:
-            seen_msgs.add(key)
-            for i, v in enumerate(_usage(msg.get("usage"))):
-                tokens[i] += v
+        if not isinstance(key, (str, tuple)):
+            key = ("no id", next(unkeyed))
+        usage[key] = _larger(usage.get(key, (0, 0, 0)), _usage(msg.get("usage")))
         for b in _blocks(obj):
             if not isinstance(b, dict):
                 continue
             if b.get("type") == "tool_use":
-                if b.get("id") in seen_tools:
-                    continue
-                seen_tools.add(b.get("id"))
+                tid = b.get("id")
+                if isinstance(tid, str):
+                    if tid in seen_tools:
+                        continue
+                    seen_tools.add(tid)
                 inp = b.get("input") if isinstance(b.get("input"), dict) else {}
                 if b.get("name") == "SubagentHandback":
                     m = inp.get("message")
-                    handbacks.append(m if isinstance(m, str) else "")
-                elif b.get("name") == "Read" and first_read_id is None:
-                    first_read_id = b.get("id")
-            elif b.get("type") == "text" and b.get("text", "").strip():
-                if (key, b["text"]) not in seen_tools:
-                    seen_tools.add((key, b["text"]))
-                    rounds[-1].append(b["text"])
-    texts = handbacks if handbacks else [r[-1] for r in rounds if r]
-    run.reports = [parse_report(t, run.kind) for t in texts]
-    run.tokens = tuple(tokens)
+                    rounds[-1].handbacks.append(parse_report(m if isinstance(m, str) else "", run.kind))
+                    continue
+                rounds[-1].tools += 1
+                path = inp.get("file_path")
+                if b.get("name") == "Read" and first_read_id is None and isinstance(path, str) and path and path in run.prompt:
+                    first_read_id = tid
+            elif b.get("type") == "text" and isinstance(b.get("text"), str) and b["text"].strip():
+                if (key, b["text"]) not in seen_texts:
+                    seen_texts.add((key, b["text"]))
+                    rounds[-1].texts.append(b["text"])
+    run.reports = round_reports(rounds, run.kind)
+    run.tokens = tuple(sum(v[i] for v in usage.values()) for i in range(3))
 
 
 def classify(run):
@@ -628,7 +753,9 @@ def render_list(s, periods, jobs):
         verdict, counts = r.reports[0] if r.reports else (None, [])
         imp = sum(counts) if counts else "-"
         tier = "assumed1" if r.tier is None else str(r.tier)
-        rows.append((r.date or "-", r.agent_id or "-", r.job, f"tier={tier}", f"verdict={verdict or '-'}", f"important={imp}"))
+        # An agent id is transcript content: print only the characters an id has.
+        agent = SAFE_ID.sub("?", r.agent_id)[:80] if r.agent_id else "-"
+        rows.append((r.date or "-", agent, r.job, f"tier={tier}", f"verdict={verdict or '-'}", f"important={imp}"))
     rows.sort()
     return "".join("  ".join(x) + "\n" for x in rows)
 
@@ -674,7 +801,11 @@ def main(argv=None):
         if (lo and split <= lo) or (hi and split > hi):
             print("review_stats: --split must be after --from and not after --to", file=sys.stderr)
             return 2
-        before = (dt.date.fromisoformat(split) - dt.timedelta(days=1)).isoformat()
+        try:
+            before = (dt.date.fromisoformat(split) - dt.timedelta(days=1)).isoformat()
+        except OverflowError:
+            print(f"review_stats: no day before --split: {split}", file=sys.stderr)
+            return 2
         periods = [(lo, before), (split, hi)]
     else:
         periods = [(lo, hi)]

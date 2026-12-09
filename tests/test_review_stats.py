@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_stats_fixture import Tree, assistant, report, text, tool_use, usage, user  # noqa: E402
+from review_stats_fixture import COORDINATOR, Tree, assistant, report, text, tool_result, tool_use, usage, user  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "evals" / "review_stats.py"
@@ -333,6 +333,218 @@ def test_json_equals_table(tmp_path):
         assert len(want) >= 2 * len(data["periods"]) * 5 * len(mod.TIER_ROWS)
 
 
+# ------------------------------------------- quoted text is not a declaration
+
+
+def test_a_bullet_that_quotes_a_count_is_not_a_count_line(tmp_path):
+    t = Tree(tmp_path / "p")
+    quote = '  - Count label, the Nit separator, prose such as "closes Important 1 and Nit 1", and the second branch.'
+    t.review("proj", "s1", "2026-11-12", reports=[report("pass", 0, nit=5, extra=quote)])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["with_important"], t1["important_0"]) == (0, 1)
+
+
+def test_a_tier_template_in_the_brief_is_not_the_tier(tmp_path):
+    t = Tree(tmp_path / "p")
+    prompt = "Break the change. Tier 2.\nA brief has a line `Tier: 0 | 1 | 2`, and the script must not read it."
+    t.review("proj", "s1", "2026-11-12", kind="adversary", prompt=prompt, reports=[report("held", 0)])
+    data = run_json(t.write())
+    assert tier(data, "adversary", "2")["first_passes"] == 1
+    assert tier(data, "adversary", "0")["first_passes"] == 0
+
+
+def test_a_file_the_brief_does_not_name_is_not_the_brief(tmp_path):
+    t = Tree(tmp_path / "p")
+    rules = "Review rules.\nTier:     2\nGive tier 2 work its own task."
+    # The agent reads a file of its own choice first: its text names no tier for this run.
+    t.review("proj", "s1", "2026-11-12", prompt="Check the change in the worktree.", read_text=rules,
+             reports=[report("pass", 0)])
+    data = run_json(t.write())
+    assert tier(data, "verifier", "assumed 1")["first_passes"] == 1
+    assert tier(data, "verifier", "2")["first_passes"] == 0
+
+
+# ------------------------------------------------------- rounds and reports
+
+
+def test_a_recheck_sent_as_plain_text_counts(tmp_path):
+    t = Tree(tmp_path / "p")
+    # The harness refused the second hand-back, so the agent replied in plain text.
+    t.review("proj", "s1", "2026-11-12", reports=[report("fail", 2), report("fail", 1), report("pass", 0)],
+             handback=[True, False, False])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["with_important"]) == (1, 1)
+    assert (t1["rechecks"], t1["rechecks_failed"]) == (2, 1)
+
+
+def test_a_report_sent_again_is_not_a_second_recheck(tmp_path):
+    t = Tree(tmp_path / "p")
+    again = "I re-checked the fix, and the verdict is fail.\n**Count:** Important 1 · Nit 0 · Pre-existing 0"
+    # Round 3 runs no tool: the lead asked for the round 2 report again.
+    t.review("proj", "s1", "2026-11-12", reports=[report("fail", 2), report("fail", 1), again],
+             handback=[True, True, False], tools=[True, True, False])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["rechecks"], t1["rechecks_failed"]) == (1, 1)
+
+
+def test_a_reply_with_no_verdict_and_no_count_is_not_a_recheck(tmp_path):
+    t = Tree(tmp_path / "p")
+    t.review("proj", "s1", "2026-11-12", reports=[report("pass", 0), "Noted. I stop here."], handback=[True, False])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["rechecks"]) == (1, 0)
+
+
+def test_a_message_of_the_lead_before_the_first_report_starts_no_first_pass(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-12T10:00:00.000Z"
+    _, aid = t.review("proj", "s1", "2026-11-12", reports=[])
+    t.agent_line("proj", "s1", aid, assistant(ts, [text("I read the diff first.")]))
+    t.agent_line("proj", "s1", aid, user(ts, COORDINATOR + "\nAlso look at the second file."))
+    cmd = tool_use("Bash", {"command": "git diff"})
+    t.agent_line("proj", "s1", aid, assistant(ts, [text("Both files are read."), cmd]))
+    t.agent_line("proj", "s1", aid, user(ts, [tool_result(cmd["id"], "ok")]))
+    t.agent_line("proj", "s1", aid, assistant(ts, [tool_use("SubagentHandback", {"message": report("pass", 0)})]))
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["pass"], t1["important_0"], t1["no_count"], t1["rechecks"]) == (1, 1, 1, 0, 0)
+
+
+def test_a_notice_of_the_harness_starts_no_round_and_hides_no_report(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-12T10:00:00.000Z"
+    _, aid = t.review("proj", "s1", "2026-11-12", reports=[report("fail", 1), report("fail", 2)], handback=[True, False])
+    # After the plain-text re-check, a notice arrives and the agent answers it.
+    t.agent_line("proj", "s1", aid, user(ts, "[SYSTEM NOTIFICATION - NOT USER INPUT]\nA background command ended."))
+    t.agent_line("proj", "s1", aid, assistant(ts, [text("That notice is for an old listing. It changes nothing.")]))
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["rechecks"], t1["rechecks_failed"]) == (1, 1, 1)
+
+
+def test_a_text_report_that_a_hand_back_repeats_counts_once(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-12T10:00:00.000Z"
+    _, aid = t.review("proj", "s1", "2026-11-12", reports=[report("fail", 1)], handback=False)
+    t.agent_line("proj", "s1", aid, user(ts, "[handback-send-enforce] Your report has not been delivered."))
+    t.agent_line("proj", "s1", aid, assistant(ts, [tool_use("SubagentHandback", {"message": report("fail", 1)})]))
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["with_important"], t1["rechecks"]) == (1, 1, 0)
+
+
+def test_an_older_run_takes_its_last_text_with_a_verdict(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-01T10:00:00.000Z"
+    _, aid = t.review("proj", "s1", "2026-11-01", reports=[])
+    for words in ("Verdict: fail\nCount: Important 2 · Nit 0", "Two more checks ran.", "Verdict: pass\nCount: Important 0 · Nit 1",
+                  "The scratch files are removed."):
+        t.agent_line("proj", "s1", aid, assistant(ts, [text(words)]))
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["pass"], t1["important_0"], t1["with_important"]) == (1, 1, 1, 0)
+
+
+def test_a_recheck_with_two_count_lines_fails_when_either_is_above_0(tmp_path):
+    t = Tree(tmp_path / "p")
+    two = "Verdict: fail\n**Count (a1b2):** Important 1 · Nit 0\n**Count (c3d4):** Important 0 · Nit 0"
+    t.review("proj", "s1", "2026-11-12", reports=[report("fail", 1), two])
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["rechecks"], t1["rechecks_failed"]) == (1, 1)
+
+
+def test_the_to_day_is_in_the_period(tmp_path):
+    t = Tree(tmp_path / "p")
+    t.review("proj", "s1", "2026-11-30", reports=[report("pass", 0)])
+    t.review("proj", "s1", "2026-12-01", reports=[report("pass", 0)])
+    data = run_json(t.write(), "--from", "2026-11-01", "--to", "2026-11-30")
+    assert tier(data, "verifier", "1")["first_passes"] == 1
+    assert data["jobs"]["verifier"]["calls_up_to_end"] == 1
+
+
+# ------------------------------------------------------------------- tokens
+
+
+def test_a_message_written_over_lines_takes_its_largest_token_counts(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-02T00:00:00Z"
+    # Older transcripts: one line for each block; the first gives the output so far.
+    t.line("proj", "s1", assistant(ts, [text("thinking")], msg_id="m1", use=usage(inp=3, read=4, out=4)))
+    t.line("proj", "s1", assistant(ts, [text("answer")], msg_id="m1", use=usage(inp=3, read=4, out=354)))
+    _, aid = t.review("proj", "s1", "2026-11-02", reports=[], lead_use=usage())
+    t.agent_line("proj", "s1", aid, assistant(ts, [text("a")], msg_id="m2", use=usage(inp=1, out=2)))
+    t.agent_line("proj", "s1", aid, assistant(ts, [tool_use("SubagentHandback", {"message": report("pass", 0)})],
+                                              msg_id="m2", use=usage(inp=1, out=90)))
+    data = run_json(t.write())
+    assert data["totals"][0]["tokens_output"] == 354 + 90
+    assert data["totals"][0]["tokens_new_input"] == 3 + 1
+    t1 = tier(data, "verifier", "1")
+    assert (t1["tokens_new_input"], t1["tokens_output"]) == (1, 90)
+
+
+# ------------------------------------------------------- hostile transcripts
+
+
+def test_a_long_line_of_separators_does_not_slow_the_script(tmp_path):
+    t = Tree(tmp_path / "p")
+    hostile = "Important 1 " + "| " * 500_000
+    blank = "\n" * 200_000
+    t.review("proj", "s1", "2026-11-12", prompt="Tier: 1 " + hostile + blank + "tier " + " " * 100_000,
+             reports=[report("fail", 3, extra=hostile + "\n" + "Count" + " " * 100_000 + blank + '"' * 100_000)])
+    # run() stops the script after 60 s. A search that goes back over the line
+    # takes hours on this input.
+    t1 = tier(run_json(t.write()), "verifier", "1")
+    assert (t1["first_passes"], t1["with_important"]) == (1, 1)
+
+
+def test_the_root_can_be_spelled_in_any_way(tmp_path):
+    t = Tree(tmp_path / "p")
+    t.review("proj", "s1", "2026-11-12", reports=[report("pass", 0)])
+    t.review("proj", "s2", "2026-11-12", reports=[report("pass", 0)])
+    root = str(t.write())
+    for spelled in (root, root + "/", root + "//", root.replace("/p", "//p"), root + "/.", root + "/proj/.."):
+        assert run_json(spelled)["totals"][0]["sessions"] == 2, spelled
+
+
+def test_odd_transcript_content_never_stops_the_script(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-12T10:00:00.000Z"
+    _, aid = t.review("proj", "s1", "2026-11-12", reports=[report("fail", 1)])
+    # A text block with no text, in the agent and in a user line of the lead.
+    t.agent_line("proj", "s1", aid, assistant(ts, [{"type": "text", "text": None}, {"type": "text"}]))
+    t.agent_line("proj", "s1", aid, user(ts, [{"type": "text", "text": None}]))
+    t.line("proj", "s1", user(ts, [{"type": "text", "text": None}]))
+    # Ids that are not text, and a line nested too deep to parse.
+    t.line("proj", "s1", assistant(ts, [{"type": "tool_use", "id": ["x"], "name": "Agent",
+                                         "input": {"subagent_type": "verifier", "prompt": "p"}}], msg_id=["m"]))
+    t.line("proj", "s1", user(ts, [{"type": "tool_result", "tool_use_id": {"a": 1}}], {"agentId": "a1"}))
+    t.line("proj", "s1", "[" * 200_000 + "]" * 200_000)
+    root = t.write()
+    data = run_json(root)
+    assert data["skipped_lines"] == 1
+    assert tier(data, "verifier", "1")["with_important"] == 1
+    assert run(root, "--list").returncode == 0
+
+
+def test_list_prints_an_agent_id_as_an_id(tmp_path):
+    t = Tree(tmp_path / "p")
+    ts = "2026-11-12T10:00:00.000Z"
+    for n, bad in enumerate(("a1\x1b[31m\n2026-01-01  fake  verify", "a2\ud800z")):
+        call = tool_use("Agent", {"subagent_type": "verifier", "prompt": "Tier: 1"})
+        t.line("proj", f"s{n}", assistant(ts, [call]))
+        # As JSON text with escapes: a lone surrogate cannot be written as UTF-8.
+        t.line("proj", f"s{n}", json.dumps(user(ts, [tool_result(call["id"], "done")], {"agentId": bad})))
+    root = t.write()
+    p = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(root), "--list"], capture_output=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    out = p.stdout.decode("ascii")
+    assert "\x1b" not in out
+    assert len(out.splitlines()) == 2
+    assert all(ln.startswith("2026-11-12  a") for ln in out.splitlines())
+
+
+def test_a_split_with_no_day_before_it_is_a_date_that_cannot_be_used(tmp_path):
+    (tmp_path / "p").mkdir()
+    p = run(tmp_path / "p", "--split", "0001-01-01")
+    assert p.returncode == 2
+    assert "Traceback" not in p.stderr
+
+
 def fmt(v):
     if v is None:
         return "-"
@@ -398,6 +610,21 @@ def parse_table(out):
         ("End with `review: pass <sha> tier=<n> important=0`.", None),
         ("three tiers 1 to 2", None),
         ("no tier here", None),
+        # A statement with more than one tier is a template or a choice.
+        ("Tier:     0 | 1 | 2", None),
+        ("**Tier:** 0 | 1 | 2", None),
+        ("tier 1 or 2, the diff decides", None),
+        ("tier 1/2", None),
+        ("Break it. Tier 2.\nThe brief format has a line Tier: 0 | 1 | 2.", 2),
+        ("Tier: 0 | 1 | 2\nTier: 1", 1),
+        ("Tier 2, 4 files", 2),
+        # Quoted text and code are not the brief's own words.
+        ('The script reads "Tier: 0" wrong. Tier 2.', 2),
+        ("```\n+Tier: 1\n```\nTier: 2", 2),
+        ("```\nTier: 1\n```", None),
+        ("Tier: 1\n```\nan open block that never closes", 1),
+        ("```\nan open block that never closes\nTier: 2", 2),
+        ("x" * 2500 + " Tier: 2", None),
     ],
 )
 def test_find_tier(brief, want):
@@ -417,6 +644,7 @@ def test_find_tier(brief, want):
         ("Goal: verify one commit. Tier 1.", False),
         ("Review one commit, then confirm or refute one finding. Tier 1.", False),
         ("Verify the change. " + "x" * 400 + " then refute nothing", False),
+        ("Check one commit. A refuter read the finding list before you.", False),
     ],
 )
 def test_is_refute(brief, want):
@@ -490,7 +718,7 @@ def simple_parse(report_text, kind):
     if verdict is None:
         for ln in lines:
             toks = first_word(ln)
-            if len(toks) > 1 and toks[0] in ("review", "check"):
+            if len(toks) > 1 and toks[0] in ("review", "check", "adversary"):
                 verdict = verdict_at(toks, 1)
                 if verdict:
                     break
@@ -500,11 +728,49 @@ def simple_parse(report_text, kind):
             if toks:
                 verdict = verdict_at(toks, 0)
 
-    # A Count line: "important N", and either the line's first word is "count"
-    # (after a list number) or "nit N" follows. The count is that first N.
-    # A "nit N" counts only after a list separator: "and Nit 1" is prose.
-    counts = []
-    for ln in lines:
+    # Count lines are read outside code fences and double quotes.
+    fences = [k for k, ln in enumerate(lines) if ln.lstrip(" \t")[:3] in ("```", "~~~")]
+    if len(fences) % 2:
+        del fences[-1]
+    shown = []
+    for k, ln in enumerate(lines):
+        if any(fences[f] <= k <= fences[f + 1] for f in range(0, len(fences), 2)):
+            continue
+        out, at = "", 0
+        while True:
+            q1 = ln.find('"', at)
+            q2 = ln.find('"', q1 + 1) if q1 >= 0 else -1
+            if q2 < 0:
+                out += ln[at:]
+                break
+            out += ln[at:q1] + '""'
+            at = q2 + 1
+        shown.append(out)
+
+    def label_end(ln):
+        """Where a declared Count label ends (after its colon), or None.
+        The label: markup, an optional list number with '.' or ')', markup,
+        the word "count", then a colon at most 80 characters on."""
+        markup = "*_#`"
+        k = 0
+        while k < len(ln) and (ln[k] in markup or ln[k].isspace()):
+            k += 1
+        d = k
+        while d < len(ln) and ln[d].isdigit():
+            d += 1
+        if d > k and d < len(ln) and ln[d] in ".)":
+            k = d + 1
+            while k < len(ln) and (ln[k] in markup or ln[k].isspace()):
+                k += 1
+        if ln[k:k + 5].lower() != "count" or is_word(ln[k + 5:k + 6] or " "):
+            return None
+        colon = ln.find(":", k + 5)
+        return colon + 1 if 0 <= colon <= k + 5 + 80 else None
+
+    # "important N" pairs and "nit N" pairs, by tokens. A "nit N" counts only
+    # after a list separator: "and Nit 1" is prose.
+    declared, loose = [], []
+    for ln in shown:
         toks = first_word(ln)
         sp = spans(ln)
         n = len(toks)
@@ -512,20 +778,22 @@ def simple_parse(report_text, kind):
         def is_nit(j):
             return toks[j] == "nit" and toks[j + 1].isdigit() and any(
                 c in "·|,;" for c in ln[sp[j - 1][1]:sp[j][0]])
-        i = next((k for k in range(n - 1) if toks[k] == "important" and toks[k + 1].isdigit()), None)
-        if i is None:
+        end = label_end(ln)
+        frm = end or 0
+        starts = [k for k in range(n - 1) if toks[k] == "important" and toks[k + 1].isdigit() and sp[k][0] >= frm]
+        if not starts:
             continue
-        label = toks[:1] == ["count"] or (toks[0].isdigit() and toks[1:2] == ["count"])
-        nit = any(is_nit(j) for j in range(i + 2, n - 1))
-        if label or nit:
-            counts.append(int(toks[i + 1]))
-            # A later "important N" on the line is another branch when "nit N"
-            # follows it before the next "important N".
-            starts = [k for k in range(i + 2, n - 1) if toks[k] == "important" and toks[k + 1].isdigit()]
-            for a, k in enumerate(starts):
-                stop = starts[a + 1] if a + 1 < len(starts) else n
-                if any(is_nit(j) for j in range(k + 2, min(stop, n - 1))):
-                    counts.append(int(toks[k + 1]))
+        if end is None and not any(is_nit(j) for j in range(starts[0] + 2, n - 1)):
+            continue
+        got = [int(toks[starts[0] + 1])]
+        # A later "important N" on the line is another branch when "nit N"
+        # follows it before the next "important N".
+        for a, k in enumerate(starts[1:], 1):
+            stop = starts[a + 1] if a + 1 < len(starts) else n
+            if any(is_nit(j) for j in range(k + 2, min(stop, n - 1))):
+                got.append(int(toks[k + 1]))
+        (declared if end is not None else loose).extend(got)
+    counts = declared or loose
     if not counts:
         # A "review:" line with important=N.
         for ln in lines:
@@ -566,7 +834,12 @@ def random_report(rng, kind):
               "- all three judge verdicts and scores", "The verdict is below.", "Verdicts: see each item",
               "I found 3 Important behaviour gaps.", "Important 2 open items remain.", "Counts: Important 4",
               "Not held up by anything.", "check: see below", "review of the diff: important=3",
-              "reviewer: pass important=1", "1count Important 3", "The fix closes Important 1 and Nit 1."]
+              "reviewer: pass important=1", "1count Important 3", "The fix closes Important 1 and Nit 1.",
+              "```", "~~~", "  ```text", "adversary: held abc123", "adversary: broke Important 1 · Nit 1",
+              '- Count label, the Nit separator, prose such as "closes Important 1 and Nit 1".',
+              'The line "Count: Important 4 · Nit 0" is read wrong.', "> **Count:** Important 5 · Nit 1",
+              "- Count: Important 6 · Nit 2", "Count (branch a): Important 9", "Count of them, Important 3 · Nit 1",
+              'Its real line is `**Count:** Important 0 · Nit 5`, and a "quote', "3) Count: Important 2"]
     lines = []
     for _ in range(rng.randint(0, 2)):
         lines.append(rng.choice(decoys))
@@ -601,8 +874,8 @@ def random_report(rng, kind):
             parts.append(f"rim: Important {rng.randint(0, 5)}{note} · Nit {rng.randint(0, 3)}")
         if rng.random() < 0.2:
             parts.append(f"the fix closes Important {rng.randint(0, 3)} and Nit {rng.randint(0, 3)}")
-        prefix = rng.choice(["", "2. **Count:** ", "Count: ", "Branch b: ", "- "])
-        tick = rng.choice(["", "`"])
+        prefix = rng.choice(["", "2. **Count:** ", "Count: ", "Branch b: ", "- ", "## Count (new): ", "- Count: "])
+        tick = rng.choice(["", "`", '"'])
         lines.append(prefix + tick + sep.join(parts) + tick)
     if rng.random() < 0.3:
         lines.append(rng.choice(["review", "Review", "- review", "**review**"]) + rng.choice([": ", " : ", " "]) +
@@ -648,7 +921,35 @@ def test_parse_report_matches_reference_on_random_reports():
         ("Verdict: held. The fix closes Important 1 and Nit 1.\nCount: Important 0 · Nit 0", "adversary", ("held", [0])),
         ("diff-tab: Important 1 · Nit 2", "verifier", (None, [1])),
         ("Important 2 (N7 words, N8 count) | Nit 3", "verifier", (None, [2])),
+        # A declared Count line: the label at the start, a colon, then "Important N".
+        ("**Count (new findings only):** Important 1 · Nit 2", "verifier", (None, [1])),
+        ("## Count: Important 3", "verifier", (None, [3])),
+        ("2) Count: Important 4", "verifier", (None, [4])),
+        ("Count: branch a: Important 0 · Nit 0", "verifier", (None, [0])),
+        ("Count label, no colon, Important 1", "verifier", (None, [])),
+        ("Count" + " x" * 50 + ": Important 1", "verifier", (None, [])),
+        # A report quotes Count lines: in prose, in double quotes, in a code block.
+        ('**Count:** Important 0 · Nit 5\n  - Count label, prose such as "closes Important 1 and Nit 1".', "verifier", (None, [0])),
+        ("**Count:** Important 0 · Nit 5\n- Its line was `Important 2 · Nit 0` before.", "verifier", (None, [0])),
+        ("**Count:** Important 0 · Nit 5\n- Count: Important 2 · Nit 0", "verifier", (None, [0])),
+        ("**Count:** Important 0 · Nit 5\n> **Count:** Important 2 · Nit 0", "verifier", (None, [0])),
+        ("Verdict: pass\n```\n+**Count:** Important 2 · Nit 0\n```\n**Count:** Important 0 · Nit 1", "verifier", ("pass", [0])),
+        ("```\nCount: Important 2 · Nit 0\n```", "verifier", (None, [])),
+        ('The line "Count: Important 2 · Nit 0" is read wrong.', "verifier", (None, [])),
+        ("Count: Important 1 · Nit 0\n```\nan open block that never closes", "verifier", (None, [1])),
+        ("```\nan open block that never closes\nCount: Important 1 · Nit 0", "verifier", (None, [1])),
+        # With no declared line, a line with "Important N" and "Nit N" counts, in a bullet too.
+        ("- Count: Important 2 · Nit 0", "verifier", (None, [2])),
+        ("Verdict: pass. Count: Important 0 · Nit 1", "verifier", ("pass", [0])),
+        # A review line counts inside a code block: that is where it is written.
+        ("```\nreview: pass abc tier=1 important=0\n```", "verifier", ("pass", [0])),
+        # Two declared lines are two branches.
+        ("**Count (a1b2):** Important 0 · Nit 1\n**Count (c3d4):** Important 2 · Nit 0", "verifier", (None, [0, 2])),
+        # A line is read up to 2,000 characters.
+        ("x" * 2500 + " Important 1 · Nit 0", "verifier", (None, [])),
         # Adversary verdict spellings.
+        ("adversary: held abc123\nCount: Important 0 · Nit 0", "adversary", ("held", [0])),
+        ("adversary: broke Important 1 · Nit 1", "adversary", ("broken", [1])),
         ("Verdict: broke on one input", "adversary", ("broken", [])),
         ("Verdict: not held", "adversary", ("broken", [])),
         ("Verdict: broken, but only by one Nit\nCount: Important 0 · Nit 1", "adversary", ("broken", [0])),

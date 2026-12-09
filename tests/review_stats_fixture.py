@@ -13,6 +13,8 @@ import json
 from pathlib import Path
 
 _ids = itertools.count(1)
+# How a message of the lead starts in a subagent's transcript.
+COORDINATOR = "The coordinator sent a message while you were working:"
 
 
 def _next(prefix):
@@ -96,6 +98,7 @@ class Tree:
         prompt="Goal: check a change. Tier: 1",
         reports=(),
         handback=True,
+        tools=True,
         agent_id=None,
         read_text=None,
         use=None,
@@ -106,7 +109,11 @@ class Tree:
 
         reports: the agent's reports in order; the first is the first pass.
         handback: True sends each report with SubagentHandback; False ends each
-          round with plain assistant text (older runs).
+          round with plain assistant text (older runs). A list gives one value
+          for each round.
+        tools: True makes the agent run one command in each round, as a real
+          review does; False gives a round with text only. A list gives one
+          value for each round.
         read_text: when set, the agent's first step is a Read whose result is this text.
         use: usage of each of the agent's assistant messages.
         link: "meta" writes the meta.json with the toolUseId; "result" writes no
@@ -133,15 +140,25 @@ class Tree:
             self._add(ap, user(ts, [tool_result(rd["id"], numbered)]))
         for i, rep in enumerate(reports):
             if i > 0:
-                self._add(ap, user(ts, "The coordinator sent a message while you were working:\nRe-check the fix."))
-            if handback:
-                self._add(ap, assistant(ts, [text("Working.")], use=use))
+                self._add(ap, user(ts, COORDINATOR + "\nRe-check the fix."))
+            blocks = [text("Working.")]
+            if tools[i] if isinstance(tools, (list, tuple)) else tools:
+                cmd = tool_use("Bash", {"command": "git diff"})
+                blocks.append(cmd)
+                self._add(ap, assistant(ts, blocks, use=use))
+                self._add(ap, user(ts, [tool_result(cmd["id"], "ok")]))
+            else:
+                self._add(ap, assistant(ts, blocks, use=use))
+            if handback[i] if isinstance(handback, (list, tuple)) else handback:
                 hb = tool_use("SubagentHandback", {"message": rep})
                 self._add(ap, assistant(ts, [hb], use=use))
             else:
-                self._add(ap, assistant(ts, [text("Working.")], use=use))
                 self._add(ap, assistant(ts, [text(rep)], use=use))
         return call["id"], agent_id
+
+    def agent_line(self, project, session, agent_id, line):
+        """Append one line to a subagent's transcript, after the lines review() wrote."""
+        self._add(self.root / project / session / "subagents" / f"agent-{agent_id}.jsonl", line)
 
     def write(self):
         for path, content in self.files.items():

@@ -3299,27 +3299,68 @@ Not tested:
   the projects, the tasks and the models can all differ.
 - A sentence such as "the fix closes Important 1 and Nit 1" is not a Count
   line. A count with no `Count` label needs a list separator before `Nit`.
-  On the real data of 2026-11-10 to 2026-12-08 this gives 70 failed verifier
-  re-checks where a hand count gave 71; the one run that differs says
-  `Important 0` on its Count line.
+- Refute jobs are counted apart. On the real data of 2026-11-10 to
+  2026-12-08 the tier rows give 67 failed verifier re-checks of 343. A hand
+  count that includes the refute jobs gave 71 where the script's rules give
+  70; the one run that differs says `Important 0` on its Count line.
+- A report quotes Count lines, and a brief quotes tier lines. So a line
+  declares a count or a tier only outside a code fence and outside double
+  quotes, and a declared Count line (the label at the start of a line, then
+  a colon) wins over every other line of the report. A statement with more
+  than one tier ("Tier: 0 | 1 | 2") names no tier.
+- A reviewer can report in plain text, when the harness refuses a hand-back.
+  A round with no hand-back gives a report only when a text of it has a
+  verdict or a count. A round that ran no tool and follows a round with a
+  report sends that report again, and adds none.
+- A line is read up to 2,000 characters, so that no text makes the script
+  slow. A count or a tier after that point is not found.
 - An adversary run whose brief names no tier is tier 2. A verifier run with
   no tier is "assumed 1".
 
 ### Minor, not fixed
 
+- A quote of a declared Count line that stands on a line of its own, outside
+  a code fence and with no quote marks, counts as a second branch. A quote
+  in backticks counts only in a report with no declared line.
+- A progress text that starts with a verdict word ("Held keys passed ...")
+  reads as a report. It counts only in a round with no hand-back and no
+  later text with a verdict or a count. On the real data no such text
+  became a report.
 - A Count line with no label and no separator ("Important 1 Nit 2") is not
-  found, and a Count line that runs over two lines is not found.
+  found, and a Count line that runs over two lines is not found. A Count
+  line with the number before the word ("0 Important · 1 Nit") gives the
+  wrong number. No real report in the period has one.
 - "Verdict: not broken" reads as broken. The word alone decides.
+- A verifier re-check with the verdict fail and `Important 0` is not a
+  failed re-check. The count decides.
 - An adversary first pass with no count and a broken verdict is in the "no
   count" row, not in "with Important". A re-check of that kind is failed.
 - A session counts in a period when it has any assistant line dated in it,
   so a resumed session counts in each period it touches.
 - The refute rule reads the first sentence of a brief. A brief that asks for
   a review and then for one finding to be refuted counts as a review.
+- A brief that names a file and no tier takes the tier from the first Read
+  of such a file, also when that file is not a brief.
+- A timestamp with an offset is not converted to UTC: its date is read as
+  written. Claude Code writes UTC.
+- An Agent call with no timestamp counts in "Agent calls" of all dates and
+  in no period.
+- A transcript file that cannot be opened is skipped, and no number shows
+  it.
+- When two files hold one agent's transcript, the first in sort order is
+  read. The real data has ten such pairs; each pair is two equal files, and
+  none is a review run.
+- `--split` on the `--from` date exits 2, although that date parses.
 
 ### Not tested
 
 - Any transcript layout but that of Claude Code 2.1.337. The tests build
-  transcripts by the layout seen on 2026-12-09.
+  transcripts by the layout seen on 2026-12-09. The start of a round is one
+  sentence of that version ("The coordinator sent a message"): with another
+  wording, every re-check sent by hand-back still counts, and a re-check
+  sent as plain text does not.
 - The adversary numbers against a hand count of first passes. Only its
-  failed re-checks were compared (69 of 180, the same as the hand count).
+  failed re-checks were compared (69 of 181, where the hand count had 69 of
+  180; the one more is a re-check sent as plain text).
+- A file that is not a regular file (a pipe, a link to a device) under the
+  root, and a single line of many gigabytes.
