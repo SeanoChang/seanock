@@ -41,13 +41,13 @@ PINNED = {
         "Report, do not fix", "never modify the project tree", "confirm the new test fails without the fix",
         "tier too low:", "**Important:**", "**Nit:**", "**Pre-existing:**", "second bug of this class",
         "**confirmed**", "**refuted**", "**unverified**", "**Verdict:** pass, fail, or unverified",
-        "Never end with a `review: pass` line",
+        "Never end with a `review: pass` line", "say where else that cause can occur",
     ],
     "adversary": [
         "you do not fix them", "Never modify the project tree", "Run every probe for real",
         "Do not stop at the first break", "second bug of this class", "**Out of scope:**",
         "**Verdict:** broken, held, or inconclusive", "**Not tried:**",
-        "Never end with an `adversary: held` line",
+        "Never end with an `adversary: held` line", "say where else its cause can",
     ],
 }
 

@@ -73,6 +73,7 @@ PINNED_ON_DEMAND = {
         "At the second bug of one class, stop patching": "when to stop patching",
         "A reviewer may fail one task at most 3 times": "the limit on fix rounds",
         "A review passes one commit": "commit before a review",
+        "A fix is a change of its own": "a fix gets a failing test and a search for its cause in other places",
         "`main`, `master` and `trunk` are release branches": "no task pull request goes to a release branch",
         "--squash --match-head-commit <sha>": "the merge command that the gate checks",
         "never go around the gate": "a repo with no CI waits for its first workflow",
@@ -80,6 +81,7 @@ PINNED_ON_DEMAND = {
     DELEGATE: {
         "Split by context, not by role": "what may be handed to another agent",
         "Do not send a brief with a line missing": "a brief has all eight lines",
+        "name also the tests, the checkers and the built files": "a brief names every file the change must update",
         "never the implementation history": "a reviewer gets the diff and the goal only",
         "a digest is a lossy handoff": "why bulky output is filtered in the lead first",
         "never inherit Fable by omission": "every agent call has a model",

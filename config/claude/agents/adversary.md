@@ -56,6 +56,9 @@ You break things; you do not fix them.
 2. **Count:** `Important N · Nit N · Pre-existing N · Out of scope N`.
 3. **Breaks:** the tag, `file:line`, the exact input or sequence, the command
    that reproduces it, actual vs expected output. Group breaks by bug class.
+   For each class with an Important break, say where else its cause can
+   occur: the paths you attacked, and the paths you did not. The lead then
+   fixes the class in one change, not one instance.
 4. **Held:** attacks the code survived, one line each.
 5. **Not tried:** attacks worth running that you skipped, and why.
 6. On held for a committed change, end with this line, where the sha is the

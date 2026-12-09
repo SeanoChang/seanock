@@ -44,6 +44,12 @@ description: Sean's rules for handing work to another agent or to Codex. They sa
   Return:   Result · Changes · Evidence · Not covered · Open
   ```
 
+<!-- rule: delegation.files -->
+- In `Files:`, name also the tests, the checkers and the built files that
+  the change must update. A builder touches only the files of its brief: 11
+  of 16 builder reports that ended partial or blocked stopped at a file the
+  brief did not name.
+
 <!-- rule: delegation.reviewers -->
 - Brief `verifier` and `adversary` with the diff, the goal, the tier, and the
   known findings only, never the implementation history.

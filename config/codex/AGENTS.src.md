@@ -166,5 +166,5 @@
   failure scenario, and your confidence. The caller refutes every finding before
   I see it, so report only what you can defend; don't pad the list.
 
-<!-- claude-only: review.merge, delegation.codex, review.load, delegation.load -->
+<!-- claude-only: review.merge, delegation.codex, review.load, delegation.load, review.fix-as-change, delegation.files -->
 <!-- claude-only: working.expectation.why, working.checkpoints.why, working.design-gate.why, working.craft.why, verify.checks.why -->
