@@ -6,6 +6,226 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.20.0 (2026-12-09)
+
+Changed:
+
+- `verifier.md` and `adversary.md`: for each Important finding, the report
+  names the bug class and says where else that cause can occur, the places
+  checked and the places not checked. The Codex forms of both carry the
+  same text.
+- `review-merge`: a fix is a change of its own. It gets the test that fails
+  first, a search for the cause in other places, and its own check, before
+  the reviewer is resumed.
+- `delegate`: the `Files:` line of a brief names also the tests, the
+  checkers and the built files that the change must update.
+- The source is one month of transcripts: about half of the Important
+  findings of failed re-checks were defects that a fix brought in, and 11 of
+  16 builder reports that ended partial or blocked stopped at a file the
+  brief did not name. Both new rules are lines that only Claude loads.
+
+## 0.19.0 (2026-12-09)
+
+Changed:
+
+- The rules for review rounds, pull requests and merges, and the rules for
+  delegation, load on demand. They moved, word for word, from `CLAUDE.md`
+  to two skills: `review-merge` and `delegate`. `CLAUDE.md` keeps the tier
+  table and one line for each skill that says when to load it. A session
+  now loads 10,138 characters of global rules, where it loaded 16,428.
+- Run `./install.sh` after this version is checked out. It links the two new
+  skills into `~/.claude/skills/`. Without the links, `CLAUDE.md` names two
+  skills that a session cannot load, and only the merge gate checks a merge.
+- Six rules that stayed got a short reason: why the outcome is restated, why
+  work goes on between checkpoints, why the design gate comes first, why a
+  stub is not allowed, why only outer boundaries are mocked, and why a
+  refuter reads each finding. Five of them are lines that only Claude loads
+  (`<rule>.why`), so the Codex file did not grow.
+- The Codex file `AGENTS.md` still holds every rule, each word for word as
+  before. The build reads the rules from three files now, and stops when a
+  name is in two of them.
+- Decision 0009 records the move and replaces decision 0001.
+
+Fixed:
+
+- The build reads a skill's frontmatter as Claude Code does: the block ends
+  at the first `---` after line 1. A skill file where that is not a line of
+  its own stops the build, and a test holds the same for every skill.
+
+Added:
+
+- Three live tests (`RULES_ON_DEMAND_LIVE=1`, off by default): a session
+  that is asked to merge loads `review-merge` before it writes the steps,
+  a session that is asked to hand work over loads `delegate` before it
+  writes the brief, and a control with no skills writes neither.
+
+## 0.18.0 (2026-12-09)
+
+Added:
+
+- `review-checks.py`, one command that runs the floor guard and the comment
+  check and ends with one line: `review-checks: floor=<status>
+  comments=<status> sha=<commit>`. A status is `clean`, `hits`, `not-run`, or
+  for the comment check `no-base`. A result needs the exit code of a check
+  and the check's own last line. The command exits 2 when a check did not
+  run, and 0 otherwise: a hit is for a reviewer to judge.
+- CI runs the command on each pull request, through
+  `.github/scripts/review_checks_ci.sh`, with the three scripts of the base
+  branch, so a pull request cannot change the check that reads it. The job
+  fails when a check did not run. Hits show in the log and in the run
+  summary. The checkout now fetches the whole history, for the base branch.
+
+Changed:
+
+- `verifier.md`: steps 8 and 9 (40 lines on how to run two scripts and read
+  an exit code and a last line for each) are one step 8 of 29 lines. The
+  verifier runs `review-checks.py` and reads its last line. What each status
+  means for the verdict did not change: no floor guard result is unverified,
+  a comment hit is advice, and only the goal explains a floor hit.
+- Run `./install.sh` after this version is checked out. It links the new
+  `review-checks.py` into `~/.claude/hooks/`. Without the link the verifier
+  finds no such file, and every verdict is unverified.
+
+## 0.17.0 (2026-12-09)
+
+Fixed:
+
+- The settings template saves an effort level for Fable 5.2 (`high`, as the
+  model table in `CLAUDE.md` says). It had an entry for Fable 5.1 only, and an
+  entry for another version does not apply. The top-level `effortLevel` is no
+  fallback either: in the user settings file Claude Code ignores it for the
+  5.5 models and Fable 5.2. So a fresh install ran a Fable 5.2 session at the
+  model's own default, `medium`.
+
+Added:
+
+- `tests/test_settings_models.py`: each model that can lead a session has
+  the effort level of the model table in the template, the default model for
+  subagents is Sonnet, and the template does not force that default over the
+  `model` of a worker file.
+
+## 0.16.0 (2026-11-20)
+
+Added:
+
+- Two hooks for the `unattended` skill, as one command of its script:
+  `contract.py hook --event stop|permission`. The settings template starts
+  them for each stop and each permission prompt. They act only for a
+  session with an open run.
+- **Stop.** A stop is refused with the next task while tasks are left and
+  the time is not up. With no task left, or at the time limit, one stop is
+  refused so that the session closes the run. A stop passes when a wake-up
+  is scheduled. After three refusals with no log line of the session
+  between them, the hook writes `released` and lets the session stop.
+- **Permission prompt.** While the run is open, a permission prompt is
+  denied, for every tool, with a message that tells the session to log the
+  step as skipped. So a command of a task that `preflight` wrongly called
+  `allowed` is denied at its prompt, and does not hold the session all
+  night. One kind of prompt is left as it is: one for a shell command that
+  starts this script (`python3 [-I] <the script> ...`), or a session could
+  not close its run. Such a prompt still waits for the user.
+- The report of `close` names each prompt that was denied and says when
+  the session was let go.
+
+Changed:
+
+- `preflight` judges what a session types of the script when the user may
+  be gone (`start`, `status`, `log`, `close`) with the commands of the
+  plan, because a prompt for it is not denied by the hook and would stop a
+  run. It reads from the plan how the session starts the script. For
+  `start`, `log` and `close` it judges no list of lines: the line is
+  `allowed` only when one allow rule covers every command that starts so,
+  and no deny or ask rule can cover one of them by the fixed text that the
+  rule begins with. A deny or ask rule that holds for a line only by the
+  words of its text is not seen. The skill text names the rule to add.
+  These lines are a best effort, as every line of `preflight`.
+
+A hook does not fail: on a fault it prints nothing and ends with exit 0,
+and Claude Code does what it does with no hook.
+
+Three more live tests (`UNATTENDED_LIVE=1`, not in CI): a real prompt that
+the hook denies, a session that stops after the first task with no hooks,
+and the same session with the hooks, which is sent back and finishes.
+
+## 0.15.0 (2026-11-17)
+
+Added:
+
+- The `unattended` skill, for a plan that runs while the user is away.
+  Before the user leaves, the session asks every approval in one dialog and
+  writes a contract: the tasks with their checks, the approvals as the user
+  gave them, and a time limit (8 hours when none is named). During the run
+  it logs each task that is done, each step that is blocked with what it
+  needs from the user, and each decision. It does not wait for the user. At
+  the end, `close` builds the report (Blocked on me, Changed, Found) from
+  the log.
+- `contract.py`, the script of the skill: `preflight`, `start`, `log`,
+  `status`, `close` and `prune`. A run belongs to a session, and its two
+  files are in `~/.claude/unattended/<session>/<start time>/`. Nothing is
+  written into a project. The contract is written one time and the log only
+  grows; the state of a task is read from the log.
+- `preflight` names each shell command of the plan that an allow rule of
+  the settings does not cover, by the wildcard rules of the Claude Code
+  permissions page. Only `allowed` is a pass. A rule that allows is read
+  narrowly and a rule that stops (deny, ask) widely, and a command that is
+  not plain words (one with a quote, an operator, a wildcard or a variable)
+  is `unsure`, so that a doubt does not end as `allowed`. It is advice,
+  and a best effort: Claude Code has checks that no rule overrides, and it
+  reads some rules more widely than this script. So it can still ask for a
+  command that `preflight` calls `allowed`, or refuse it.
+- `start` removes runs that ended more than 14 days ago, and `prune` does
+  the same on request. A run is taken out of its session in one step, so a
+  command that reads at the same time sees the whole run or no run.
+
+A live test (`UNATTENDED_LIVE=1`, not in CI) gives a session three tasks, of
+which the second needs a command that is not allowed. It passes when the
+log holds the first and the third as done and the second as skipped with
+what it needs, the run is closed, and the report names the blocked step.
+
+Not in this version: a Stop hook that keeps a run going while tasks are
+left. It is the next pull request.
+
+## 0.14.0 (2026-11-17)
+
+Changed:
+
+- The Codex roles run on the GPT-6.2 models: `builder` on `gpt-6.2-sol`,
+  `verifier` and `adversary` on `gpt-6.2-astra`, each at `high` as before.
+  The model table of `CLAUDE.md`, the Codex model table and the
+  `codex-exec` skill name the new models.
+- `codex-exec`: a new evidence section with four runs of 2026-11-17. On one
+  builder brief `gpt-6.2-sol` and `gpt-6.1-sol` gave the same result (68 of
+  68 hidden tests, one file changed, the blocker reported). On one
+  adversary brief with known faults `gpt-6.2-astra` reported 13 findings,
+  all real by an Opus refuter, against 6 for `gpt-6-astra`.
+
+Not changed: which work goes to which model, and the ranking. One run per
+model on two tasks does not move either.
+
+## 0.13.0 (2026-11-17)
+
+Changed:
+
+- `visual-artifacts`: a name in capitals right before `(` is a function and
+  shows blue, as other function names do: `BFS(G, s)`, `COUNT(*)`, a C
+  macro. In pseudocode the name may have hyphens, so each part of
+  `MERGE-SORT(A, p, r)` is blue. Capitals with no `(` stay orange (`NIL`,
+  `INFINITY`, `LW`). In 0.12.0 a procedure in capitals showed orange, as a
+  constant, and `READ(x)` was the example of that; it is blue now.
+
+Fixed:
+
+- Pseudocode: a line of prose got keyword colour on its small words (`add v
+  to the set of visited nodes` had `to`, `set` and `of` in purple). `each`,
+  `in`, `of`, `to`, `downto`, `by`, `from`, `step`, `and`, `or`, `not` and
+  `is` are now keywords only after another keyword on the line, and `let`,
+  `set`, `end`, `begin`, `loop`, `repeat`, `do` and `then` only as the
+  first word of a line (`do` and `then` also after a keyword).
+- Go: a short name in capitals (`ID`, `URL`, `DB`) showed orange as a
+  constant. Go writes fields and types this way, so there a name in
+  capitals is a constant only with four letters or more, or an underscore
+  (`SIGTERM`, `O_RDONLY`).
+
 ## 0.12.0 (2026-11-17)
 
 Changed:

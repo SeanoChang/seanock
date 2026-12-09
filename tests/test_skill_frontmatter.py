@@ -43,6 +43,17 @@ def test_skill_name_matches_its_folder(path):
     assert frontmatter(path).get("name") == path.parent.name
 
 
+@pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
+def test_the_frontmatter_ends_where_claude_code_ends_it(path):
+    """Claude Code ends a skill's frontmatter at the first `---` after line 1,
+    also in the middle of a line. A `---` inside a description would cut the
+    block there, and the rest of it would load as the body of the skill."""
+    text = path.read_text(encoding="utf-8")
+    at = text.find("---", 4)
+    line = text.count("\n", 0, at) + 1
+    assert text[at - 1] == "\n" and text[at + 3:at + 4] in ("", "\n"), f"{path}:{line}: the first `---` after line 1 is not a line of its own"
+
+
 def test_a_colon_inside_a_plain_scalar_is_caught(tmp_path):
     """The exact shape that broke writing-markdown-docs must fail this check."""
     bad = tmp_path / "SKILL.md"

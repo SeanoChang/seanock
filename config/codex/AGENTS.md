@@ -1,6 +1,6 @@
 # Global rules — Sean (Codex)
 
-<!-- Built by build_agents_md.py from ../claude/CLAUDE.md and AGENTS.src.md. Do not edit. -->
+<!-- Built by build_agents_md.py from ../claude/CLAUDE.md, two skills and AGENTS.src.md. Do not edit. -->
 
 ## Which mode you are in
 
@@ -104,8 +104,9 @@
   external search; search externally only for the gap it reports.
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 
@@ -168,10 +169,10 @@
 
 ### Models
 
-| Model         | Use for                                                                             | Effort                             |
-| ------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
-| `gpt-6-astra` | default: main thread, design, review, refuting, fresh checks                        | `low`–`high`                       |
-| `gpt-6.1-sol` | the `builder` agent, and batches of mechanical items. Never review or refute findings | `high` to build, `low` for batches |
+| Model           | Use for                                                                               | Effort                             |
+| --------------- | ------------------------------------------------------------------------------------- | ---------------------------------- |
+| `gpt-6.2-astra` | default: main thread, design, review, refuting, fresh checks                          | `low`–`high`                       |
+| `gpt-6.2-sol`   | the `builder` agent, and batches of mechanical items. Never review or refute findings | `high` to build, `low` for batches |
 
 - A spawn with no `agent_type` needs a model and an effort from you; don't rely
   on the default.

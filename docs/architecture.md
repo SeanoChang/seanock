@@ -48,14 +48,17 @@ flowchart TD
 ```
 
 **What to notice:** only two steps are enforced by code, CI and the merge-gate
-hook. Every other step is a rule that the agent must follow.
+hook. Every other step is a rule that the agent must follow. CI also runs the
+review checks (the floor guard and the comment check) on each pull request,
+and fails when one did not run. It does not judge a hit: that stays with the
+verifier.
 
 | Part        | Where                                 | Checked by                        |
 | ----------- | ------------------------------------- | --------------------------------- |
 | Rules       | `config/claude/CLAUDE.md`             | `tests/test_global_rules.py`      |
 | Codex rules | `config/codex/AGENTS.md`              | `tests/test_codex_rules.py`       |
 | Workers     | `config/claude/agents/` (6 files)     | `tests/test_worker_roles.py`      |
-| Skills      | `config/claude/skills/` (15 folders)  | `tests/test_skill_frontmatter.py` |
+| Skills      | `config/claude/skills/` (18 folders)  | `tests/test_skill_frontmatter.py` |
 | Hooks       | `config/claude/hooks/`                | `config/claude/hooks/tests/`      |
 | Permissions | `config/claude/settings.json.tmpl`    | Not tested                        |
 | Commands    | `config/claude/commands/` (2 files)   | Not tested                        |
@@ -69,12 +72,19 @@ test files: `tests/test_harness_version.py` covers the version segment of line
 1, and `tests/test_statusline_git_safety.py` checks that its git calls run no
 program named by a repo's config. Lines 2 and 3 are not tested.
 
-Three hooks are wired in the settings template: `merge-gate.py` on
-`gh pr merge`, `visual-artifacts-route.sh` on the Artifact tool, and
-`second-brain-log-prompt.sh` on each prompt. `second-brain-sweep.sh`,
-`floor-guard.py` and `comment-check.py` run on demand. The floor guard and
-the comment check read a repo they do not trust, so they call git plumbing
-only and treat every git warning as a failure.
+`tests/test_settings_models.py` checks the model and effort keys of the
+settings template against the model table of the rules. The permissions in
+the template are not tested.
+
+Five hooks are wired in the settings template: `merge-gate.py` on
+`gh pr merge`, `visual-artifacts-route.sh` on the Artifact tool,
+`second-brain-log-prompt.sh` on each prompt, and the `hook` command of the
+`unattended` skill's script on each stop and on each permission prompt. `second-brain-sweep.sh`,
+`floor-guard.py`, `comment-check.py` and `review-checks.py` run on demand.
+`review-checks.py` runs the other two and prints one result line; the
+verifier and CI both call it. The floor guard and the comment check read a
+repo they do not trust, so they call git plumbing only and treat every git
+warning as a failure.
 
 The reasons for the main choices are in [decisions/](decisions/), one short
 record each. Minor findings that were logged and not fixed are in
@@ -139,6 +149,12 @@ a later record replaces it and says so.
   at once. The status line shows the harness version and marks this state.
 - **A session loads `CLAUDE.md` without its HTML comments.** A rule that sits
   only in a comment is not a rule. The size cap counts the loaded text.
+- **Two groups of rules are not in `CLAUDE.md`.** The rules for review rounds
+  and merges are in the skill `review-merge`, and the rules for delegation
+  are in the skill `delegate` (see
+  [decision 0009](decisions/0009-rules-that-load-on-demand.md)). A session
+  has them only after it loads the skill. `CLAUDE.md` holds the tier table
+  and one line for each skill that says when to load it.
 - **`settings.json` is a rendered copy.** Claude Code writes to the live file,
   so it can differ from the template. `install.sh` stops when it sees that.
 - **The merge gate is not a security boundary.** It checks the normal path,
