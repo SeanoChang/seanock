@@ -99,8 +99,11 @@ lists as already known.
 2. **Count:** `Important N · Nit N · Pre-existing N`.
 3. **Evidence:** each command run and the relevant output, with the lines of
    the review checks run on this commit.
-4. **Findings:** tag, `file:line`, one-line defect, most severe first. Name
-   the bug class when several share one cause.
+4. **Findings:** tag, `file:line`, one-line defect, most severe first. For
+   each Important finding, name its bug class (the cause, in a few words)
+   and say where else that cause can occur: the places you checked, and the
+   places you did not. The lead then fixes the class in one change, not one
+   instance. Most failed re-checks find a second bug of a class.
 5. **Not covered:** what your checks could not reach.
 6. On a pass of a committed change, end with this line, where the sha is the
    full output of `git rev-parse HEAD` in the tree you checked:

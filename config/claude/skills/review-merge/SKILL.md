@@ -18,6 +18,13 @@ description: Sean's rules for a review round, a pull request and a merge. They s
 <!-- rule: review.fix-in-lead -->
 - Fix in the lead. Then resume the same reviewer with `SendMessage` on the fix
   diff only. It never re-reports a known finding.
+<!-- rule: review.fix-as-change -->
+- A fix is a change of its own. Write the test that fails first. Look for
+  the cause of the finding in other places, and fix every place in the same
+  change. Run the change's check before you resume the reviewer. In one
+  measured month, about half of the Important findings of failed re-checks
+  were defects that a fix brought in, and about a third were a fix that
+  was not complete.
 <!-- rule: review.converge -->
 - At the second bug of one class, stop patching. Name the class, re-think the
   design for it, and fix every instance in one change.

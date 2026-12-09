@@ -3384,3 +3384,42 @@ Not tested:
   the control wrote no merge command, and both loads came before the write).
 - Whether the shorter `CLAUDE.md` changes what sessions do in other ways.
   No number in the repo compares the reviews before and after this change.
+
+## Reviewer reports and briefs, from the transcript data (0.20.0, 2026-12-09)
+
+### By design
+
+- **The changes follow one month of transcripts** (2026-11-10 to 2026-12-08),
+  read by hand and checked by a second reader. In failed re-checks, about
+  half of the Important findings were defects that a fix brought in, 27 to
+  43 % were a fix that was not complete, and about 3 % were missed by the
+  reviewer before. Most failed re-checks named a second, third or fourth bug
+  of one class. Of 127 builder runs, 110 ended done, 15 partial and 1
+  blocked; 11 of those 16 stopped at a file that the brief did not name.
+- **A reviewer now says where else a cause can occur**, for each Important
+  finding, and a fix is a change of its own (a failing test, a search for
+  the cause in other places, its own check). The `Files:` line of a brief
+  names the tests, the checkers and the built files too.
+- **All six workers stay.** The transcripts on this machine hold no run of
+  the scribe and three of the planner. No role changed for that reason.
+- **The two new rules are lines that only Claude loads.** The Codex file has
+  58 bytes left. The Codex forms of the verifier and the adversary carry the
+  new report text.
+
+### Minor, not fixed
+
+- A reviewer reads more for each Important finding. What that costs in
+  review tokens was not measured.
+- The Codex rules file has neither new rule. A Codex session that leads a
+  task does not get them.
+- The fix rule says "write the test that fails first" for every fix. The
+  rule it follows (`verify.checks`) asks for a test where a test can express
+  the behaviour. A finding that is only wording has no such test.
+
+### Not tested
+
+- Whether the new lines change what a reviewer or the lead does. No test
+  runs a session with them. The number to watch is the share of failed
+  re-checks: in the measured month, 26 of 118 for the verifier at tier 1 and
+  41 of 223 at tier 2, and 69 of 181 for the adversary (counted with the
+  script of pull request 43, which is not merged).
