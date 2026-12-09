@@ -3208,3 +3208,34 @@ Not tested:
   tested against the table of the docs and against a second version on
   random input, not against a session.
 - Any model but Sonnet. Linux.
+
+## Models and effort in the settings template (`config/claude/settings.json.tmpl`, 2026-12-09)
+
+### By design
+
+- `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `model: opus` in a worker file do
+  not conflict. Claude Code takes the first of: the `model` of the Agent
+  call, the `model` of the worker file, the variable, the lead's model
+  (docs, `sub-agents`, "Choose a model", read on 2026-12-09). The variable
+  is the default for an agent that names no model.
+- The entry for Fable 5.1 stays. It applies when a session runs that model.
+
+### Minor, not fixed
+
+- The top-level `effortLevel` (`xhigh`) in the template has no effect on the
+  5.5 models and Fable 5.2: Claude Code ignores the key in the user settings
+  file for them. It still applies to an older model with no saved level.
+- The built-in Explore and Plan agents do not take
+  `CLAUDE_CODE_SUBAGENT_MODEL`. They run on the lead's model unless the call
+  passes `model`. The rule "Set `model` on every Agent call" covers them; no
+  code does.
+- The live settings file is a rendered copy that Claude Code also writes to
+  (`/model`, `/effort`). On 2026-12-09 it saved `high` for Opus 5.5, and the
+  template and the model table say `medium`. `install.sh` stops on that
+  difference; `--force` puts the template's value back.
+
+### Not tested
+
+- What Claude Code does with these keys. `tests/test_settings_models.py`
+  reads the template and the rules only. The order of the model sources and
+  the ignored key are taken from the docs of v2.1.337, not from a session.
