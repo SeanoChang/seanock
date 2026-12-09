@@ -156,9 +156,8 @@
 <!-- rule: safety -->
 - Never mutate remote infra state, print secret values (`.env` contents, tokens,
   keys), delete branches, or run irreversible commands (`rm -rf` outside the
-  scratchpad, DB drops). None of these can be taken back, so I run them. Run
-  plan / `--dry-run` / `diff`, then hand me the exact command. Rebase, amend,
-  and force-push to your own branch are fine.
+  scratchpad, DB drops). Run plan / `--dry-run` / `diff`, then hand me the exact
+  command. Rebase, amend, and force-push to your own branch are fine.
 - Ask first before database migrations or resets, global tool installs, or edits
   to shell/system config.
 - Before remote compute, paid batch jobs, or new cloud resources, show what it

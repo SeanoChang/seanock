@@ -358,7 +358,7 @@ Do not: ask questions, start agents, or run a command that needs approval. Repor
 Return: five short lines: Result, Changes, Evidence (the check output), Not covered, Open.
 ~~~
 
-The copy is the eight-line brief of the global rules (CLAUDE.md, Delegation):
+The copy is the eight-line brief of the global rules (the `delegate` skill):
 Goal, Tier, Files, Done, Context, Budget, Do not, Return. Write a `Tier` row
 and a `Budget` row in each task's `dl.task-spec`; the `Verify` row is copied
 as `Done`; Depends on, Touches, Interface, Test first and Key change are the

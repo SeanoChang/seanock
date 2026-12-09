@@ -72,7 +72,7 @@ HEADING = re.compile(r"#{1,6}(?: .*)?")
 PLACE = re.compile(rf"\{{\{{rule: ({NAME})\}}\}}")
 ADAPTS = re.compile(rf"<!-- adapts: ({NAME})@([0-9a-f]+) -->")
 CLAUDE_ONLY = re.compile(rf"<!-- claude-only: ({NAME}(?:, {NAME})*) -->")
-BANNER = "<!-- Built by build_agents_md.py from ../claude/CLAUDE.md and AGENTS.src.md. Do not edit. -->"
+BANNER = "<!-- Built by build_agents_md.py from ../claude/CLAUDE.md, two skills and AGENTS.src.md. Do not edit. -->"
 
 
 class BuildError(Exception):

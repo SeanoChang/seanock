@@ -3296,17 +3296,21 @@ Not tested:
   review, a pull request or a merge, and `delegate` before it starts an agent
   or writes a brief. `CLAUDE.md` keeps the tier table and one line for each
   skill that says when to load it and why.
-- **The Codex file did not change.** Codex has no skill that loads on demand,
-  so `AGENTS.md` still holds every rule. It is byte for byte what it was.
+- **The Codex file changed in two sentences only.** Codex has no skill that
+  loads on demand, so `AGENTS.md` still holds every rule, each word for word
+  as before. Its first comment and one sentence now say that the rules are
+  in `CLAUDE.md` and two skills: 34 bytes more.
 - **A reason is a rule of its own, named `<rule>.why`.** The Codex file is at
-  16,292 of its 16,384 bytes, and one project on this machine has an
-  `AGENTS.md` of 16,070 bytes, so the two together are 406 bytes under the
+  16,326 of its 16,384 bytes, and one project on this machine has an
+  `AGENTS.md` of 16,070 bytes, so the two together are 372 bytes under the
   32 KiB that Codex reads. The reasons are about 500 bytes. They are lines
   that only Claude loads. A session reads each as the last sentence of the
   rule above it, because the comment line between them is not loaded.
 - **Not every kept rule has a reason.** Eight got one: five as `.why` lines
   (expectation, checkpoints, design gate, no stubs, mocks) and three inside
-  the rule (the refuter, the irreversible commands, the two pointers). A
+  the rule (the refuter and the two new pointers). The safety rule got none: a
+  reason such as "these cannot be taken back" is not true of every item, and
+  a session could read it as a test for when the rule applies. A
   reason was written only where the repo records it or the rule's own logic
   gives it. No reason is recorded for the style rules, the attribution rule,
   the vault rule and the report format, and none was made up.
@@ -3328,6 +3332,11 @@ Not tested:
 - A skill under `~/.claude/skills`, as the installer places it. The live
   tests load both skills from a plugin folder, where the name has a prefix.
 - A session whose context was summarized after it loaded a skill.
+- What makes a session load a skill: the line in `CLAUDE.md` or the skill's
+  own description. No run has the skills with the two lines taken out.
+- Whether loading a skill asks for permission in an unattended run, where a
+  hook denies every permission prompt. If it does, a merge in such a run
+  has no `review-merge` rules, and only the merge gate checks it.
 - Any model but Sonnet in the live tests (3 sessions, run on 2026-12-09:
   the control wrote no merge command, and both loads came before the write).
 - Whether the shorter `CLAUDE.md` changes what sessions do in other ways.

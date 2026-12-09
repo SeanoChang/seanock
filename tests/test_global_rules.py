@@ -41,10 +41,10 @@ DELEGATE = CLAUDE / "skills" / "delegate" / "SKILL.md"
 # review rounds, merges and delegation moved to the skills `review-merge` and
 # `delegate`, which a session loads when it reviews, merges or delegates. That
 # is the move that the note of 2026-11-14 above planned.
-# The same change gave eight kept rules a short reason. Five of them are lines
+# The same change gave seven kept rules a short reason. Five of them are lines
 # that only Claude loads (`<name>.why`), so the Codex file did not grow.
-MAX_CHARS = 10_248
-MAX_LINES = 161
+MAX_CHARS = 10_198
+MAX_LINES = 160
 
 # phrase -> what is lost when it goes missing
 PINNED = {
@@ -163,6 +163,29 @@ def test_a_reason_reads_as_the_end_of_its_rule_and_only_claude_loads_it(name):
     only = [n for line in re.findall(r"<!-- claude-only: (.*?) -->", frame) for n in line.split(", ")]
     assert name in only, f"{name} must be claude-only in AGENTS.src.md"
     assert WHY[name] not in " ".join((CLAUDE.parent / "codex" / "AGENTS.md").read_text(encoding="utf-8").split())
+
+
+# Words for a rule that moved to a skill. A line that names CLAUDE.md beside
+# one of them sends a reader to the file the rule left.
+MOVED = re.compile(r"Delegation\b|eight-line brief|agent count|\branking\b|merge command|as `?CLAUDE\.md`? picks", re.I)
+
+
+def test_no_text_points_at_the_rules_file_for_a_rule_that_moved():
+    """Found in review on 2026-12-09: five places still said that the brief,
+    the agent count or the model ranking is in CLAUDE.md, after those rules
+    had moved to the `delegate` skill. This is that class, line by line. It
+    does not see a pointer that runs over two lines."""
+    config = CLAUDE.parent
+    found = []
+    for path in sorted(config.rglob("*")):
+        if path.suffix not in (".md", ".py", ".toml", ".sh", ".txt") or not path.is_file():
+            continue
+        if path in (RULES, REVIEW_MERGE, DELEGATE) or path.name in ("AGENTS.md", "AGENTS.src.md"):
+            continue  # the rule files themselves, and the Codex file, which holds every rule
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if "CLAUDE.md" in line and MOVED.search(line):
+                found.append(f"{path.relative_to(config)}:{number}: {line.strip()[:90]}")
+    assert not found, "a pointer to CLAUDE.md for a rule that is now in a skill:\n" + "\n".join(found)
 
 
 def test_the_rules_file_says_when_each_skill_loads_and_why():

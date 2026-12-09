@@ -24,7 +24,7 @@
 
 ## Shared: safety
 
-<!-- adapts: safety@6237b862a0 -->
+<!-- adapts: safety@55bbc1b01f -->
 - Never mutate remote infra state, print secret values (`.env` contents, tokens,
   keys), delete branches, or run irreversible commands (`rm -rf` outside a temp
   dir, DB drops). Run plan / `--dry-run` / `diff`, then hand over the exact
@@ -56,8 +56,9 @@
 <!-- adapts: verify.recurs@ae4c79d178 -->
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 
