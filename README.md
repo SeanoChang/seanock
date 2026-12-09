@@ -98,16 +98,20 @@ names its model and effort.
 in `CLAUDE.md`. `visual-artifacts-route.sh` points a request for a page at the
 right skill. `second-brain-log-prompt.sh` logs each prompt for 30 days.
 `second-brain-sweep.sh` is a read-only command that lists the logged questions
-when you ask for a sweep. `floor-guard.py` is a command too. The verifier
-runs it on each change it checks, and you can run it by hand:
-it compares the working tree with the base branch and reports a change that
+when you ask for a sweep. `floor-guard.py` is a command too. You can run it
+by hand: it compares the working tree with the base branch and reports a change that
 lowers the quality bar, such as a deleted test, a new skip marker, a new lint
 suppression, fewer assertions, or a CI step that may now fail silently. It
 exits 0 when clean, 1 with findings, and 2 when it could not finish.
 `comment-check.py` is a command of the same kind. It lists each comment whose
 code changed in the diff while the comment did not, so that a reviewer reads
 it again. Its hits are advice: the verifier judges each one, and a hit alone
-never fails a change. Each hook has tests in `config/claude/hooks/tests/`.
+never fails a change. `review-checks.py` runs both and ends with one line
+that says what ran: `review-checks: floor=... comments=... sha=...`. The
+verifier runs it on each change it checks, and CI runs it on each pull
+request, with the scripts of the base branch. CI fails when a check did not
+run; a hit shows in the run summary and fails nothing. Each hook has tests in
+`config/claude/hooks/tests/`.
 
 **Status line.** `statusline-command.sh` draws three lines under the prompt:
 
