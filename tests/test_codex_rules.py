@@ -1,18 +1,22 @@
 """The rules Codex loads are built from the rules Claude loads, and stay built.
 
-config/claude/CLAUDE.md is the root: each rule is written once, under a name.
-config/codex/AGENTS.src.md says what Codex gets for every name. The build
-(config/codex/build_agents_md.py) writes config/codex/AGENTS.md from the two.
+The rule files are config/claude/CLAUDE.md and two skills that load on demand
+(review-merge, delegate): each rule is written once, in one of them, under a
+name. config/codex/AGENTS.src.md says what Codex gets for every name. The
+build (config/codex/build_agents_md.py) writes config/codex/AGENTS.md from
+the rule files and that frame.
 
 Before this, the files were kept in step by a comment that said so. CLAUDE.md
 then changed in twelve commits and AGENTS.md in none.
 
 What these tests hold:
   - AGENTS.md in the repo is exactly what a build gives now.
-  - Every rule in the root has one decision for Codex: placed word for word,
+  - Every rule in a rule file has one decision for Codex: placed word for word,
     adapted (with the hash of the root text it was adapted from), or
     claude-only. A new or changed rule fails here until someone decides.
   - The rules that came across on 2026-11-11 are still in the built file.
+  - The build reads a skill file as Claude Code reads it: its frontmatter
+    ends at the same place, and no line a session loads is outside a rule.
 
 What they do not hold: that an adapted wording says the same as the root. The
 hash only forces a person or an agent to read both when the root changes.
@@ -292,13 +296,87 @@ def skill(*blocks, front="---\nname: s\ndescription: d\n---\n"):
     return front + "\n" + root(*blocks)
 
 
+# How Claude Code 2.1.337 takes the frontmatter off a skill (`wV` and `efs`
+# in its bundle): /^---\s*\n([\s\S]*?)---\s*\n?/, after a byte order mark is
+# dropped, and only when the text has a `---` after its third character. The
+# block ends at the FIRST `---`, wherever it is. `\s` is written out, because
+# the class of JavaScript is not that of Python.
+JS_SPACE = "[\\t\\n\\v\\f\\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]"
+CC_FRONT = re.compile(rf"---{JS_SPACE}*\n([\s\S]*?)---{JS_SPACE}*\n?")
+
+
+def body_for_claude(text):
+    """What a session loads as the body of a skill file. With no frontmatter
+    that Claude Code can find, that is the whole text."""
+    text = text.removeprefix("\ufeff")
+    if text.find("---", 3) < 0:
+        return text
+    front = CC_FRONT.match(text)
+    return text[front.end():] if front else text
+
+
 def test_each_on_demand_file_is_read_the_same_way():
     """What a session gets from a skill, less its frontmatter, is what the
     build carries: no line of a skill is outside a rule."""
     for label, text in on_demand():
-        body = text.split("\n---\n", 1)[1]
         carried = [line for rule in bam.rules(text, label, skill=True).values() for line in rule.splitlines() if line.strip()]
-        assert carried and carried == left_for_claude(body), label
+        assert carried and carried == left_for_claude(body_for_claude(text)), label
+
+
+@pytest.mark.parametrize("front", [
+    "---\nname: s\ndescription: d\n--- \n",                       # a blank after the closing line
+    "---\nname: s\ndescription: d\n---\t\n",
+    "---\nname: s\ndescription: d\n----\n",
+    "---\nname: s\ndescription: rules---load before a PR\n---\n",   # a `---` inside a value
+    "---\nname: s\ndescription: |\n  one\n  ---\n  two\n---\n",     # a `---` inside a block scalar
+    "---\nname: s\n# --- triggers ---\ndescription: d\n---\n",      # a `---` inside a YAML comment
+    '---\nname: s\nargument-hint: "[--- or a number]"\n---\n',
+    "--- \nname: s\ndescription: d\n---\n",                       # a blank after the opening line
+    "---\r\nname: s\r\ndescription: d\r\n---\r\n",
+    "---\rname: s\rdescription: d\r---\r",
+    "\ufeff---\nname: s\ndescription: d\n---\n",
+    "---\x0cname: s\ndescription: d\n---\n",
+])
+def test_a_frontmatter_that_claude_code_ends_at_another_place_is_refused(front):
+    """Each block here has text that a session loads and that the build, with
+    a closing line of exactly `---` further down, would skip: stray text, and
+    a rule with no decision. The build must stop, and name the file and line."""
+    text = front + "\nstray text\n\n<!-- rule: ghost -->\n- a rule with no decision\n\n---\n\n" + root(("b", "- two"))
+    with pytest.raises(bam.BuildError, match=r"skills/s/SKILL.md:\d+: ") as err:
+        bam.rules(text, "skills/s/SKILL.md", skill=True)
+    assert "frontmatter" in str(err.value)
+
+
+def test_random_skill_files_are_read_as_claude_code_reads_them():
+    """Random skill files with a hostile frontmatter block. When the build
+    takes a file, the lines its rules hold are the lines a session is left
+    with, by the pattern of Claude Code: no line falls between the two."""
+    rng = random.Random(20261209)
+    opens = ["---"] * 8 + ["--- ", "----", "\ufeff---", "---\t"]
+    closes = ["---"] * 6 + ["--- ", "----", "---\t", " ---", "---x", "- --"]
+    fronts = ["name: s", "description: d", "description: rules---load", "# --- triggers ---", "description: |",
+              "  ---", 'argument-hint: "[--- or a number]"', "", "<!-- rule: ghost -->", "# not a heading here", "a: -- -"]
+    bodies = ["", "stray text", "---", "<!-- rule: ghost -->\n- a rule with no decision", "## Section"]
+    taken = stopped = 0
+    for _ in range(4000):
+        lines = [rng.choice(opens)] + [rng.choice(fronts) for _ in range(rng.randint(0, 4))] + [rng.choice(closes)]
+        for _ in range(rng.randint(0, 2)):
+            lines += rng.choice(bodies).split("\n")
+        for n in range(rng.randint(1, 3)):
+            lines += [f"<!-- rule: r{n} -->"] + [rng.choice(["- a rule", "  more of it", "---"]) for _ in range(rng.randint(1, 3))]
+            lines += [""] * rng.randint(0, 2)
+            if rng.random() < 0.2:
+                lines += ["## Next", ""]
+        text = rng.choice(["\n"] * 9 + ["\r\n", "\r"]).join(lines) + "\n"
+        try:
+            found = bam.rules(text, "skills/s/SKILL.md", skill=True)
+        except bam.BuildError:
+            stopped += 1
+            continue
+        taken += 1
+        carried = [line for rule in found.values() for line in rule.splitlines() if line.strip()]
+        assert carried == left_for_claude(body_for_claude(text)), text
+    assert taken > 300 and stopped > 300, (taken, stopped)
 
 
 def test_a_rule_is_written_once_in_the_three_files():

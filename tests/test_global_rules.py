@@ -41,7 +41,7 @@ DELEGATE = CLAUDE / "skills" / "delegate" / "SKILL.md"
 # review rounds, merges and delegation moved to the skills `review-merge` and
 # `delegate`, which a session loads when it reviews, merges or delegates. That
 # is the move that the note of 2026-11-14 above planned.
-# The same change gave seven kept rules a short reason. Five of them are lines
+# The same change gave six kept rules a short reason. Five of them are lines
 # that only Claude loads (`<name>.why`), so the Codex file did not grow.
 MAX_CHARS = 10_198
 MAX_LINES = 160

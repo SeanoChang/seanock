@@ -3306,17 +3306,45 @@ Not tested:
   32 KiB that Codex reads. The reasons are about 500 bytes. They are lines
   that only Claude loads. A session reads each as the last sentence of the
   rule above it, because the comment line between them is not loaded.
-- **Not every kept rule has a reason.** Eight got one: five as `.why` lines
-  (expectation, checkpoints, design gate, no stubs, mocks) and three inside
-  the rule (the refuter and the two new pointers). The safety rule got none: a
+- **Not every kept rule has a reason.** Six got one: five as `.why` lines
+  (expectation, checkpoints, design gate, no stubs, mocks) and one inside
+  the rule (the refuter). The two new pointers say why they load on demand.
+  The safety rule got none: a
   reason such as "these cannot be taken back" is not true of every item, and
   a session could read it as a test for when the rule applies. A
   reason was written only where the repo records it or the rule's own logic
   gives it. No reason is recorded for the style rules, the attribution rule,
   the vault rule and the report format, and none was made up.
 
+- **The build ends a skill's frontmatter where Claude Code ends it.** Claude
+  Code 2.1.337 ends the block at the first `---` after line 1, also after a
+  blank or in the middle of a description (the pattern
+  `/^---\s*\n([\s\S]*?)---\s*\n?/` in its bundle). The build takes a skill
+  file only when that first `---` is a line of its own, and stops at any
+  other. So a description with `---` in it stops the build, although its
+  YAML is valid. A test holds the same for every skill in the repo.
+
 ### Minor, not fixed
 
+- Two messages of the build name no line: a rule name that is in two files
+  (the file is named), and a rule with no decision (neither the file nor the
+  line). The build still stops.
+- Nothing in the build says that a `.why` rule is `claude-only`. A test
+  names the five. A sixth that the frame places by mistake reaches Codex,
+  unless the size budget (58 bytes left) stops it. The build also does not
+  check that a `.why` rule follows its parent.
+- The helper of the live tests, `loads_before_it_writes`, reads names and
+  order only. It is also true for a skill of another plugin with the same
+  last name, for a write to a file of that name in another folder, for a
+  `Skill` call that returned an error, and for a `Skill` call and a write in
+  one turn. The content checks of the live tests cover these cases. It is
+  false when a file with a longer name (`my-steps.md`) is written before
+  the load.
+- After the release, `~/.claude/CLAUDE.md` names two skills that
+  `~/.claude/skills` does not have until `./install.sh` runs. The
+  `merge-follow-up` skill does not reinstall here, because this repo has no
+  root `CLAUDE.md` that names an install command. The merge gate still
+  checks each merge in that time.
 - A `.why` line follows the last bullet of its rule. A rule of several
   bullets (`working.craft`, `verify.checks`) can carry one reason only, for
   its last bullet.

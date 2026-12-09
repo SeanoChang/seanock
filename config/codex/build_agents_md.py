@@ -89,17 +89,31 @@ def rules(root_text, label="CLAUDE.md", skill=False):
     Text that is in no rule may only be a heading, a blank line, or an HTML
     comment that is not a rule name: anything else would be a rule that the
     Codex file never has to account for. With `skill`, the file must start
-    with a frontmatter block, and the block is skipped."""
+    with a frontmatter block, and the block is skipped.
+
+    Claude Code ends that block at the first `---` after line 1, wherever it
+    is: after a blank, or in the middle of a description. So the build takes
+    a skill file only when that first `---` is a line of its own. Then the
+    body that a session loads is the body that the build reads."""
     found, name, lines, comment_from = {}, None, [], 0
-    all_lines = root_text.splitlines()
     body_from = 0
     if skill:
-        if not all_lines or all_lines[0] != "---":
-            raise BuildError(f"{label}:1: a skill file must start with a frontmatter block (`---`)")
-        try:
-            body_from = all_lines.index("---", 1) + 1
-        except ValueError:
+        if not root_text.startswith("---\n"):
+            raise BuildError(
+                f"{label}:1: a skill file must start with a frontmatter block: a first line that is "
+                "exactly `---`, with no blank after it and a line feed at its end"
+            )
+        at = root_text.find("---", 4)
+        if at == -1:
             raise BuildError(f"{label}:1: the frontmatter block is never closed")
+        body_from = root_text.count("\n", 0, at) + 1
+        if root_text[at - 1] != "\n" or root_text[at + 3:at + 4] not in ("", "\n"):
+            raise BuildError(
+                f"{label}:{body_from}: the frontmatter block has a `---` that is not a line of its own. Claude "
+                "Code ends the block at its first `---`, so a session would load the rest as rules. Close "
+                "the block with a line that is exactly `---`, and keep `---` out of the block."
+            )
+        root_text = root_text[at + 4:]
 
     def comment_end(number, line, start):
         """Whether the comment ends on this line. Text after its end is text
@@ -123,9 +137,7 @@ def rules(root_text, label="CLAUDE.md", skill=False):
             raise BuildError(f"{label}: the rule {name!r} has no text")
         found[name] = "\n".join(lines)
 
-    for number, line in enumerate(all_lines, 1):
-        if number <= body_from:
-            continue
+    for number, line in enumerate(root_text.splitlines(), body_from + 1):
         if comment_from:
             if comment_end(number, line, 0):
                 comment_from = 0
