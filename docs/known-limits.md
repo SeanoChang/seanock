@@ -3263,6 +3263,14 @@ Not tested:
 - `sha=` names the commit, and the floor guard also reads files that are not
   committed. On a tree with other changes the result is not that of the
   commit. The verifier writes no review line for such a tree.
+- **A machine needs `./install.sh` again after this version.** The installer
+  links the hooks one file at a time, so `~/.claude/hooks/review-checks.py`
+  is not there until it runs. Until then step 8 of the verifier finds no
+  such file, reads that as not-run, and every verdict is unverified. It
+  fails safe, and it blocks every pass.
+- In CI the `sha=` of the result line is the merge commit of the pull
+  request, not its head commit: the job checks out the merge. A reader who
+  looks for the head commit in the CI log does not find it.
 - Step 8 of `verifier.md` is 29 lines, where steps 8 and 9 were 40. The plan
   said about 8. The reading of exit codes and last lines moved into the
   command; the rules for judging a hit stayed, because they need the goal.

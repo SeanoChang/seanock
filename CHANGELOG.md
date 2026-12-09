@@ -29,6 +29,9 @@ Changed:
   verifier runs `review-checks.py` and reads its last line. What each status
   means for the verdict did not change: no floor guard result is unverified,
   a comment hit is advice, and only the goal explains a floor hit.
+- Run `./install.sh` after this version is checked out. It links the new
+  `review-checks.py` into `~/.claude/hooks/`. Without the link the verifier
+  finds no such file, and every verdict is unverified.
 
 ## 0.17.0 (2026-12-09)
 
