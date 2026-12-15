@@ -40,7 +40,11 @@
 #               the folder that its own record of the thread names, wherever
 #               it is started. So the run starts only when that record, under
 #               the Codex home, names this worktree for the thread and for
-#               each of its turns, each with a sandbox. The thread keeps its
+#               each of its turns, each with a sandbox. The folder of the
+#               record is the one that counts: the path given must lead to
+#               exactly that folder, which must still be where it was, with
+#               no control character in its path. The Codex home and each
+#               PATH entry must be full paths. The thread keeps its
 #               sandbox and its folder, so the codex args of a round are
 #               only three options and the instruction: -o FILE (or
 #               --output-last-message), -m MODEL (or --model) and
@@ -58,6 +62,13 @@
 #       2 on bad usage.
 set -u
 
+# The whole script is the body of one function, and its last line calls it.
+# Bash reads a script from the disk as it runs. A file that changes during a
+# run (an edit, or a branch switch in the checkout the script is installed
+# from) would give the rest of the run new bytes at the old place: seen on
+# 2026-12-15, a run ended with a syntax error and its files were never
+# compared. A function is read in full before its first line runs.
+main() {
 idle=300 max=1800 log="" role="" worktree="" repo="" allow=() resume="" reply=""
 poll="${CODEX_RUN_POLL:-5}"
 usage() {
@@ -111,6 +122,18 @@ if [ -n "$resume" ]; then
   # some locales a range such as a-f also takes capitals.
   hex='[0123456789abcdef]'
   [[ "$resume" =~ ^$hex{8}-$hex{4}-$hex{4}-$hex{4}-$hex{12}$ ]] || fail "--resume takes a thread id (8-4-4-4-12 small hex digits), as on the line 'codex-run: thread <id>'"
+  # A resumed round starts Codex inside the worktree, which the earlier run
+  # wrote. Whatever is read from "the current folder" would be read from
+  # there: a relative Codex home would not be the one whose record is checked
+  # below, and a relative PATH entry would start the run's own `perl` or
+  # `codex`, outside the sandbox.
+  codex_home="${CODEX_HOME:-$HOME/.codex}"
+  case "$codex_home" in /*) ;; *) fail "--resume needs a Codex home with a full path, not '$(shown "$codex_home")'" ;; esac
+  rest="$PATH:"
+  while [ -n "$rest" ]; do
+    case "${rest%%:*}" in /*) ;; *) fail "--resume needs a PATH of full paths only; it has the entry '$(shown "${rest%%:*}")'" ;; esac
+    rest="${rest#*:}"
+  done
   # The codex args of a round. An option of Codex can name another thread
   # (--last), start the session somewhere else (--worktree, --cloud,
   # --remote) or lift the sandbox, and this script does not know every
@@ -337,7 +360,16 @@ if [ -n "$resume" ]; then
   # Anything that cannot be read as that is a refusal: with the id of a
   # thread of another folder, Codex would change files there, and the
   # compare below would read this folder and find nothing.
-  worktree=$(python3 -I - "$worktree" "$resume" "${CODEX_HOME:-$HOME/.codex}" <<'PY'
+  #
+  # The folder in the record is the one that counts. It is the text that
+  # Codex wrote at the first run, when the path was the lead's. The earlier
+  # run can write the temp folders: it can move its worktree and leave a link
+  # at the old path. So the path given here must lead to exactly the folder
+  # of the record, with no link on the way from that text to the disk. And
+  # the path may hold no control character: $(...) below drops a line break
+  # at its end, which once made this check read one folder and the shell use
+  # another, and the path goes into the lines of the report.
+  worktree=$(python3 -I - "$worktree" "$resume" "$codex_home" <<'PY'
 import json, os, stat, sys
 
 def no(why):
@@ -346,12 +378,18 @@ def no(why):
 
 given, thread, home = sys.argv[1:4]
 top = os.path.realpath(given)
+if any(ord(ch) < 32 or ord(ch) == 127 for ch in top):
+    no(f"--resume takes no worktree with a control character in its path: {top!r}")
 if not os.path.isdir(top):
     no(f"--resume needs the worktree of the earlier run, and this is no folder: {given!r}")
+linked = False
 try:
-    entry = os.lstat(os.path.join(top, ".git"))
-    with open(os.path.join(top, ".git"), "rb") as fh:
-        linked = stat.S_ISREG(entry.st_mode) and fh.read(8) == b"gitdir: "
+    # The kind first, then the content: a pipe in this place would hold an
+    # open for ever. The earlier run could have put one there.
+    if stat.S_ISREG(os.lstat(os.path.join(top, ".git")).st_mode):
+        fd = os.open(os.path.join(top, ".git"), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as fh:
+            linked = stat.S_ISREG(os.fstat(fd).st_mode) and fh.read(8) == b"gitdir: "
 except OSError:
     linked = False
 if not linked:
@@ -360,8 +398,9 @@ if not linked:
 records = []
 for folder, _, names in os.walk(os.path.join(home, "sessions")):
     records += [os.path.join(folder, name) for name in names
-                if name.startswith("rollout-") and name.endswith("-" + thread + ".jsonl")]
-bad = f"the thread {thread} is not shown as a sandboxed thread of the worktree {top}: "
+                if name.startswith("rollout-") and name.endswith("-" + thread + ".jsonl")
+                and len(name) >= len("rollout-") + len("-" + thread + ".jsonl")]
+bad = f"the thread {thread} is not shown as a sandboxed thread of the worktree {top!r}: "
 if len(records) != 1:
     no(bad + f"{len(records)} session records under {home!r} have its id (a run made with --ephemeral leaves none)")
 turns, first = 0, True
@@ -383,8 +422,8 @@ try:
             if not isinstance(payload, dict):
                 no(bad + "a turn of its record cannot be read")
             cwd = payload.get("cwd")
-            if not isinstance(cwd, str) or not cwd or os.path.realpath(cwd) != top:
-                no(bad + f"its record names the folder {cwd!r}")
+            if not isinstance(cwd, str) or cwd != top:
+                no(bad + f"its record names the folder {cwd!r}, and the path given leads to {top!r}")
             if row.get("type") == "turn_context":
                 turns += 1
                 policy = payload.get("sandbox_policy")
@@ -403,6 +442,8 @@ PY
     3) exit 2 ;;
     *) fail "cannot check the worktree and the thread of --resume" ;;
   esac
+  # What the shell enters must be what was checked, to the last byte.
+  [ "$(cd "$worktree" 2>/dev/null && pwd -P; echo .)" = "$worktree"$'\n.' ] || fail "the worktree of --resume is not the folder that was checked"
   before=$(python3 -I -c "$files_py" before "$worktree") || fail "cannot read the files of the worktree $worktree"
 elif [ -n "$worktree" ]; then
   [ "$has_cd" -eq 0 ] || fail "--worktree sets the folder; leave -C and --cd out of the codex args. A word that starts with one dash and holds a capital C is read as -C: write the value of an option as a word of its own (-o C.md, not -oC.md)"
@@ -455,11 +496,19 @@ else
 fi
 pid=$!
 
+# The size of the log, with no open of it. The log is in a temp folder, which
+# a run can write: a pipe in its place would hold an open for ever.
+log_size() {
+  # shellcheck disable=SC2046  # the words of one ls line
+  set -- $(ls -lnd "$log" 2>/dev/null)
+  case "${5:-}" in ""|*[!0-9]*) echo 0 ;; *) echo "$5" ;; esac
+}
+
 start=$(date +%s) last_size=0 last_change=$start reason=""
 while kill -0 "$pid" 2>/dev/null; do
   sleep "$poll"
   now=$(date +%s)
-  size=$(wc -c < "$log")
+  size=$(log_size)
   if [ "$size" -ne "$last_size" ]; then last_size=$size; last_change=$now; fi
   if [ $((now - last_change)) -ge "$idle" ]; then reason="no output for ${idle}s"; break; fi
   if [ $((now - start)) -ge "$max" ]; then reason="ran past ${max}s"; break; fi
@@ -474,9 +523,13 @@ if [ -n "$reason" ]; then
     kill -KILL -- "-$pid"
     wait "$pid"
     echo "codex-run: watchdog killed Codex: $reason. Last events:" >&3
-    tail -n 5 "$log" | cut -c1-300 >&3
+    if [ -f "$log" ] && [ ! -L "$log" ]; then
+      tail -n 5 "$log" | cut -c1-300 >&3
+    else
+      echo "(the log is no longer a plain file)" >&3
+    fi
   } 2>/dev/null
-  [ -z "$worktree" ] || echo "codex-run: the worktree is still at $worktree" >&2
+  [ -z "$worktree" ] || echo "codex-run: the worktree is still at $(shown "$worktree")" >&2
   # The group is dead, as it is on the other path below. A killed run has
   # written files too, so its files are compared like those of any other run.
   # The code stays 124 whatever the compare finds.
@@ -503,23 +556,25 @@ fi
 # of the right kind and the id has the form of one. The log is a file that
 # the run can write; --resume checks the id against Codex's own record.
 thread_seen=$(python3 -I - "$log" <<'PY'
-import json, re, sys
+import json, os, re, stat, sys
 started, found = 0, ""
 try:
-    with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
-        for n, line in enumerate(fh):
-            if n >= 200:
-                break
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(event, dict) and event.get("type") == "thread.started":
-                started = 1
-                value = event.get("thread_id")
-                if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value):
-                    found = value
-                break
+    # No wait on a pipe, no walk through a link, and the first megabyte only:
+    # the run can have put anything in the place of its log.
+    fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as fh:
+        head = fh.read(1 << 20) if stat.S_ISREG(os.fstat(fd).st_mode) else b""
+    for line in head.split(b"\n")[:200]:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") == "thread.started":
+            started = 1
+            value = event.get("thread_id")
+            if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value):
+                found = value
+            break
 except OSError:
     pass
 print(started, found)
@@ -559,14 +614,14 @@ if [ -n "$worktree" ]; then
     fi
   done < <(printf '%s\n' "$before" | python3 -I -c "$files_py" after "$worktree")
   if [ "$ended" -ne 1 ]; then
-    echo "codex-run: could not compare the worktree $worktree with its files before the run. No file was checked." >&2
+    echo "codex-run: could not compare the worktree $(shown "$worktree") with its files before the run. No file was checked." >&2
     [ "$code" -ne 0 ] || code=3
   else
-    echo "codex-run: worktree $worktree, $count file(s) changed" >&2
+    echo "codex-run: worktree $(shown "$worktree"), $count file(s) changed" >&2
   fi
   if [ "$git_entry" -eq 1 ]; then
     # No pattern allows this: the entry says which repository git reads here.
-    echo "codex-run: the run changed the worktree's .git entry. Do not trust a git command in $worktree." >&2
+    echo "codex-run: the run changed the worktree's .git entry. Do not trust a git command in $(shown "$worktree")." >&2
     [ "$code" -ne 0 ] || code=3
   fi
   if [ -n "$outside" ]; then
@@ -584,3 +639,6 @@ if [ -n "$worktree" ]; then
   fi
 fi
 exit "$code"
+}
+
+main "$@"

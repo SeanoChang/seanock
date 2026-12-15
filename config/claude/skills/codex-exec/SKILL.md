@@ -205,6 +205,10 @@ Return:   Fill the reply: result, changes, evidence (each check command
   - `--worktree` is the worktree of the first run. `--resume` makes none,
     and it runs nowhere else: not in the lead's tree, and not for a thread
     that Codex's own record shows in another folder or with no sandbox.
+    The folder must still be where the first run had it: a round is refused
+    when the worktree was moved and a link was left in its place.
+  - `CODEX_HOME`, when set, and each entry of `PATH` must be full paths:
+    the round starts inside the worktree.
   - The codex args of a round are only three options and the instruction:
     `-o <file>` (or `--output-last-message`), `-m <model>` (or `--model`)
     and `-c model_reasoning_effort=<level>`, then the instruction as the

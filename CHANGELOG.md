@@ -25,6 +25,13 @@ Added:
   deprecated.
 - A live test of the real Codex, run with `CODEX_LIVE=1`.
 
+Fixed:
+
+- `codex-run` hung when a run put a pipe in the place of its log: the watch
+  loop opened the log to read its size. It reads the size with `ls` now.
+- A `codex-run` file that changes during a run (an edit, a branch switch) no
+  longer breaks that run: the script is one function, read in full first.
+
 Changed:
 
 - `codex-exec`: the builder example asks for the JSON reply and no longer

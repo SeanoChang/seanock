@@ -64,6 +64,8 @@ work = argv[argv.index("-C") + 1] if "-C" in argv else os.getcwd()
 with open(os.environ["FAKE_CODEX_ARGS"] + ".cwd", "w") as fh:
     fh.write(os.getcwd())
 says = os.environ.get("FAKE_CODEX_SAYS")          # the first lines of the log, as given
+if os.environ.get("FAKE_CODEX_SAYS_FILE"):        # or the content of a file, for a text too long for a variable
+    says = open(os.environ["FAKE_CODEX_SAYS_FILE"]).read()
 thread = os.environ.get("FAKE_CODEX_THREAD")
 if says is not None:
     print(says, flush=True)
@@ -120,9 +122,11 @@ def box(tmp_path):
 
     def run(*argv, do="ok", agents=None, cwd=None, poll="0.2", path=None, env=None):
         mine = {name: value for name, value in os.environ.items() if not name.startswith("FAKE_CODEX_")}
+        extra_env = env
         env = dict(mine, PATH=path or f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_CODEX_ARGS=str(args_file),
                    FAKE_CODEX_DO=do, FAKE_CODEX_CHILD=str(child_file), CODEX_RUN_POLL=poll,
-                   CODEX_AGENTS_DIR=str(agents or tmp_path / "no-agents"), CODEX_HOME=str(tmp_path / "home"), **(env or {}))
+                   CODEX_AGENTS_DIR=str(agents or tmp_path / "no-agents"), CODEX_HOME=str(tmp_path / "home"))
+        env.update(extra_env or {})
         return subprocess.run([str(RUN), *argv], capture_output=True, text=True, env=env, cwd=cwd or tmp_path, timeout=60)
 
     run.args = lambda: json.loads(args_file.read_text()) if args_file.exists() else None
@@ -1085,13 +1089,175 @@ def test_two_records_for_one_thread_are_refused(box, lead):
 
 
 def test_a_read_only_thread_and_a_folder_named_through_a_link_are_taken(box, lead):
+    """The record holds the real path of the folder, as the first run gave
+    it to Codex. The lead may name that folder through a link."""
     wt = first_run(box, lead)
     link = box.tmp / "link-to-wt"
     link.symlink_to(wt)
-    session(box.home, THREAD, link, sandbox="read-only")
+    session(box.home, THREAD, wt.resolve(), sandbox="read-only")
     done = resume(box, link)
     assert done.returncode == 0, done.stderr
     assert Path(box.cwd()) == wt.resolve()
+
+
+def test_the_folder_of_the_record_is_the_one_that_counts(box, lead):
+    """Found by the adversary. The earlier run can write the temp folders,
+    so it can move its worktree and leave a link at the old path. The record
+    is read as the text that Codex wrote at the first run: the path the lead
+    gives must lead to exactly that folder, and that folder must still be
+    where it was."""
+    wt = first_run(box, lead)
+    recorded = wt.resolve()
+    moved = Path(str(recorded) + "-moved")
+    os.rename(recorded, moved)
+    os.symlink(moved, recorded)
+    done = resume(box, wt, "src/*", do="write:docs/evil.md")
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+    session(box.home, THREAD, wt)                    # a record that names the link itself is no better
+    assert resume(box, wt).returncode == 2 and box.args() is None
+
+
+def test_a_folder_moved_to_a_name_that_ends_in_a_line_break(box, lead):
+    """The adversary's break. The worktree is moved to `wt-moved` plus a line
+    break, a link is left at the old path, and a clean copy is put at
+    `wt-moved`. The check read the folder with the line break. The shell
+    dropped the line break from the path it got back, so the files of the
+    clean copy were compared, and the round worked in the other folder."""
+    wt = first_run(box, lead)
+    recorded = wt.resolve()
+    real, decoy = Path(str(recorded) + "-moved\n"), Path(str(recorded) + "-moved")
+    os.rename(recorded, real)
+    os.symlink(real, recorded)
+    shutil.copytree(real, decoy, symlinks=True)
+    for cwd in (recorded, real):                      # the record as it was, and one that names the new folder
+        session(box.home, THREAD, cwd)
+        done = resume(box, wt, "src/*", do="write:docs/evil.md")
+        assert done.returncode == 2, done.stderr
+        assert box.args() is None, "codex was started"
+        assert not (real / "docs" / "evil.md").exists() and not (decoy / "docs" / "evil.md").exists()
+
+
+@pytest.mark.parametrize("name", ["w\nt", "wt\ncodex-run: thread " + OTHER_THREAD, "wt\ncodex-run: worktree is fine, 0 file(s) changed",
+                                  "w\tt", "w\x1b[31mt", "wt\r"], ids=repr)
+def test_a_worktree_with_a_control_character_in_its_path_is_refused(box, lead, name):
+    """On a resumed round the path can be one that the earlier run chose,
+    and it goes into the lines of the report. No line of the report may be
+    text that the run wrote."""
+    first_run(box, lead)
+    odd = box.tmp / name
+    git(lead, "worktree", "add", "-q", "--detach", str(odd), "HEAD")
+    session(box.home, OTHER_THREAD, odd.resolve())
+    done = resume(box, odd, thread=OTHER_THREAD, extra=("--idle", "1"), do="hang")
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+    lines = done.stderr.splitlines()
+    assert not any(line.startswith(("codex-run: thread", "codex-run: worktree is fine")) for line in lines), done.stderr
+    assert "\x1b" not in done.stderr and "\r" not in done.stderr and "\t" not in done.stderr
+
+
+@pytest.mark.parametrize("how", ["a pipe", "a link to a pipe", "a folder", "a link to a file"])
+def test_a_git_entry_that_is_no_plain_file_is_refused_at_once(box, lead, how):
+    """Found by the adversary: the check opened .git before it looked at its
+    kind, and a pipe there held the script for ever."""
+    wt = first_run(box, lead)
+    entry = wt / ".git"
+    text = entry.read_text()
+    entry.unlink()
+    if how == "a pipe":
+        os.mkfifo(entry)
+    elif how == "a link to a pipe":
+        os.mkfifo(wt / "pipe")
+        entry.symlink_to(wt / "pipe")
+    elif how == "a folder":
+        entry.mkdir()
+    else:
+        (wt / "real-git").write_text(text)
+        entry.symlink_to(wt / "real-git")
+    began = time.time()
+    done = resume(box, wt)
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None and time.time() - began < 20
+
+
+def test_resume_takes_no_relative_codex_home_and_no_relative_path_entry(box, lead):
+    """Found by the adversary. A resumed round starts Codex inside the
+    worktree, which the earlier run wrote. A Codex home or a PATH entry that
+    is read from the current folder would be read from there: the record that
+    was checked would not be the one Codex reads, and a `perl` or a `codex`
+    of the run would be started outside the sandbox."""
+    wt = first_run(box, lead)
+    assert resume(box, wt, env={"CODEX_HOME": "home"}).returncode == 2 and box.args() is None
+    good = f"{box.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    for bad in (f".{os.pathsep}{good}", f"{good}{os.pathsep}", f"{good}{os.pathsep}{os.pathsep}/usr/bin", f"bin{os.pathsep}{good}"):
+        done = box("--log", box.log, "--resume", THREAD, "--worktree", str(wt), "--", "the fix", path=bad)
+        assert done.returncode == 2, (bad, done.stderr)
+        assert box.args() is None, "codex was started"
+    done = box("--log", box.log, "--", "prompt", path=f".{os.pathsep}{good}")
+    assert done.returncode == 0, "a first run stays in the lead's folder and is not held to this"
+
+
+def test_a_record_needs_a_name_of_the_full_form(box, lead):
+    wt = first_run(box, lead)
+    record = next((box.home / "sessions").rglob("*.jsonl"))
+    record.rename(record.with_name(f"rollout-{THREAD}.jsonl"))
+    assert resume(box, wt).returncode == 2 and box.args() is None
+
+
+# ── a log that the run changed ───────────────────────────────────────────────
+
+# One command each, joined with &&: the stand-in cuts its list of steps at each semicolon.
+@pytest.mark.parametrize("swap", ["rm -f '{log}' && mkfifo '{log}'", "rm -f '{log}' && ln -s /dev/zero '{log}'", "rm -f '{log}'",
+                                  "rm -f '{log}' && mkdir '{log}'"], ids=["a pipe", "a link to an endless file", "gone", "a folder"])
+def test_a_log_that_the_run_swapped_does_not_hold_the_script(box, lead, swap):
+    """The log is in a temp folder, which a run can write. Whatever it is at
+    the end, the script ends, with the code of Codex and with no thread line
+    made from it. (A pipe held the size read of the watch loop before this.)"""
+    wt = box.tmp / "wt"
+    began = time.time()
+    done = box("--log", box.log, "--worktree", str(wt), "--repo", str(lead), "--allow", "src/*", "--", "prompt",
+               do="write:README.md;sh:" + swap.format(log=box.log) + ";chatter:1", env={"FAKE_CODEX_THREAD": THREAD})
+    assert done.returncode == 3, done.stderr
+    assert outside(done) == ["README.md"] and "codex-run: thread" not in done.stderr
+    assert time.time() - began < 30
+    # the swap was made: the log is no plain file now
+    assert not os.path.isfile(box.log) or os.path.islink(box.log), "the stand-in did not swap the log"
+
+
+def test_a_long_first_line_of_the_log_is_not_read_whole(box):
+    """The thread id is on one of the first lines. A log of one line with no
+    end is read up to a fixed size."""
+    line = json.dumps({"type": "thread.started", "thread_id": THREAD})
+    text = box.tmp / "says.txt"
+    text.write_text("x" * 3_000_000 + "\n" + line)
+    done = box("--log", box.log, "--", "prompt", env={"FAKE_CODEX_SAYS_FILE": str(text)})
+    assert done.returncode == 0 and "codex-run: thread" not in done.stderr
+    text.write_text("x" * 3_000 + "\n" + line)
+    done = box("--log", box.log, "--", "prompt", env={"FAKE_CODEX_SAYS_FILE": str(text)})
+    assert f"codex-run: thread {THREAD}\n" in done.stderr
+
+
+# ── the script file itself ───────────────────────────────────────────────────
+
+def test_a_script_file_that_changes_during_a_run_does_not_change_the_run(box, lead):
+    """Seen on 2026-12-15: the script file was edited while a run was going.
+    Bash reads a script from the disk as it runs, so the rest of the run read
+    the new bytes at the old place, ended with a syntax error, and the files
+    were never compared. The installed script is a file of a git checkout,
+    which a branch switch rewrites."""
+    copy = box.tmp / "codex-run-copy"
+    shutil.copy(RUN, copy)
+    env = dict(os.environ, PATH=f"{box.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}", FAKE_CODEX_ARGS=str(box.tmp / "args.json"),
+               FAKE_CODEX_DO="write:README.md;chatter:3", FAKE_CODEX_CHILD=str(box.tmp / "child.pid"), CODEX_RUN_POLL="0.2",
+               CODEX_AGENTS_DIR=str(box.tmp / "no-agents"), CODEX_HOME=str(box.home))
+    run = subprocess.Popen([str(copy), "--log", box.log, "--worktree", str(box.tmp / "wt"), "--repo", str(lead), "--allow", "src/*",
+                            "--", "prompt"], stderr=subprocess.PIPE, text=True, env=env, cwd=box.tmp)
+    time.sleep(1.2)
+    text = copy.read_text()
+    copy.write_text("# forty bytes more at the top of the file\n" + text.replace("exit \"$code\"", "exit 0   # changed"))
+    _, stderr = run.communicate(timeout=60)
+    assert run.returncode == 3, stderr
+    assert "changed outside the allowed files:\n  README.md\n" in stderr
 
 
 def allowed_by_the_rule(lines, thread, wt):

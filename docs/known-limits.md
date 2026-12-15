@@ -3830,6 +3830,33 @@ thread.
   line must name the thread and the worktree, and each turn must name the
   worktree and the sandbox `workspace-write` or `read-only`. Anything else,
   also a record it cannot read, ends with 2 and starts nothing.
+- **The folder of the record is the one that counts.** The adversary moved
+  the worktree to a name that ends in a line break, left a link at the old
+  path and a clean copy beside it: the check read one folder, the shell
+  dropped the line break and used the other, and a file outside the allowed
+  ones was reported as no change. This was the second break of one class
+  (the path of the worktree taken as a text that the earlier run can shape),
+  so the rule changed for the class. The record holds the path as Codex
+  wrote it at the first run. The path given must lead to exactly that text,
+  with no link from it to the disk. A path with a control character is
+  refused, the shell compares the folder it enters with the one that was
+  checked, and the report prints the path in a quoted form.
+- **A `.git` that is no plain file is refused before it is opened.** A pipe
+  in its place held the check for ever (found by the adversary).
+- **A round needs full paths.** The round starts inside the worktree. A
+  relative `CODEX_HOME` would be read there and not where the record was
+  checked, and a relative `PATH` entry would start a `perl` or a `codex` of
+  the earlier run, outside the sandbox (both found by the adversary). A
+  first run stays in the lead's folder and is not held to this.
+- **The log is never opened where an open can wait.** A run can put a pipe
+  or a link in the place of its log. The watch loop reads the size with
+  `ls`, and the id of the thread is read from a plain file only, up to one
+  megabyte.
+- **The script is one function.** Bash reads a script from the disk as it
+  runs. On 2026-12-15 the file was edited during a run: the run ended with a
+  syntax error and its files were never compared. The installed script is a
+  file of a git checkout, which a branch switch rewrites. A function is read
+  in full before it runs.
 - **The record's form is Codex's own, and it can change.** When a new Codex
   writes its records in another form, `--resume` refuses every thread. The
   repair is in the reader of the script; the live test shows the break.
