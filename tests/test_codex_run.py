@@ -1120,34 +1120,176 @@ def allowed_by_the_rule(lines, thread, wt):
     return True
 
 
-@pytest.mark.parametrize("seed", range(40))
-def test_random_records_against_the_rule_written_a_second_time(box, lead, seed):
-    rng = random.Random(seed)
+def test_random_records_against_the_rule_written_a_second_time(box, lead):
+    """A record that is right, with none, one or two things changed in it.
+    Both answers must come up often, or the test would prove little."""
     wt = first_run(box, lead)
     here, there = wt.resolve(), wt.resolve().parent
-    def value(kind):
-        if kind == "cwd":
-            return rng.choice([str(here)] * 6 + [str(there), str(here) + "/src", "", 7, None])
-        if kind == "sandbox":
-            return rng.choice([{"type": "workspace-write"}] * 5 + [{"type": "read-only"}, {"type": "danger-full-access"},
-                                                                    {"type": "WORKSPACE-WRITE"}, {}, "workspace-write", None])
-        return rng.choice([THREAD] * 6 + [OTHER_THREAD, THREAD.upper(), None])
-    rows = [{"type": rng.choice(["session_meta"] * 8 + ["turn_context", "event_msg"]),
-             "payload": rng.choice([{"id": value("id"), "cwd": value("cwd")}] * 9 + [[THREAD]])}]
-    for _ in range(rng.randint(0, 4)):
-        kind = rng.choice(["turn_context"] * 4 + ["event_msg", "session_meta"])
-        payload = {"cwd": value("cwd"), "sandbox_policy": value("sandbox")}
-        if rng.random() < 0.15:
-            del payload[rng.choice(sorted(payload))]
-        rows.append({"type": kind, "payload": payload if rng.random() > 0.05 else "text"})
-    lines = [json.dumps(row) for row in rows]
-    if rng.random() < 0.1:
-        lines.insert(rng.randint(0, len(lines)), "{not json")
-    session(box.home, THREAD, here, lines=lines)
-    done = resume(box, wt)
-    want = allowed_by_the_rule(lines, THREAD, here)
-    assert (done.returncode == 0) == want, (lines, done.stderr)
-    assert (box.args() is not None) == want
+    taken = refused = 0
+    for seed in range(60):
+        rng = random.Random(seed)
+        rows = [meta(here)] + [turn(here, rng.choice(["workspace-write", "read-only"])) for _ in range(rng.randint(1, 3))]
+        rows.insert(rng.randint(1, len(rows)), {"type": "event_msg", "payload": {"type": "task_started"}})
+        for _ in range(rng.choice([0, 0, 0, 1, 1, 2])):
+            row = rng.choice(rows)
+            change = rng.choice(["cwd", "sandbox", "id", "type", "payload", "drop", "second meta"])
+            if change == "cwd" and isinstance(row["payload"], dict):
+                row["payload"]["cwd"] = rng.choice([str(there), str(here) + "/src", "", 7, None])
+            elif change == "sandbox" and isinstance(row["payload"], dict):
+                row["payload"]["sandbox_policy"] = rng.choice([{"type": "danger-full-access"}, {"type": "WORKSPACE-WRITE"}, {},
+                                                               "workspace-write", None, {"type": "read-only"}])
+            elif change == "id" and isinstance(row["payload"], dict):
+                row["payload"]["id"] = rng.choice([OTHER_THREAD, THREAD.upper(), None, THREAD])
+            elif change == "type":
+                row["type"] = rng.choice(["session_meta", "turn_context", "event_msg"])
+            elif change == "payload":
+                row["payload"] = rng.choice(["text", [THREAD], None])
+            elif change == "drop":
+                rows.remove(row)
+            else:
+                rows.append(meta(rng.choice([here, there])))
+        lines = [json.dumps(row) for row in rows]
+        if rng.random() < 0.08:
+            lines.insert(rng.randint(0, len(lines)), "{not json")
+        session(box.home, THREAD, here, lines=lines)
+        args_file = box.tmp / "args.json"
+        args_file.unlink(missing_ok=True)
+        done = resume(box, wt)
+        want = allowed_by_the_rule(lines, THREAD, here)
+        assert (done.returncode == 0) == want, (seed, lines, done.stderr)
+        assert args_file.exists() == want, (seed, lines)
+        taken, refused = taken + want, refused + (not want)
+    assert taken >= 15 and refused >= 15, (taken, refused)
+
+
+def test_an_id_of_another_form_is_refused_even_when_a_record_has_it(box, lead):
+    """The form of the id is checked by itself, and not only through the
+    search for a record: each of these has a record that names it and this
+    worktree. (Found by the verifier: with the two ends of the pattern left
+    open, every other test still passed.)"""
+    wt = first_run(box, lead)
+    for odd in (THREAD + "0", "a" + THREAD, THREAD.upper(), "x-" + THREAD, THREAD + "-x", "thread"):
+        session(box.home, odd, wt.resolve(), lines=[meta(wt.resolve(), odd), turn(wt.resolve())],
+                name=f"rollout-2026-12-15T15-28-24-{odd}.jsonl")
+        done = resume(box, wt, thread=odd)
+        assert done.returncode == 2, (odd, done.stderr)
+        assert box.args() is None, f"codex was started for {odd!r}"
+
+
+# ── the codex arguments of a resumed round ───────────────────────────────────
+
+def test_a_resumed_round_takes_a_model_an_effort_an_output_file_and_the_instruction(box, lead):
+    wt = first_run(box, lead)
+    codex_args = ["-m", "some-model", "-c", 'model_reasoning_effort="high"', "-o", "out.json", "--output-last-message", "o2.md",
+                  "--model", "m2", "-c", "model_reasoning_effort=low", "fix it\n--last is only a word here"]
+    done = resume(box, wt, codex_args=codex_args)
+    assert done.returncode == 0, done.stderr
+    assert box.args() == ["exec", "resume", "--json", THREAD, *codex_args]
+
+
+NOT_FOR_A_ROUND = [
+    ["--last", "the fix"],                      # found by the verifier: Codex would take the newest thread of any folder
+    ["--all", "the fix"],
+    ["--last", "--all", "the fix"],
+    ["-s", "danger-full-access", "the fix"],
+    ["--sandbox", "workspace-write", "the fix"],
+    ["--dangerously-bypass-approvals-and-sandbox", "the fix"],
+    ["--dangerously-bypass-hook-trust", "the fix"],
+    ["-c", 'sandbox_mode="danger-full-access"', "the fix"],
+    ["-c", 'model_reasoning_effort="high"\nsandbox_mode="danger-full-access"', "the fix"],
+    ["-c", "developer_instructions=mine", "the fix"],
+    ["--worktree", "the fix"],                  # Codex's own: a new managed worktree
+    ["--add-dir", "/", "the fix"],
+    ["-C", "/", "the fix"],
+    ["--cd", "/", "the fix"],
+    ["--cloud", "the fix"],
+    ["--remote", "ws://x", "the fix"],
+    ["--ephemeral", "the fix"],
+    ["--ignore-rules", "the fix"],
+    ["--skip-git-repo-check", "the fix"],
+    ["--enable", "goals", "the fix"],
+    ["-i", "a.png", "the fix"],
+    ["--model=x", "the fix"],                   # one spelling only: the option and its value are two words
+    ["-mx", "the fix"],
+    ["-oout.md", "the fix"],
+    ["--", "the fix"],
+    ["the fix", "and a second word"],           # Codex would take the first as the instruction and refuse the second
+    ["the fix", "-o", "out.md"],                # the instruction is the last word
+    ["-o", "out.md"],                           # no instruction
+    ["-o"],
+    ["-m", "-o", "out.md", "the fix"],          # a value that is an option
+    ["-o", "--last", "the fix"],
+    ["--last"],                                 # an instruction that Codex would read as an option
+    ["-x"],
+    ["-"],                                      # Codex reads the instruction from stdin for this word
+    [""],
+]
+
+
+@pytest.mark.parametrize("codex_args", NOT_FOR_A_ROUND, ids=lambda a: " ".join(a)[:50] or "empty")
+def test_a_resumed_round_takes_no_other_codex_argument(box, lead, codex_args):
+    """An option of Codex can name another thread (--last), start a session
+    somewhere else (--worktree, --cloud, --remote) or lift the sandbox. This
+    script does not know every option of every Codex, so it does not list
+    the bad ones: it takes four it knows, and refuses the rest."""
+    wt = first_run(box, lead)
+    done = resume(box, wt, codex_args=codex_args)
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+
+
+def round_args_ok(args):
+    """The rule for the codex arguments of a round, written a second time."""
+    if not args:
+        return False
+    *options, instruction = args
+    if instruction == "" or instruction.startswith("-"):
+        return False
+    words = iter(options)
+    for word in words:
+        value = next(words, None)
+        if value is None:
+            return False
+        if word in ("-o", "--output-last-message", "-m", "--model"):
+            if value == "" or value.startswith("-"):
+                return False
+        elif word == "-c":
+            name, _, effort = value.partition("=")
+            bare = effort[1:-1] if len(effort) >= 2 and effort[0] == effort[-1] == '"' else effort
+            if name != "model_reasoning_effort" or not bare or not all("a" <= ch <= "z" for ch in bare):
+                return False
+        else:
+            return False
+    return True
+
+
+def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time(box, lead):
+    wt = first_run(box, lead)
+    words = ["-o", "--output-last-message", "-m", "--model", "-c", "out.md", "gpt-x", 'model_reasoning_effort="high"',
+             "model_reasoning_effort=low", "model_reasoning_effort=", 'model_reasoning_effort="HIGH"', 'model_reasoning_effort="a b"',
+             'model_reasoning_effort="high', 'sandbox_mode="x"', "--last", "--all", "-s", "-C", "--", "-", "", "the fix", "fix\n--last",
+             "-oout.md", "--model=x", "x=y"]
+    taken = refused = 0
+    args_file = box.tmp / "args.json"
+    for seed in range(120):
+        rng = random.Random(seed)
+        if rng.random() < 0.5:                  # a list that is right, then perhaps one word changed
+            args = []
+            for _ in range(rng.randint(0, 3)):
+                args += rng.choice([["-o", "out.md"], ["--output-last-message", "o.md"], ["-m", "gpt-x"], ["--model", "m"],
+                                    ["-c", 'model_reasoning_effort="high"'], ["-c", "model_reasoning_effort=low"]])
+            args.append(rng.choice(["the fix", "fix\n--last", "a -o b"]))
+            if rng.random() < 0.4:
+                args[rng.randrange(len(args))] = rng.choice(words)
+        else:
+            args = [rng.choice(words) for _ in range(rng.randint(1, 5))]
+        args_file.unlink(missing_ok=True)
+        done = resume(box, wt, codex_args=args)
+        want = round_args_ok(args)
+        assert (done.returncode == 0) == want, (seed, args, done.stderr)
+        assert (box.args() == ["exec", "resume", "--json", THREAD, *args]) if want else not args_file.exists(), (seed, args)
+        taken, refused = taken + want, refused + (not want)
+    assert taken >= 30 and refused >= 30, (taken, refused)
 
 
 # ── the thread id of a run ───────────────────────────────────────────────────

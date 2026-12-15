@@ -17,7 +17,9 @@ Added:
 - `codex-run --reply builder|review`: Codex answers in a JSON schema.
   `reply.schema.json` holds the five parts of a builder's report,
   `findings.schema.json` a verdict and a list of findings.
-- After each run `codex-run` prints `codex-run: thread <id>`.
+- After a run `codex-run` prints the id of the thread that the log names
+  (`codex-run: thread <id>`). The codex args of a fix round are held to
+  four options and the instruction.
 - When a run with a role ends before its thread starts, `codex-run` says
   where to look: the role's settings go to Codex in a form it calls
   deprecated.

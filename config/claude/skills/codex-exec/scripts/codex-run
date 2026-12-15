@@ -41,8 +41,11 @@
 #               it is started. So the run starts only when that record, under
 #               the Codex home, names this worktree for the thread and for
 #               each of its turns, each with a sandbox. The thread keeps its
-#               sandbox: leave -s out. The files are compared for this round
-#               alone, and --allow is read against them.
+#               sandbox and its folder, so the codex args of a round are
+#               only: -o FILE, -m MODEL, -c model_reasoning_effort=LEVEL,
+#               then the instruction as the last word. Every other word is
+#               refused. The files are compared for this round alone, and
+#               --allow is read against them.
 #
 # After a run, the line `codex-run: thread <id>` gives the id of its thread.
 #
@@ -107,6 +110,30 @@ if [ -n "$resume" ]; then
   # some locales a range such as a-f also takes capitals.
   hex='[0123456789abcdef]'
   [[ "$resume" =~ ^$hex{8}-$hex{4}-$hex{4}-$hex{4}-$hex{12}$ ]] || fail "--resume takes a thread id (8-4-4-4-12 small hex digits), as on the line 'codex-run: thread <id>'"
+  # The codex args of a round. An option of Codex can name another thread
+  # (--last), start the session somewhere else (--worktree, --cloud,
+  # --remote) or lift the sandbox, and this script does not know every
+  # option of every Codex. So it does not look for the bad ones: it takes the
+  # four below, each as two words, then the instruction as the last word.
+  # An instruction that starts with a dash would be read by Codex as an
+  # option, and a lone dash as "read it from stdin".
+  round="with --resume the codex args are only: -o FILE, -m MODEL, -c model_reasoning_effort=LEVEL, then the instruction as the last word, which must not start with a dash"
+  az='[abcdefghijklmnopqrstuvwxyz]'
+  args=("$@")
+  n=${#args[@]} i=0
+  while [ "$i" -lt $((n - 1)) ]; do
+    [ $((i + 1)) -lt $((n - 1)) ] || fail "$round. '$(shown "${args[$i]}")' has no value before the instruction"
+    value="${args[$((i + 1))]}"
+    case "${args[$i]}" in
+      -o|--output-last-message|-m|--model)
+        case "$value" in ""|-*) fail "$round. Not a value: '$(shown "$value")'" ;; esac ;;
+      -c)
+        [[ "$value" =~ ^model_reasoning_effort=(\"$az+\"|$az+)$ ]] || fail "$round. Not taken: -c '$(shown "$value")'" ;;
+      *) fail "$round. Not taken: '$(shown "${args[$i]}")'" ;;
+    esac
+    i=$((i + 2))
+  done
+  case "${args[$((n - 1))]}" in ""|-*) fail "$round" ;; esac
 fi
 schema=""
 if [ -n "$reply" ]; then
@@ -296,7 +323,6 @@ PY
 
 before=""
 if [ -n "$resume" ]; then
-  [ "$has_cd" -eq 0 ] || fail "a resumed thread works in the folder of its record; leave -C and --cd out of the codex args. A word that starts with one dash and holds a capital C is read as -C: write the value of an option as a word of its own (-o C.md, not -oC.md)"
   command -v python3 >/dev/null || fail "--resume needs python3 on PATH"
   # The folder must be the top of a worktree that `git worktree add` made:
   # its .git is a file that names the git folder. The lead's own tree has a

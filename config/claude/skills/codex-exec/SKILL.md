@@ -205,8 +205,12 @@ Return:   Fill the reply: result, changes, evidence (each check command
   - `--worktree` is the worktree of the first run. `--resume` makes none,
     and it runs nowhere else: not in the lead's tree, and not for a thread
     that Codex's own record shows in another folder or with no sandbox.
-  - Leave `-s`, `-C` and `--repo` out. The thread keeps its sandbox and its
-    folder.
+  - The codex args of a round are only `-o <file>`, `-m <model>`,
+    `-c model_reasoning_effort=<level>`, then the instruction as the last
+    word, which must not start with a dash. `codex-run` refuses every other
+    word: an option of Codex can name another thread (`--last`), start the
+    session somewhere else, or lift the sandbox. The thread keeps its
+    sandbox and its folder, so `-s`, `-C` and `--repo` have no place here.
   - Give `--role` again. A resumed round takes no effort from the thread:
     without one it runs at the default of the Codex config.
   - The file check and `--allow` cover this round alone. `git diff` in the

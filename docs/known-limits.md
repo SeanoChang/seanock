@@ -3835,6 +3835,15 @@ thread.
   repair is in the reader of the script; the live test shows the break.
 - **Only an id is taken.** Codex also takes a thread name and `--last`. The
   script takes the 36 characters of an id and nothing else.
+- **A round takes four codex arguments and the instruction.** `-o` and
+  `--output-last-message` with a file, `-m` and `--model` with a model,
+  `-c model_reasoning_effort=<level>`, then the instruction as the last word.
+  Every other word ends with 2, also a spelling that Codex itself would
+  take (`--model=x`, `-oout.md`), an image, and an instruction that starts
+  with a dash. The verifier found that `--last` in the codex args reached
+  Codex next to the checked id. A list of bad options cannot be complete,
+  as the script does not know every option of every Codex, so it holds a
+  list of good ones.
 - **Only a linked worktree is taken.** The folder must have a `.git` file
   that starts with `gitdir: `, as `git worktree add` makes it. A repository's
   own tree has a `.git` folder and is refused. The script does not ask git:
@@ -3860,6 +3869,10 @@ thread.
 
 ### Pre-existing, not fixed
 
+- **A first run takes any codex argument.** The lead writes `-s
+  workspace-write` itself, and the script does not check it. With
+  `-s danger-full-access` a first run has no sandbox. The skill forbids the
+  two `--dangerously-` options; nothing enforces it.
 - **The sandbox does not close the temp folders.** Codex's record of a turn
   shows `exclude_slash_tmp: false`, and a run in `workspace-write` wrote a
   file into a sibling folder under `/private/tmp`. The scratchpad of a Claude
