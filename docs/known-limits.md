@@ -3514,3 +3514,39 @@ Not tested:
   `color-mix()`.
 - **A screen reader.** The tests read the roles, labels and pressed states
   from the DOM; no test runs assistive software.
+
+## The contents bar and the width modes (`Kit.docs`, 0.23.0, 2026-12-15)
+
+### By design
+
+- **The outline has two depths.** The first is `h2` (or `h3` in a section
+  with no `h2`), and everything else is the second. A section with fewer
+  than two entries shows no outline.
+- **Wide mode has no upper limit.** On a very wide screen a line of prose
+  gets long. Narrow is the default.
+- **The width control shows from 1000 px.** Below that the page fills the
+  screen in both modes, so the control is hidden.
+- **`aside.docs-rail` in an older page stays in the page**, emptied and
+  hidden. `render_check.py` still skips it.
+
+### Pre-existing, not fixed (found in the review of 0.22.0)
+
+- **A long word with no break scrolls a 390 px page sideways.** The
+  stylesheet has no global `overflow-wrap`; a quiz option with one long
+  token shows it.
+- **`container-type: inline-size` in a flex row or an inline block
+  collapses to no width.** `.quiz` and `.trace` have this pattern. Put them
+  in a block or grid parent.
+
+### Minor, not fixed
+
+- **`.qz-opt:disabled { color }` has no effect.** A later rule sets the
+  colour of the text inside the option.
+- **No test drops the `qz` class from `_check_format`.** The check also
+  matches the class `quiz` and the call `Kit.quiz(`.
+
+### Not tested
+
+- **Widths above 1728 px.** The one-column test measures every block at
+  1121, 1440 and 1728 px in both modes.
+- **Browsers other than Chromium, and a screen reader.**

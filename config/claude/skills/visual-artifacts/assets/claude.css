@@ -251,34 +251,47 @@ body:has(.docs) .topbar .wrap { max-width: 1440px; }
 /* page hero: sized to content, never 100vh */
 .hero { padding-block: var(--sp-6) var(--sp-5); display: grid; gap: var(--sp-4); }
 
-/* ── docs layout (guides): sidebar · page · on this page ──────────────── */
-.docs { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1440px; margin-inline: auto; }
+/* ── docs layout (guides): contents bar · page ────────────────────────── */
+/* The page is one column, --col wide. Narrow (the default) is 780 px in the centre of the room beside the bar.
+   Wide is the whole room: the reader picks it in the bar, and Kit.docs keeps the pick (data-width on the root).
+   No block has a width of its own inside the column: .doc-page sets --measure, --wide and --measure-math (the
+   derivation block) to none, and those three are the only limits that blocks use. So both widths reach every block. */
+.docs { --col: 780px; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1440px; margin-inline: auto; }
+:root[data-width="wide"] .docs { --col: none; }
 @media (min-width: 1000px) { .docs { grid-template-columns: 264px minmax(0, 1fr); } }
-@media (min-width: 1280px) { .docs { grid-template-columns: 264px minmax(0, 1fr) 232px; } .docs.no-rail { grid-template-columns: 264px minmax(0, 1fr); } .docs.no-rail .docs-rail { display: none; } }
 .docs-side { display: none; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h)); align-self: start; height: calc(100vh - var(--header-h)); overflow: auto; border-right: 1px solid var(--line); padding: 20px 12px 48px max(12px, env(safe-area-inset-left, 0px)); }
-@media (min-width: 1000px) { .docs-side { display: block; } }
+@media (min-width: 1000px) { .docs-side { display: flex; flex-direction: column; padding-bottom: 0; } }
+/* the contents bar. A link is one part of the page; with data-kind on the parts it has an icon, in the hue of the
+   part. The part on screen has a fill (its hue, or the grey pill) and bold text. Under it sits its outline, one
+   step in for each of two depths, and the line on screen is bold in the ink of the hue. */
 .side-group + .side-group { margin-top: 20px; }
 .side-title { font: 600 var(--t-sm)/1.3 var(--font-sans); color: var(--ink); padding: 6px 12px 6px; }
-.side-link { display: block; padding: 7px 12px; margin-top: 2px; border-radius: var(--r); font: 400 var(--t-sm)/1.35 var(--font-sans); color: var(--ink-3); text-decoration: none; }
+.side-link { display: block; padding: 7px 10px; margin-top: 2px; border-radius: var(--r); font: 500 15px/1.35 var(--font-sans); color: var(--ink-2); text-decoration: none; }
+.side-link > .ic { flex: none; color: var(--l, var(--ink-3)); }
+.side-label { flex: 1 1 auto; min-width: 0; }
 .side-link:hover { background: var(--surface-2); color: var(--ink); }
-.side-link[aria-current="page"] { background: var(--pill); color: var(--ink); font-weight: 500; }
+.side-link[aria-current="page"] { background: var(--f, var(--pill)); color: var(--ink); font-weight: 700; }
+.side-sub { display: grid; grid-template-columns: minmax(0, 1fr); margin: 4px 0 10px; }
+.side-sub-link { display: block; padding: 4px 8px 4px 24px; border-radius: var(--r-sm); font: 400 15px/1.35 var(--font-sans); color: var(--ink-2); text-decoration: none; }
+.has-kinds .side-sub-link { padding-left: 36px; }
+.side-sub-link[data-d="2"] { padding-left: 42px; }
+.has-kinds .side-sub-link[data-d="2"] { padding-left: 54px; }
+.side-sub-link:hover { color: var(--ink); }
+.side-sub-link[aria-current="true"] { color: var(--i, var(--ink)); font-weight: 700; }
+/* the width of the page column, at the foot of the bar: in view at any scroll, and never over the page */
+.side-width { display: none; }
+@media (min-width: 1000px) { .side-width { display: flex; align-items: center; gap: 10px; margin-top: auto; position: sticky; bottom: 0; padding: 12px 10px 16px; background: var(--bg); border-top: 1px solid var(--line); } }
+.side-width > span { font: 600 var(--t-2xs)/1 var(--font-sans); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .docs-main { min-width: 0; padding: 28px max(16px, env(safe-area-inset-right, 0px)) var(--sp-9) max(16px, env(safe-area-inset-left, 0px)); }
 @media (min-width: 720px) { .docs-main { padding-left: 48px; padding-right: 48px; } }
-.doc-page { max-width: 820px; margin-inline: auto; display: grid; gap: var(--sp-5); align-content: start; }
+.doc-page { --measure: none; --wide: none; --measure-math: none; max-width: var(--col); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-content: start; }
 .doc-page > * { min-width: 0; }
 .doc-page > h2 { margin-top: var(--sp-5); }
 .doc-head { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-2); }
 /* scroll mode: one continuous page; sections stack with a hairline, later section titles step down */
 .docs[data-mode="scroll"] .doc-page + .doc-page { margin-top: var(--sp-8); padding-top: var(--sp-7); border-top: 1px solid var(--line); }
 .docs[data-mode="scroll"] .doc-page:not(:first-child) > .doc-head h1 { font-size: clamp(1.6rem, 1.35rem + .8vw, 2rem); }
-.docs-rail { display: none; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h)); align-self: start; max-height: calc(100vh - var(--header-h)); overflow: auto; padding: 32px max(20px, env(safe-area-inset-right, 0px)) 32px 4px; }
-@media (min-width: 1280px) { .docs-rail { display: block; } }
-.rail-title { display: flex; align-items: center; gap: 8px; font: 500 var(--t-sm)/1.3 var(--font-serif); color: var(--ink); margin-bottom: 10px; }
-.rail-link { display: block; padding: 5px 0 5px 14px; border-left: 1px solid var(--line); font: 400 13.5px/1.4 var(--font-sans); color: var(--ink-3); text-decoration: none; }
-.rail-link.sub { padding-left: 26px; }
-.rail-link:hover { color: var(--ink); }
-.rail-link[aria-current="true"] { color: var(--ink); font-weight: 600; border-left: 2px solid var(--ink); padding-left: 13px; }
-.rail-link.sub[aria-current="true"] { padding-left: 25px; }
+.docs-rail { display: none; } /* a page from before 0.23.0 can still hold this element; its list is the outline in the bar now */
 .pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-7); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
 .pager a { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); text-decoration: none; color: var(--ink); font-weight: 500; background: var(--surface); }
 .pager a:hover { border-color: var(--line-strong); background: var(--surface-2); }
@@ -1132,7 +1145,7 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 .derive .katex-display { margin: 0.4em 0; }
 
 /* math guide: reads like a LaTeX paper. The face is a token, so pages with no math never ask for it. */
-.latex { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: 44em; }
+.latex { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: var(--measure-math, 44em); }
 .latex p { margin: .75em 0; text-wrap: pretty; }
 .latex .tex.display { display: block; margin: .45em 0; padding: .45em 0; text-align: center; overflow-x: auto; overflow-y: hidden; font: inherit; }
 .latex .tex.display .katex-display { margin: 0; }

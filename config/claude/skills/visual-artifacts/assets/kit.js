@@ -64,6 +64,15 @@
     x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
     alert: '<path d="M8 2.2l6.3 11H1.7z"/><path d="M8 6.6v3"/><path d="M8 11.6v.05"/>',
     stop: '<path d="M5.5 1.8h5l3.7 3.7v5l-3.7 3.7h-5l-3.7-3.7v-5z"/><path d="M6 6l4 4M10 6l-4 4"/>',
+    // the kinds of part in a contents bar (data-kind on a .doc-page)
+    questions: '<circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.8 1.6c-.6.3-1 .7-1 1.4"/><path d="M8 11.5v.05"/>',
+    table: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M6.2 6.5V13"/>',
+    plan: '<rect x="2.2" y="3.2" width="11.6" height="10.3" rx="1.5"/><path d="M2.2 6.6h11.6M5.3 1.8v2.6M10.7 1.8v2.6"/>',
+    words: '<path d="M3.5 11.5 8 3l4.5 8.5M5.3 8.4h5.4"/><path d="M2.5 14h11"/>',
+    gaps: '<path d="M3 13V9.5M8 13V6M13 13V3"/>',
+    lecture: '<path d="M4 1.8h5.5l3 3.2v9.2H4z"/><path d="M9.3 1.8v3.4h3.2M6.3 8.2h4M6.3 10.8h4"/>',
+    steps: '<path d="M2 13.5h3.5V10H9V6.5h3.5V3H14"/>',
+    map: '<circle cx="8" cy="8" r="1.8"/><circle cx="3" cy="3.5" r="1.3"/><circle cx="13" cy="3.5" r="1.3"/><circle cx="3" cy="12.5" r="1.3"/><circle cx="13" cy="12.5" r="1.3"/><path d="M4 4.4l2.6 2.4M12 4.4 9.4 6.8M4 11.6l2.6-2.4M12 11.6 9.4 9.2"/>',
     info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4"/><path d="M8 4.9v.05"/>',
     key: '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.5v4l2.5 1.5"/>',
     bulb: '<path d="M5.8 11.5h4.4M6.5 14h3"/><path d="M8 2a4.2 4.2 0 0 0-2.4 7.7c.4.3.6.8.6 1.3v.5h3.6V11c0-.5.2-1 .6-1.3A4.2 4.2 0 0 0 8 2z"/>',
@@ -404,9 +413,14 @@
 
   /**
    * Docs layout, like the Claude docs.
-   * Markup: .docs > aside.docs-side + main.docs-main > section.doc-page[id][data-group][data-title] + aside.docs-rail
-   * mode 'scroll' (default): one continuous page. The sidebar is a table of contents that follows the
-   *   section in view and jumps within the page; the rail lists the current section's parts.
+   * Markup: .docs > aside.docs-side + main.docs-main > section.doc-page[id][data-group][data-title]
+   * The sidebar is the contents bar. A section with data-kind gets the icon of that kind (questions, table, plan,
+   *   words, gaps, lecture, steps, map, or any icon name), and data-hue gives its link the hue of its topic. Under
+   *   the link of the section on screen sits its outline: h2, h3, titled figures, "Go deeper" blocks and
+   *   [data-toc], two depths, with the one on screen marked. There is no right rail.
+   * The page is one column: 780 px in the centre, or the whole room when the reader picks Wide in the sidebar.
+   *   The pick is kept. Every block takes the width of the column.
+   * mode 'scroll' (default): one continuous page. The sidebar follows the section in view and jumps within the page.
    * mode 'paged': one section at a time with Previous/Next and overview cards in [data-docs-summary].
    *   Only for long reference material; Sean found paging tiring for a learning guide.
    * Both: grouped sidebar from data-group/data-title, mobile drawer ([data-docs-menu]), deep links.
@@ -431,6 +445,8 @@
 
     if (side) {
       side.innerHTML = '';
+      const kinds = pages.some(p => p.dataset.kind);  // one page names a kind: every link gets an icon, so the labels line up
+      side.classList.toggle('has-kinds', kinds);
       let group = null, box = null;
       pages.forEach(p => {
         const g = p.dataset.group || '';
@@ -439,9 +455,20 @@
           if (g) { const t = document.createElement('div'); t.className = 'side-title'; t.textContent = g; box.appendChild(t); }
           side.appendChild(box);
         }
-        const a = document.createElement('a'); a.className = 'side-link'; a.href = '#' + p.id; a.dataset.page = p.id; a.textContent = title(p);
-        box.appendChild(a);
+        const item = document.createElement('div'); item.className = 'side-item';
+        if (p.dataset.hue) item.dataset.hue = p.dataset.hue;
+        const a = document.createElement('a'); a.className = 'side-link'; a.href = '#' + p.id; a.dataset.page = p.id;
+        if (kinds) a.insertAdjacentHTML('beforeend', icon(ICONS[p.dataset.kind] ? p.dataset.kind : 'dot'));
+        const label = document.createElement('span'); label.className = 'side-label'; label.textContent = title(p);
+        a.appendChild(label); item.appendChild(a); box.appendChild(item);
       });
+      // the width of the page column: the reader's pick, kept for the next visit
+      const pick = document.createElement('div'); pick.className = 'side-width';
+      pick.innerHTML = '<span>Width</span><div class="seg sm" aria-label="Width of the page"><button data-value="narrow">Narrow</button><button data-value="wide">Wide</button></div>';
+      side.appendChild(pick);
+      const width = store.get('va-width', 'narrow') === 'wide' ? 'wide' : 'narrow';
+      document.documentElement.dataset.width = width;
+      seg($('.seg', pick), { value: width, onChange: v => { document.documentElement.dataset.width = v; store.set('va-width', v); dispatchEvent(new Event('resize')); } });
     }
     if (paged) pages.forEach((p, i) => {
       if (p.querySelector(':scope > .pager')) return;
@@ -501,35 +528,40 @@
     root.addEventListener('va:decided', () => { save(); progress(); });
     progress();
 
-    let current = null, railItems = [];
+    let current = null, outline = [];
     const railText = e => {
+      if (e.dataset.toc) return e.dataset.toc;
       if (e.classList.contains('fig')) return ($('.fig-title', e) || {}).textContent;
       if (e.tagName === 'SUMMARY') return [...e.childNodes].filter(n => !(n.classList && n.classList.contains('tag'))).map(n => n.textContent).join('');
       return e.textContent;
     };
-    const railNodes = p => $$('h2, h3, .fig, details.deeper > summary', p).filter(e => !e.closest('.pager, .fig-head, [data-docs-summary], .is-copy, .task-spec') && (railText(e) || '').trim());
-    function buildRail(p) {
-      if (!rail) return;
-      rail.innerHTML = '';
-      railItems = railNodes(p).map(e => {
-        const text = railText(e);
-        return { el: e, id: ensureId(e, text), text: text.trim(), sub: e.tagName !== 'H2' };
+    const railNodes = p => $$('h2, h3, .fig, details.deeper > summary, [data-toc]', p).filter(e => !e.closest('.pager, .fig-head, [data-docs-summary], .is-copy, .task-spec') && (railText(e) || '').trim());
+    if (rail) { rail.innerHTML = ''; rail.hidden = true; }  // an older page still has the element; the outline took its place
+    /** The outline of one section, under its link in the sidebar. The first depth is the h2 of the section, or its
+        h3 when it has no h2; all that follows a first-depth heading is one step in. Under two anchors: no outline. */
+    function buildOutline(p) {
+      if (side) $$('.side-sub', side).forEach(e => e.remove());
+      outline = [];
+      const link = side && $$('.side-link', side).find(a => a.dataset.page === p.id);
+      const nodes = railNodes(p);
+      if (!link || nodes.length < 2) return;
+      const top = nodes.some(e => e.tagName === 'H2') ? 'H2' : 'H3';
+      let seen = false;
+      const box = document.createElement('div'); box.className = 'side-sub';
+      outline = nodes.map(e => {
+        const text = railText(e).trim(), first = e.tagName === top, depth = first || !seen ? 1 : 2;
+        if (first) seen = true;
+        const a = document.createElement('a'); a.className = 'side-sub-link'; a.dataset.d = depth; a.href = '#' + ensureId(e, text); a.textContent = text;
+        box.appendChild(a);
+        return { el: e, a };
       });
-      // a paged page with one anchor gets the width back; a scroll page only when no section has anchors, so its width never jumps mid-read
-      root.classList.toggle('no-rail', paged ? railItems.length < 2 : !pages.some(q => railNodes(q).length >= 2));
-      if (railItems.length < 2) return;
-      const head = document.createElement('div'); head.className = 'rail-title'; head.innerHTML = icon('layers', 14) + '<span>In this section</span>';
-      rail.appendChild(head);
-      railItems.forEach(it => {
-        const a = document.createElement('a'); a.className = 'rail-link' + (it.sub ? ' sub' : ''); a.href = '#' + it.id; a.textContent = it.text;
-        it.a = a; rail.appendChild(a);
-      });
+      link.insertAdjacentElement('afterend', box);
     }
     function setCurrent(p) {
       if (side) $$('.side-link', side).forEach(a => a.setAttribute('aria-current', a.dataset.page === p.id ? 'page' : 'false'));
       const link = side && $('.side-link[aria-current="page"]', side);
       if (link && !paged) { const r = link.getBoundingClientRect(), sr = side.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom) link.scrollIntoView({ block: 'nearest' }); }
-      current = p; buildRail(p);
+      current = p; buildOutline(p);
       if (onShow) onShow(p);
     }
     let jumped = null;
@@ -546,10 +578,12 @@
         }
         if (sec !== current) setCurrent(sec);
       }
-      if (!railItems.length) return;
-      let cur = railItems[0];
-      railItems.forEach(it => { if (it.el.getBoundingClientRect().top - off <= 1) cur = it; });
-      railItems.forEach(it => it.a && it.a.setAttribute('aria-current', String(it === cur)));
+      if (!outline.length) return;
+      let cur = outline[0];
+      outline.forEach(it => { if (it.el.getBoundingClientRect().top - off <= 1) cur = it; });
+      outline.forEach(it => it.a.setAttribute('aria-current', String(it === cur)));
+      const r = cur.a.getBoundingClientRect(), sr = side.getBoundingClientRect();  // keep the marked line in the sidebar's view
+      if (r.top < sr.top || r.bottom > sr.bottom) side.scrollTop += r.top < sr.top ? r.top - sr.top - 8 : r.bottom - sr.bottom + 8;
     }
     addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
     addEventListener('resize', () => requestAnimationFrame(spy));
@@ -594,7 +628,9 @@
       if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } // same hash: no hashchange fires
     });
     route();
-    return { show, pages, mode: paged ? 'paged' : 'scroll', get current() { return current; } };
+    /** Build the outline of the section on screen again, after a script added headings or [data-toc] blocks. */
+    const refresh = () => { if (current) { buildOutline(current); spy(); } };
+    return { show, refresh, pages, mode: paged ? 'paged' : 'scroll', get current() { return current; } };
   }
 
   // ── code and call trees: plan pages first, any page can use them ───────
@@ -1881,7 +1917,8 @@
       .map(([qi, a]) => ({ n: qi + 1, topic: questions[qi].topic || '', redo: questions[qi].redo || '', rule: questions[qi].rule || '', right: a.right, sure: a.sure }));
     const state = () => questions.map((_, qi) => (done.has(qi) ? { ...done.get(qi) } : null));
     const marked = (text, words) => { const at = words ? text.indexOf(words) : -1; return at < 0 ? esc(text) : esc(text.slice(0, at)) + '<mark>' + esc(words) + '</mark>' + esc(text.slice(at + words.length)); };
-    const base = root.id || 'quiz';
+    if (!root.id) { let k = 1, id = 'quiz'; while (document.getElementById(id)) id = 'quiz-' + ++k; root.id = id; }  // the cards take their ids from the root
+    const base = root.id;
     root.classList.add('quiz');
     root.textContent = '';
     const note = document.createElement('div');
@@ -1892,6 +1929,7 @@
       const opts = q.options || [];
       const el = document.createElement('div');
       el.className = 'qz'; el.id = `${base}-q${qi + 1}`; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Question ${qi + 1}`);
+      el.dataset.toc = `Question ${qi + 1}${q.topic ? ' · ' + String(q.topic).split(' · ').pop() : ''}`;  // its line in the contents bar of Kit.docs
       if (q.hue) el.dataset.hue = q.hue;
       el.innerHTML = `<p class="qz-head"><span>Question ${qi + 1}${q.topic ? ' · ' + esc(q.topic) : ''}</span><span>${qi + 1} of ${questions.length}</span></p><p class="qz-stem">${esc(q.stem || '')}</p>`
         + `<div class="qz-opts${opts.every(o => String(o.text).length <= 24) ? ' is-short' : ''}" role="group" aria-label="Options">`
@@ -1916,17 +1954,19 @@
           const o = opts[k];
           b.disabled = true;
           if (o.ok) b.dataset.hue = 'blue'; else if (k === pick) b.dataset.hue = 'orange';
-          $('.qz-t', b).firstElementChild.innerHTML = marked(String(o.text), o.mark);
+          $('.qz-t', b).firstElementChild.innerHTML = marked(String(o.text), o.mark == null ? '' : String(o.mark));
           $('.qz-why', b).innerHTML = o.ok ? `<b>${icon('check')}${k === pick ? 'Your pick, and true.' : 'True.'}</b> ${esc(o.why || '')}`
             : `<b>${icon('stop')}${k === pick ? 'Your pick. ' : ''}The belief behind it:</b> ${esc(o.belief || '')} ${esc(o.why || '')}`;
         });
         cells.forEach(x => { x.disabled = true; });
+        const focused = document.activeElement === check;  // Check hides itself, so its focus needs a new place
         check.hidden = true;
         el.classList.add('is-done');
         verdict.dataset.hue = right && firm ? 'blue' : 'orange';
         verdict.innerHTML = `<b>${right ? (firm ? 'Right, and you were sure.' : 'Right, but not sure.') : firm ? 'Wrong, and you were sure.' : 'Not this one.'}</b> `
           + (right && firm ? '' : !right && firm ? 'It goes to the top of the redo list. ' : 'It goes to the redo list. ')
           + (q.rule ? `The rule: <mark>${esc(q.rule)}</mark>` : '');
+        if (focused) { verdict.tabIndex = -1; verdict.focus({ preventScroll: true }); }
         done.set(qi, { pick, sure, right });
         paint();
         root.dispatchEvent(new CustomEvent('va:quiz', { bubbles: true, detail: { n: qi + 1, pick, sure, right } }));

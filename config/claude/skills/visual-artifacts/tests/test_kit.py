@@ -163,9 +163,9 @@ def test_docs_link_and_deep_link_switch_pages(browser):
 
 
 @pytest.mark.slow
-def test_docs_rail_pager_and_summary(browser):
+def test_docs_outline_pager_and_summary(browser):
     pg = docs_page(browser, "methods")
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
     assert pg.evaluate("[...document.querySelectorAll('#methods .pager a')].map(a => a.className)") == ["prev"]
     assert pg.evaluate("[...document.querySelectorAll('#idea .pager a')].map(a => a.className)") == ["prev", "next"]
     pg.evaluate("location.hash = 'overview'"); pg.wait_for_timeout(50)  # the summary lives on the overview page; read it while it is shown
@@ -174,13 +174,12 @@ def test_docs_rail_pager_and_summary(browser):
 
 
 @pytest.mark.slow
-def test_docs_rail_lists_deeper_blocks_and_collapses_when_empty(browser):
+def test_docs_outline_lists_deeper_blocks_and_is_left_out_when_empty(browser):
     pg = docs_page(browser, "idea")
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"]
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is False
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"]
     pg.evaluate("location.hash = 'overview'")
     pg.wait_for_timeout(50)
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
 
 
 @pytest.mark.slow
@@ -216,7 +215,142 @@ def test_docs_scroll_mode_tracks_the_section_in_view(browser):
     pg.wait_for_timeout(300)
     assert pg.evaluate("document.getElementById('methods').getBoundingClientRect().top") < 200
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Methods"
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+
+
+# ── the contents bar (0.23.0): the outline of the part on screen sits under its link, indented; a part can have an
+#    icon for its kind and a hue; the right rail is gone ──
+@pytest.mark.slow
+def test_docs_puts_the_outline_of_the_current_part_under_its_link_indented(browser):
+    pg = docs_page(browser, "idea")
+    got = pg.evaluate(
+        """(() => { const subs = [...document.querySelectorAll('.docs-side .side-sub')], links = [...document.querySelectorAll('.docs-side .side-sub-link')];
+          const cur = document.querySelector('.side-link[aria-current=page]'), x = e => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); };
+          return { boxes: subs.length, under: subs[0] && subs[0].previousElementSibling === cur, texts: links.map(a => a.textContent), depths: links.map(a => a.dataset.d), hrefs: links.map(a => a.getAttribute('href')),
+            left: links.map(x), link: x(cur), shown: links.every(a => a.getClientRects().length > 0) }; })()"""
+    )
+    assert got["boxes"] == 1 and got["under"], got  # one outline, and it belongs to the part on screen
+    assert got["texts"] == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"] and got["depths"] == ["1", "2", "2"], got
+    assert got["hrefs"][2] == "#fig-ruler" and got["shown"], got
+    assert got["link"] < got["left"][0] < got["left"][1] == got["left"][2], got  # each depth starts further right
+    pg.evaluate("location.hash = 'overview'")
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub').length") == 0  # a part with fewer than two anchors has no outline
+
+
+@pytest.mark.slow
+def test_docs_has_no_right_rail_and_the_page_takes_its_room(browser):
+    pg = load(browser, DOCS, width=1440, script="window.d = Kit.docs();")
+    got = pg.evaluate(
+        "({ rail: getComputedStyle(document.querySelector('.docs-rail')).display, links: document.querySelectorAll('.docs-rail *').length,"
+        " cols: getComputedStyle(document.querySelector('.docs')).gridTemplateColumns.split(' ').length,"
+        " main: Math.round(document.querySelector('.docs-main').getBoundingClientRect().right), docs: Math.round(document.querySelector('.docs').getBoundingClientRect().right) })"
+    )
+    assert got["rail"] == "none" and got["links"] == 0 and got["cols"] == 2 and got["main"] == got["docs"], got
+
+
+@pytest.mark.slow
+def test_docs_marks_the_heading_on_screen_in_the_outline(browser):
+    pg = load(browser, TALL + DOCS, script="window.d = Kit.docs();")
+    pg.click(".side-link[href='#methods']")
+    pg.wait_for_timeout(300)
+    current = "[...document.querySelectorAll('.docs-side .side-sub-link[aria-current=true]')].map(a => a.textContent)"
+    assert pg.evaluate(current) == ["Methods"]
+    pg.click(".side-sub-link[href='#gptq']")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("document.getElementById('gptq').getBoundingClientRect().top") < 200
+    assert pg.evaluate(current) == ["GPTQ"]
+    weight = "+getComputedStyle(document.querySelector('.side-sub-link[aria-current=true]')).fontWeight - +getComputedStyle(document.querySelector('.side-sub-link:not([aria-current=true])')).fontWeight"
+    assert pg.evaluate(weight) > 0  # the mark is weight, not colour alone
+
+
+KINDS = DOCS.replace('id="idea" data-group', 'id="idea" data-kind="questions" data-hue="violet" data-group').replace('id="methods" data-group', 'id="methods" data-kind="no-such-kind" data-group')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_docs_gives_a_part_the_icon_of_its_kind_and_the_hue_of_its_topic(browser, scheme):
+    pg = load(browser, KINDS, script="window.d = Kit.docs({ mode: 'paged' });", color_scheme=scheme)
+    look = """() => { const probe = document.createElement('i'); document.body.append(probe);
+      const as = v => { probe.style.color = v; return getComputedStyle(probe).color; }, bg = v => { probe.style.background = v; return getComputedStyle(probe).backgroundColor; };
+      const links = [...document.querySelectorAll('.side-link')];
+      return { icons: links.map(a => a.firstElementChild && a.firstElementChild.tagName.toLowerCase() === 'svg' ? a.firstElementChild.innerHTML : ''), text: links.map(a => a.textContent),
+        iconColour: links.map(a => a.firstElementChild ? getComputedStyle(a.firstElementChild).color : ''), fill: links.map(a => getComputedStyle(a).backgroundColor),
+        violetLine: as('var(--hue-violet-line)'), violetFill: bg('var(--hue-violet-fill)'), pill: bg('var(--pill)'), weight: links.map(a => +getComputedStyle(a).fontWeight) }; }"""
+    first = pg.evaluate(look)
+    assert first["text"] == ["Overview", "The idea", "Methods"], first["text"]  # an icon adds no text
+    assert all(first["icons"]) and first["icons"][0] == first["icons"][2] != first["icons"][1], first["icons"]  # a part with no kind, or one the kit does not know, has the plain icon
+    assert first["iconColour"][1] == first["violetLine"] != first["iconColour"][0], first
+    assert first["fill"][0] == first["pill"] and first["weight"][0] > first["weight"][1], first  # the part on screen with no hue: the grey pill, and bold
+    pg.evaluate("location.hash = 'idea'")
+    pg.wait_for_timeout(50)
+    second = pg.evaluate(look)
+    assert second["fill"][1] == second["violetFill"] != second["pill"] and second["weight"][1] > second["weight"][0], second  # with a hue: its fill
+    plain = load(browser, DOCS, script="window.d = Kit.docs({ mode: 'paged' });").evaluate("document.querySelectorAll('.side-link svg.ic').length")
+    assert plain == 0  # a page that names no kind keeps a sidebar of text
+
+
+EVERY_BLOCK = """
+<div class="docs"><aside class="docs-side"></aside><main class="docs-main">
+  <section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1><p class="lede">A lede that is long enough to wrap when the column is narrow, so that its width can be measured against the column.</p></div>
+    <p class="takeaway">A takeaway.</p><p>A paragraph of running text that is long enough to reach the right edge of any column that this test gives it, in the narrow mode and in the wide mode.</p>
+    <div class="callout key"><span class="callout-title">Key</span><p>Text.</p></div><div class="note" data-hue="blue"><p>Note.</p></div>
+    <dl class="rows"><dt>Label</dt><dd><span>Text.</span></dd></dl>
+    <div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table></div>
+    <figure class="fig"><div class="fig-head"><div><h3 class="fig-title">A figure</h3></div></div><div class="fig-body">x</div></figure>
+    <article class="adr"><div class="adr-head"><h3 class="adr-title">A decision</h3></div><p class="adr-why">Why.</p></article>
+    <div class="latex"><p>Working.</p></div><div class="quiz" id="q"></div><h2 id="h">A heading</h2><ul><li>An item.</li></ul></section>
+  <section class="doc-page" id="two" data-title="Two"><h2>Two</h2><p>Text.</p></section>
+</main></div>
+"""
+BLOCK_WIDTHS = """() => { const main = document.querySelector('.docs-main'), cs = getComputedStyle(main), r = main.getBoundingClientRect();
+  const left = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight), page = document.querySelector('.doc-page').getBoundingClientRect();
+  const blocks = [...document.querySelectorAll('.doc-page > *, .doc-head > *')].filter(e => e.getClientRects().length).map(e => ({ el: e.tagName.toLowerCase() + '.' + e.className, w: Math.round(e.getBoundingClientRect().width), l: Math.round(e.getBoundingClientRect().left) }));
+  return { mode: document.documentElement.dataset.width || '', room: Math.round(right - left), page: Math.round(page.width), gapLeft: Math.round(page.left - left), gapRight: Math.round(right - page.right),
+    off: blocks.filter(b => Math.abs(b.w - Math.round(page.width)) > 1 || Math.abs(b.l - Math.round(page.left)) > 1), count: blocks.length, over: document.documentElement.scrollWidth - innerWidth }; }"""
+
+
+def served(browser, body, width, script):
+    """Served from a real origin, so that the page can keep a pick and reload."""
+    pg = browser.new_page(viewport={"width": width, "height": 800})
+    page = f"<!doctype html><html><meta charset='utf-8'><style>{CSS}</style>{body}<script>{KIT}</script><script>{script}</script></html>"
+    pg.route("http://docs.test/**", lambda r: r.fulfill(body=page, content_type="text/html"))
+    pg.goto("http://docs.test/page")
+    return pg
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [1121, 1440, 1728])
+def test_docs_has_one_column_for_every_block_narrow_in_the_centre_and_wide_to_the_edges(browser, width):
+    pg = served(browser, EVERY_BLOCK, width=width, script="Kit.quiz(document.getElementById('q'), { questions: [{ stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] }); window.d = Kit.docs();")
+    narrow = pg.evaluate(BLOCK_WIDTHS)
+    assert narrow["count"] >= 15 and narrow["off"] == [], narrow  # every block, not a list of some
+    assert narrow["page"] == min(780, narrow["room"]) and abs(narrow["gapLeft"] - narrow["gapRight"]) <= 1 and narrow["over"] <= 0, narrow  # 780 px, or the room when the window gives less
+    pg.click(".side-width [data-value='wide']")
+    wide = pg.evaluate(BLOCK_WIDTHS)
+    assert wide["mode"] == "wide" and wide["off"] == [] and wide["page"] == wide["room"] and wide["over"] <= 0, wide
+    pg.reload()
+    pg.wait_for_timeout(100)
+    kept = pg.evaluate(BLOCK_WIDTHS)
+    assert kept["mode"] == "wide" and kept["page"] == kept["room"], kept  # the pick is kept for the next visit
+    assert pg.evaluate("document.querySelector('.side-width [aria-pressed=true]').dataset.value") == "wide"
+    pg.click(".side-width [data-value='narrow']")
+    assert pg.evaluate(BLOCK_WIDTHS)["page"] == narrow["page"]
+
+
+@pytest.mark.slow
+def test_the_width_control_is_in_the_sidebar_and_never_over_the_page(browser):
+    pg = load(browser, TALL + EVERY_BLOCK, width=1440, script="window.d = Kit.docs();")
+    over = """() => { const c = document.querySelector('.side-width').getBoundingClientRect(), m = document.querySelector('.docs-main').getBoundingClientRect(), s = document.querySelector('.docs-side').getBoundingClientRect();
+      return { shown: c.width > 0, inSide: c.left >= s.left && c.right <= s.right + 1, overMain: c.right > m.left && c.left < m.right, inView: c.top >= 0 && c.bottom <= innerHeight }; }"""
+    for y in (0, 900, 99999):
+        pg.evaluate(f"scrollTo(0, {y})")
+        pg.wait_for_timeout(100)
+        got = pg.evaluate(over)
+        assert got["shown"] and got["inSide"] and not got["overMain"] and got["inView"], (y, got)
+    phone = load(browser, EVERY_BLOCK, width=390, script="document.documentElement.dataset.width = 'wide'; window.d = Kit.docs();")
+    assert phone.evaluate("document.querySelector('.side-width').getClientRects().length") == 0  # no room for two widths, so no control
+    assert phone.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
 
 
 DECIDE = """
@@ -1097,7 +1231,7 @@ def test_open_all_code_opens_and_closes_every_file(browser):
 
 
 @pytest.mark.slow
-def test_the_rail_never_lists_the_file_copies(browser):
+def test_the_outline_never_lists_the_file_copies(browser):
     titled = REVIEW.replace('<figure class="fig codeblock" id="code-router">',
                             '<figure class="fig codeblock" id="code-router"><div class="fig-head"><h3 class="fig-title">Router chain</h3></div>')
     pg = review_page(browser, TALL + titled)
@@ -1105,7 +1239,7 @@ def test_the_rail_never_lists_the_file_copies(browser):
     pg.click(".side-link[href='#files']")
     pg.wait_for_timeout(300)
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Files"
-    assert "Router chain" not in pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)")
+    assert "Router chain" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
     assert pg.evaluate("document.querySelectorAll('.file-code [id]').length") == 0
 
 
@@ -1208,11 +1342,11 @@ def test_a_code_title_keeps_its_comment_button_on_its_row_on_phones(browser):
 
 
 @pytest.mark.slow
-def test_the_rail_never_lists_task_code(browser):
+def test_the_outline_never_lists_task_code(browser):
     pg = review_page(browser, TALL + KEYED)
     pg.click(".side-link[href='#tasks']")
     pg.wait_for_timeout(300)
-    assert "Fail open" not in pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)")
+    assert "Fail open" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
 
 
 @pytest.mark.slow
@@ -1792,16 +1926,21 @@ def test_trace_on_a_phone_keeps_the_code_box_short_so_the_state_is_close(browser
 
 
 @pytest.mark.slow
-def test_a_scroll_page_with_no_section_anchors_gives_the_empty_rail_width_back(browser):
+def test_a_scroll_page_with_no_section_anchors_has_no_outline_and_no_rail(browser):
     pg = load(browser, SCROLL_DOCS.format(a="<p>x</p>", b="<p>y</p>"), width=1280, script="Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
     assert pg.evaluate("getComputedStyle(document.querySelector('.docs-rail')).display") == "none"
 
 
 @pytest.mark.slow
-def test_a_scroll_page_keeps_its_rail_steady_when_only_a_later_section_has_anchors(browser):
-    pg = load(browser, SCROLL_DOCS.format(a="<p>x</p>", b="<h2>One</h2><h2>Two</h2>"), width=1280, script="Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is False
+def test_a_scroll_page_keeps_its_width_steady_when_only_a_later_section_has_anchors(browser):
+    pg = load(browser, TALL + SCROLL_DOCS.format(a="<p>x</p>", b="<h2>One</h2><h2>Two</h2>"), width=1280, script="Kit.docs();")
+    width = "Math.round(document.querySelector('.docs-main').getBoundingClientRect().width)"
+    before = pg.evaluate(width)
+    pg.evaluate("document.querySelectorAll('.doc-page')[1].scrollIntoView()")
+    pg.wait_for_timeout(200)
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 2  # the later section has an outline
+    assert pg.evaluate(width) == before  # and the page did not change its width for it
 
 
 @pytest.mark.slow
@@ -1819,9 +1958,9 @@ def test_stage_map_group_names_are_never_cut_off(browser, width):
 
 
 @pytest.mark.slow
-def test_a_trace_figure_with_no_title_does_not_hold_the_rail_open(browser):
+def test_a_trace_figure_with_no_title_does_not_start_an_outline(browser):
     pg = load(browser, SCROLL_DOCS.format(a='<h2>One</h2><div id="t"></div>', b="<p>y</p>"), width=1440, script=f"Kit.trace(Kit.$('#t'), {{ code: 'x', steps: [{{ line: 1 }}] }}); Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
 
 
 @pytest.mark.slow
@@ -2317,7 +2456,7 @@ def test_quiz_redo_list_puts_a_miss_the_reader_was_sure_of_first(browser):
 @pytest.mark.slow
 def test_quiz_treats_every_value_of_a_question_as_text(browser):
     bad = '<img src=x onerror="window.pwned = 1">&amp;</p><script>window.pwned = 1</script>'
-    q = [{"topic": bad, "hue": "blue", "stem": bad, "rule": bad, "redo": bad, "options": [{"text": bad + " a", "mark": bad, "ok": True, "why": bad}, {"text": bad + " b", "mark": "<img", "belief": bad, "why": bad}]}]
+    q = [{"topic": bad, "hue": "blue", "stem": bad, "rule": bad, "redo": bad, "options": [{"text": bad + " a", "mark": bad, "ok": True, "why": bad}, {"text": bad + " b", "mark": "window.pwned", "belief": bad, "why": bad}]}]
     pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=QUIZ_ANSWER)
     pg.evaluate("questions => { window.api = Kit.quiz(document.getElementById('q'), { questions }); }", q)  # not inline: the text would end the script tag of this test page
     count = "document.querySelectorAll('#q img, #q script').length"
@@ -2331,7 +2470,7 @@ def test_quiz_treats_every_value_of_a_question_as_text(browser):
     )
     assert pg.errors == [] and before == 0 and pg.evaluate(count) == 0 and got["pwned"], got
     assert got["stem"] == bad and got["head"] == "Question 1 · " + bad and got["redo"] == bad and got["rule"] == bad, got
-    assert got["text"] == [bad + " a", bad + " b"] and got["marks"] == [bad, "<img"], got
+    assert got["text"] == [bad + " a", bad + " b"] and got["marks"] == [bad, "window.pwned"], got  # the second mark has markup before it and after it
     assert got["why"] == ["True. " + bad, "Your pick. The belief behind it: " + bad + " " + bad], got["why"]
 
 
@@ -2356,6 +2495,48 @@ def test_quiz_works_from_the_keyboard_and_a_picked_option_keeps_its_focus_ring(b
     assert pg.evaluate("api.state()[0]") == {"pick": 0, "sure": 3, "right": False}
     labels = pg.evaluate("[...document.querySelectorAll('#q .qz .qz-scale button')].slice(0, 4).map(b => b.getAttribute('aria-label'))")
     assert labels == ["1 of 4: a guess", "2 of 4: leaning", "3 of 4: fairly sure", "4 of 4: sure"], labels  # a cell has no text, so its label carries the word
+    assert pg.evaluate("document.activeElement.classList.contains('qz-verdict')")  # Check hides itself: the focus goes to the verdict, not to nowhere
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.closest('.qz') === document.querySelectorAll('#q .qz')[1]")  # and the next stop is the next question
+
+
+@pytest.mark.slow
+def test_quiz_marks_a_number_and_keeps_the_text_of_the_option(browser):
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script="Kit.quiz(document.getElementById('q'), { questions: [{ stem: 's', options: [{ text: '9 reads', mark: 9, ok: true, why: 'w' }, { text: 10, mark: 'x', belief: 'b', why: 'w' }] }] });" + QUIZ_ANSWER)
+    pg.evaluate("answer(1, 0, 4)")
+    got = pg.evaluate("[...document.querySelectorAll('#q .qz-t > span:first-child')].map(s => [s.textContent, (s.querySelector('mark') || {}).textContent || ''])")
+    assert got == [["9 reads", "9"], ["10", ""]], got  # a mark that is a number is marked once, and words that are not in the text mark nothing
+
+
+@pytest.mark.slow
+def test_two_quizzes_with_no_id_get_ids_of_their_own(browser):
+    one = "{ questions: [{ stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] }"
+    pg = load(browser, '<body><div class="quiz"></div><div class="quiz"></div></body>', script=f"document.querySelectorAll('.quiz').forEach(r => Kit.quiz(r, {one})); Kit.quiz(document.querySelector('.quiz'), {one});")
+    ids = pg.evaluate("[...document.querySelectorAll('.quiz, .qz')].map(e => e.id)")
+    assert len(ids) == 4 and all(ids) and len(set(ids)) == 4, ids  # two roots and one card each, also after a second call on the first root
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("length,columns", [(24, 2), (25, 1)])
+def test_quiz_short_means_twenty_four_characters_or_fewer(browser, length, columns):
+    text = "x" * length
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=f"Kit.quiz(document.getElementById('q'), {{ questions: [{{ stem: 's', options: [{{ text: '{text}', ok: true, why: 'w' }}, {{ text: 'b', belief: 'x', why: 'w' }}] }}] }});")
+    tops = pg.evaluate("[...document.querySelectorAll('#q .qz-opt')].map(b => Math.round(b.getBoundingClientRect().top))")
+    assert len(set(tops)) == (1 if columns == 2 else 2), tops
+
+
+@pytest.mark.slow
+def test_a_quiz_in_a_docs_page_is_in_the_outline_and_sits_two_by_two_in_wide_mode_only(browser):
+    body = '<div class="docs"><aside class="docs-side"></aside><main class="docs-main"><section class="doc-page" id="p" data-title="Review"><h2>Review</h2><div class="quiz" id="q"></div></section></main></div>'
+    quiz = "Kit.quiz(document.getElementById('q'), { questions: [{ topic: 'Lecture 7 · Path walk', stem: 's', options: [{ text: '5 reads', belief: 'x', why: 'w' }, { text: '9 reads', ok: true, why: 'w' }] }, { topic: 'Locks', stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] });"
+    pg = served(browser, body, width=1440, script=quiz + " window.d = Kit.docs();")
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Review", "Question 1 · Path walk", "Question 2 · Locks"]
+    tops = "[...document.querySelectorAll('#q-q1 .qz-opt')].map(b => Math.round(b.getBoundingClientRect().top))"
+    assert len(set(pg.evaluate(tops))) == 2  # narrow: the column is 780 px, so one option under the other
+    pg.click(".side-width [data-value='wide']")
+    assert len(set(pg.evaluate(tops))) == 1  # wide: the column passes 900 px, so short options sit side by side
+    late = served(browser, body, width=1440, script="window.d = Kit.docs(); " + quiz + " d.refresh();")
+    assert late.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 3  # a quiz built after Kit.docs shows after refresh()
 
 
 @pytest.mark.slow

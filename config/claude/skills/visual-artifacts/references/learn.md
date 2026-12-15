@@ -6,8 +6,8 @@ format. A direct explanation with no questions is a Guide (`references/guide.md`
 The reader reads to understand, from the simple version to the deep one, and
 then explains it to others. The page looks like the Claude docs
 (platform.claude.com/docs) and reads like Optimizer Lab: **one continuous
-page**. A grouped sidebar shows where you are and jumps within the page; an
-"In this section" rail lists the current section's parts. Nothing makes the
+page**. A grouped sidebar shows where you are and jumps within the page; the
+outline of the section on screen opens under its sidebar link. Nothing makes the
 reader hop between pages: Sean found paging and overview cards tiring
 ("too many navigations and pages that I need to hop around").
 
@@ -32,13 +32,12 @@ part below. Copy it, then replace the content.
     <section class="doc-page" id="methods" data-group="Mechanism" data-title="Methods">…</section>
     …
   </main>
-  <aside class="docs-rail" aria-label="On this page"></aside>      <!-- Kit.docs fills it -->
 </div>
 <script>Kit.init(); /* figures… */ Kit.docs();</script>
 ```
 
 `Kit.docs()` builds the sidebar from each section's `data-group` and
-`data-title`, highlights the section in view as you scroll, fills the rail with
+`data-title`, highlights the section in view as you scroll, lists under its link
 that section's `h2`, `h3`, figure and "Go deeper" titles, opens the sidebar as a
 drawer on phones, and makes `#any-id` links scroll to the element (opening a
 "Go deeper" block if needed). Section ids are plain tokens (letters, digits,
@@ -90,7 +89,11 @@ a method, a paper) before the problem and the mental model.
 
 `Kit.docs()` turns the checks into the done / current / locked ladder in the
 sidebar. Keep about 9 sections in at most 4 sidebar groups; fold related ideas
-into one section with `h2` subsections, which show in the rail.
+into one section with `h2` subsections, which show in the outline under the
+sidebar link. Give a section `data-kind` (`questions`, `table`, `plan`, `words`,
+`gaps`, `lecture`, `steps`, `map`) for the icon of its link and `data-hue` for
+its colour. The page is one column, 780 px centred or the whole room in wide
+mode, so no block in a section sets a width of its own.
 
 ## Mini-interactives inside a lesson
 
