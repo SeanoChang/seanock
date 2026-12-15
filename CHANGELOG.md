@@ -6,6 +6,28 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.26.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.strip(el, { rows, cached, label, each, hues })`,
+  a walk as a strip of blocks. Under the name of each stop sit the blocks
+  that the walk touches there, read left to right. A block costs one read
+  the first time and none when it is in the cache; the kit counts, so the
+  page gives no numbers. At rest the whole walk and its count show. Play
+  replays it one block at a time, and pointing at a block, or focusing it,
+  says why it is there. The kind of a block is written in it, and a block
+  in the cache is dashed and says "cached", so no state depends on colour.
+  It returns `{ play(), stop(), show(i), reads, cells }`.
+- `SKILL.md`: the rule that a mechanism that is not code is a strip or a
+  board, never pseudocode; a row in "Pick the representation"; the kit
+  reference; one more form under "Do not repeat".
+
+Fixed:
+
+- `SKILL.md` said that `Kit.quiz` is for Learn only. It is for Learn and
+  Study.
+
 ## 0.25.0 (2026-12-15)
 
 Added:

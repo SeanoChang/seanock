@@ -1338,3 +1338,19 @@ def test_card_row_leaves_other_layouts_alone(tmp_path):
     assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, TEXT_CARD, TEXT_CARD, holder="stack"))  # one under the other
     assert "card-row" not in rendered(tmp_path, card_page("prototype", TEXT_CARD, TEXT_CARD, TEXT_CARD))  # a product screen may use cards
     assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, TEXT_CARD, TEXT_CARD), widths=(390,))  # on a phone they stack
+
+
+# --- Kit.strip on a page that only tells -----------------------------------------------------------------------
+
+STRIP_PAGE = ('<meta name="va:format" content="{name}"><style>{css}</style><h1 class="wrap">A path walk</h1><div class="strip" id="s"></div><script>{kit}</script>'
+              '<script>Kit.strip(document.getElementById("s"), {{ label: "Disk reads", cached: ["Inode of the root"], rows: [{{ groups: ['
+              '{{ name: "/", cells: [{{ kind: "inode", title: "Inode of the root", why: "It says where the data block is." }}, {{ kind: "data", title: "Data block of the root", why: "It lists the names." }}] }},'
+              '{{ name: "a", cells: [{{ kind: "inode", title: "Inode of a", why: "It says where the bytes are." }}, {{ kind: "data", title: "Data block of a", why: "It holds the byte." }}] }}] }}] }});</script>')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["guide", "quick", "learn", "study"])
+def test_a_strip_is_allowed_in_every_reading_format(tmp_path, name):
+    html = GOOD + STRIP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
+    found = rendered(tmp_path, html, widths=(390, 1280))
+    assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "h-overflow", "page-error", "console"}, found

@@ -56,6 +56,11 @@ one screen, then the claims and decisions, then tasks an agent can pick up.
 - **Code plays.** `Kit.trace`, in Guide and Learn: the full code on the left, the
   running line lit, and the example's real state on the right. Never pair an
   algorithm with a separate abstract picture.
+- **A mechanism that is not code is a strip or a board, never pseudocode.**
+  A lookup, a path walk, a protocol exchange or a cache fill has no source
+  to read, and invented code makes it slower to understand. Draw the things
+  it touches in order (`Kit.strip`), or the parts and what passes between
+  them (a figure). `Kit.trace` is for code that exists.
 - **Writing at about 60% of ASD-STE100** (section 5). Math in LaTeX through
   KaTeX, never plain text or Unicode.
 - **Interaction must teach.** A control earns its place when it changes
@@ -278,7 +283,8 @@ compared or explored, do not summarize it in text.
 | options against criteria, or the same facts about several things | a table, with the chosen row marked | `.table` |
 | a problem, its parts and what it costs; a list of terms; a list of gaps | ruled rows: a label column, and the text beside it | `.rows`, `.rows.terms` |
 | what must not be missed: traps, the words to know, an answer | a note: a tinted block with a full outline | `.note` |
-| a set of review or exam questions | a card for each question, boxed options, a confidence scale, and a redo list of what to write again | `Kit.quiz` (Learn only) |
+| a mechanism that touches things in order and pays for each: a path walk, a lookup, a chain of reads with a cache | a strip of blocks under the name of each stop, the count beside Play, and a line that says why each block is there | `Kit.strip` |
+| a set of review or exam questions | a card for each question, boxed options, a confidence scale, and a redo list of what to write again | `Kit.quiz` (Learn and Study) |
 | code that is not a running example (an API, a config), or code beside a state machine in Learn | `figure.codeblock`, never a plain `<pre>` (`code-plain`); tie it to the figure it implements | `Kit.code`, `Kit.scenarios` |
 | a part of a system with more to say than fits | a side pane with its own diagram, In / Out, key numbers and failure modes | `Kit.pane`, `Kit.paneCard` |
 
@@ -634,6 +640,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `pane.open(items, i, {onSelect})` / `pane.close()` | the side pane for expanded views: `items: [{key, eyebrow, title, html, after(body)}]`; ← → step, Esc closes, a `#link` inside closes and scrolls |
 | `paneCard({fig, lede, in, out, numbers, fails, link})` | the standard deep-dive for one part of a system, as HTML for a pane item |
 | `openQuestions(root, {topic})` | `.openq` blocks (h3, `.decide-q`, textarea, `details.rubric-d`); one floating bar once every box has text: Copy all for Claude, and Grade all here via `sample`; returns `{prompt, sync}` |
+| `strip(el, {rows, cached, label, each, hues})` | a walk as a strip of blocks, in an empty `div.strip`. A row is `{note, groups: [{name, cells: [{kind, title, why}]}]}`: under each name, the blocks that the walk touches there. A block is known by its `title`; it costs one read the first time, and none when its title is in `cached` or was read earlier. The kit counts, so the page gives no numbers. At rest the whole walk and its count show; Play replays it; pointing at a block or focusing it says why it is there, and a click pins it. `label: 'Disk reads'` names the count, `each: {n: 10, unit: 'ms'}` adds a cost, `hues: {inode: 'blue'}` maps a kind to a hue (the kind is always written in the block). Every value is plain text. Allowed in every format: nothing is hidden at rest. Returns `{play(), stop(), show(i), reads, cells}` |
 | `quiz(root, {questions})` | review questions on cards, in an empty `div.quiz`: boxed options, a confidence scale of four cells, Check, then the belief behind each wrong option, a verdict with the rule, and a redo list (a sure miss first). A question is `{topic, hue, stem, rule, redo, options: [{text, mark, ok, belief, why}]}`; every value is plain text, and one option has `ok: true`. Returns `{redo(), state()}`; each check fires `va:quiz`. Each card carries a `data-toc` label, so in a docs page the outline lists the questions; in wide mode short options sit two by two |
 | `loop(step)` | rAF loop that pauses in hidden tabs |
 | `css('--s1')`, `onTheme(cb)`, `isDark()` | read tokens; repaint canvas/WebGL on theme change |
@@ -706,6 +713,8 @@ These made the earlier HTML pages fail for Sean:
   real wrong belief, in the sentence frame of the true one;
 - an option with no box around it, and a "Sure / Guessing" pair of buttons
   for confidence: he asked for borders and for a scale (2026-12-15);
+- pseudocode or a code player for a mechanism that is not code: "no code for
+  understanding, a bit slow" (2026-12-14). Use a strip or a board;
 - a row of three text cards: "i don't even want to take a look" (OS Final
   Review, 2026-12-14);
 - a table of prose in small text, sorted by lecture number when he needs the

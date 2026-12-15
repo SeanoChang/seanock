@@ -2038,7 +2038,85 @@
     });
   }
 
+  /* Kit.strip(el, { rows, cached, label, each, hues }): a walk as a strip of blocks, read left to right. `el` is an
+   * empty div.strip. A row is { note, groups: [{ name, cells: [{ kind, title, why }] }] }: under each name sit the
+   * blocks that the walk touches there. A block is known by its title. It costs one read the first time, and none
+   * when its title is in `cached` or was read earlier in the walk. The kit counts; the page gives no numbers.
+   * At rest the strip shows the whole walk and its count. Play replays it one block at a time. Pointing at a block,
+   * or moving focus to it, says why it is there; a click pins it. `label` names the count ('Disk reads'), `each`
+   * ({ n, unit }) turns it into a cost ('about 30 ms'), and `hues` maps a kind to a hue. Every value is text.
+   * Returns { play(), stop(), show(i), reads, cells }. */
+  const STRIP_HUES = ['blue', 'teal', 'violet', 'orange', 'yellow', 'slate'];
+  const STRIP_ARROW = '<svg class="strip-arrow" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 7h11M8 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function strip(el, opts) {
+    // the page's data is not trusted to have the right shape: a list that is not a list is empty, and an entry that is not an object is skipped
+    const list = v => (Array.isArray(v) ? v : []), items = v => list(v).filter(x => x && typeof x === 'object');
+    const o = opts && typeof opts === 'object' ? opts : {}, rows = items(o.rows), cached = list(o.cached), label = o.label === undefined ? 'Reads' : o.label;
+    const hues = o.hues && typeof o.hues === 'object' ? o.hues : {}, per = o.each && Number.isFinite(+o.each.n) && +o.each.n > 0 ? +o.each.n : 0, unit = per ? o.each.unit : '';
+    if (el.vaStrip) el.vaStrip.off();  // a second call replaces the strip: stop its timer and drop its listeners
+    const off = new AbortController(), on = (type, fn) => el.addEventListener(type, fn, { signal: off.signal });
+    const text = v => (v == null || v !== v ? '' : String(v)), kinds = [];
+    const hueOf = kind => { if (!kinds.includes(kind)) kinds.push(kind); return STRIP_HUES.includes(hues[kind]) ? hues[kind] : STRIP_HUES[kinds.indexOf(kind) % STRIP_HUES.length]; };
+    const have = new Map(cached.map(t => [text(t), 0])), cells = [];
+    let reads = 0, html = '';
+    rows.forEach((row, r) => {
+      if (r && row.note) html += `<p class="strip-note">${esc(text(row.note))}</p>`;
+      html += '<div class="strip-row">';
+      items(row.groups).forEach((g, gi) => {
+        html += (gi ? STRIP_ARROW.replace('strip-arrow', 'strip-arrow gap') : '') + `<div class="strip-group"><p class="strip-name">${esc(text(g.name))}</p><div class="strip-pair">`;
+        items(g.cells).forEach((c, ci) => {
+          const title = text(c.title), kind = text(c.kind), hit = have.has(title), since = have.get(title);
+          if (!hit) have.set(title, ++reads);
+          html += (ci ? STRIP_ARROW : '') + `<button type="button" class="strip-cell" data-k="${cells.length}" data-hue="${hueOf(kind)}"><span class="strip-kind">${esc(kind)}</span><span class="strip-val"></span></button>`;
+          cells.push({ kind, title, why: text(c.why), read: hit ? 0 : reads, since });
+        });
+        html += '</div></div>';
+      });
+      html += '</div>';
+    });
+    const cost = n => (per ? `about ${+(n * per).toFixed(6)} ${esc(text(unit))}` : '');
+    el.innerHTML = `<div class="strip-bar"><button type="button" class="btn lg strip-play">Play</button><p class="strip-count"></p></div><div class="strip-rows">${html}</div><dl class="rows strip-cap"></dl>`;
+    const els = $$('.strip-cell', el), count = $('.strip-count', el), cap = $('.strip-cap', el), btn = $('.strip-play', el), last = cells.length - 1;
+    let timer = 0, pin = null;
+    function paint(upto, now) {  // blocks after `upto` wait; `now` is the block that the caption explains
+      let n = 0;
+      cells.forEach((c, k) => {
+        const seen = k <= upto, cell = els[k];
+        if (seen && c.read) n = c.read;
+        cell.dataset.state = !seen ? 'wait' : c.read ? 'read' : 'cache';
+        cell.classList.toggle('is-now', k === now);
+        cell.lastChild.textContent = !seen ? '' : c.read ? c.read : 'cached';
+        cell.setAttribute('aria-label', `${c.title}: ${c.read ? `read ${c.read}` : 'in the cache, no read'}`);
+      });
+      count.innerHTML = `<span>${esc(text(label))}</span> <b>${n}</b> <span class="cells" aria-hidden="true">${'<i></i>'.repeat(n)}</span>${cost(n) ? ` <span class="strip-each">${cost(n)}</span>` : ''}`;
+      const c = now == null ? null : cells[now];
+      if (c) cap.dataset.hue = els[now].dataset.hue; else delete cap.dataset.hue;
+      cap.innerHTML = c
+        ? `<dt>${c.read ? 'Read ' + c.read : 'In the cache'}</dt><dd><span><b>${esc(c.title)}.</b> ${esc(c.why)}${c.read ? '' : c.since ? ` It is in memory since read ${c.since}, so it costs nothing.` : ' It is in memory from the start, so it costs nothing.'}</span></dd>`
+        : `<dt>The count</dt><dd><span>${cells.length} blocks on the way − ${cells.length - reads} in the cache = <mark>${reads} ${esc(text(label).toLowerCase())}</mark>${cost(reads) ? ', ' + cost(reads) : ''}.</span></dd>`;
+    }
+    const stop = () => { clearTimeout(timer); timer = 0; btn.textContent = 'Play'; paint(last, pin); };
+    function play() {  // a block in the cache passes faster than a read
+      clearTimeout(timer); pin = null; btn.textContent = 'Stop';
+      let k = -1;
+      (function tick() { if (++k > last) return stop(); paint(k, k); timer = setTimeout(tick, cells[k].read ? 700 : 350); })();
+    }
+    const show = i => { const k = Number.isInteger(i) && i >= 0 && i <= last ? i : null; if (!timer) paint(last, k); return k; };
+    const at = e => { const c = e.target.closest('.strip-cell'); return c ? +c.dataset.k : null; };
+    on('pointerover', e => { const k = at(e); if (k != null) show(k); });
+    on('pointerleave', () => show(pin));
+    on('focusin', e => { const k = at(e); if (k != null) show(k); });
+    on('focusout', () => show(pin));
+    on('click', e => {
+      if (e.target.closest('.strip-play')) return timer ? stop() : play();
+      const k = at(e);
+      if (k != null && !timer) { pin = pin === k ? null : k; show(pin); }
+    });
+    paint(last, null);
+    return (el.vaStrip = { play, stop, show: i => { if (!timer) pin = show(i); }, reads, cells, off: () => { clearTimeout(timer); off.abort(); } });
+  }
+
   function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
-  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, init };
+  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, init };
 })(window);
