@@ -26,15 +26,19 @@ one screen, then the claims and decisions, then tasks an agent can pick up.
 
 ## Non-negotiables
 
-- **The look is the Claude docs, and it comes from `assets/claude.css`**, the
-  one theme for every page (section 4, "Theme"). Sans body text, serif headings
-  only, a near-white page, hairlines, grey pills for the current item. Do not
-  invent a palette, font set or component style per page. Page CSS only
-  arranges.
-- **Colour: blue, orange, purple and gray only.** Sean is red–green
-  colour-blind. Data colours come from `--s1`…`--s6`; lines and scatter use
-  `--s1`–`--s4`. Every colour is paired with a text label or a pattern, so
-  state never depends on colour alone. Status always has an icon and a word.
+- **The look comes from `assets/claude.css`**, the one theme for every page
+  (section 4, "Theme"). Sans body text, serif headings only, a near-white
+  page, grey pills for the current item. Colour, the marker, notes, ruled rows
+  and tables carry the structure (section 4, "Blocks"). Do not invent a
+  palette, font set or component style per page. Page CSS only arranges.
+- **Colour comes in two sets, and neither carries meaning alone.** Sean is
+  red–green colour-blind. Data colours come from `--s1`…`--s6`; lines and
+  scatter use `--s1`–`--s4`. A block takes one of six topic hues with
+  `data-hue`: blue, orange, teal, yellow, slate or violet, one hue for each
+  topic or kind of block. Every colour is paired with a text label, an icon
+  or a pattern, so state never depends on colour alone. Status always has an
+  icon and a word. No red. No plum or mauve as the colour of a block: he
+  rejected it (2026-12-15).
 - **One worked example first, then the parts.** The first screen plays one
   real case end to end (a request, a task, a proof). Quick pages skip this: they state the answer and stop. Every later section
   zooms into one part of that example and reuses its numbers (section 2).
@@ -249,7 +253,9 @@ compared or explored, do not summarize it in text.
 | a hierarchy, a set of decisions, a taxonomy | a tree or mind map | D3 (`d3.hierarchy`, `d3.tree`) |
 | a network, flows between many parts | a force layout or Sankey | D3 |
 | a derivation or proof | like a typeset solution: named steps, compact working, matrices at checkpoints, an answer box | `.latex`, `.statement`, `.answer`, `.slip` |
-| options against criteria | a table, with the chosen row marked | `.table` |
+| options against criteria, or the same facts about several things | a table, with the chosen row marked | `.table` |
+| a problem, its parts and what it costs; a list of terms; a list of gaps | ruled rows: a label column, and the text beside it | `.rows`, `.rows.terms` |
+| what must not be missed: traps, the words to know, an answer | a note: a tinted block with a full outline | `.note` |
 | code that is not a running example (an API, a config), or code beside a state machine in Learn | `figure.codeblock`, never a plain `<pre>` (`code-plain`); tie it to the figure it implements | `Kit.code`, `Kit.scenarios` |
 | a part of a system with more to say than fits | a side pane with its own diagram, In / Out, key numbers and failure modes | `Kit.pane`, `Kit.paneCard` |
 
@@ -325,8 +331,9 @@ them.
 
 - **Surfaces.** A near-white page (`--bg`). White surfaces (`--surface`) only
   for objects the reader operates or reads as a unit: figures, cards, inputs,
-  tables, the stage. Hairlines (`--line`) separate everything else. Do not box
-  every section.
+  tables, the stage. A note and a table have a border. Hairlines (`--line`)
+  separate everything else. Do not box every section, and do not put a line
+  between every row of a table.
 - **Type.** Sans (Albert Sans, standing in for Anthropic Sans) for body text,
   UI, captions and numbers, in soft ink (`--ink-2`). Serif (Source Serif 4,
   standing in for Anthropic Serif) **only** for `h1`, `h2` and the brand.
@@ -354,6 +361,39 @@ them.
   `prefers-reduced-motion`.
 - **Phone width works** (390 px): rails stack under the stage, tables and
   diagrams scroll inside their own box, nothing scrolls the page sideways.
+
+### Blocks
+
+Sean found the quiet pages hard to study from: too little colour, prose in
+small table cells, three text cards in a row, and a trap list that read as a
+footnote (2026-12-14). These blocks replace those forms. He judged each one
+on a sample page. All are CSS, with no call.
+
+| Block | Use it for | Markup |
+|---|---|---|
+| `data-hue` | the colour of one topic, or of one kind of block. Everything inside takes it | `data-hue="blue"` (`orange`, `teal`, `yellow`, `slate`, `violet`; `none` takes a hue away) on a section, a block or a `tbody` |
+| `mark` | the few words that carry the point | `<mark>second name for the same inode</mark>` |
+| `.note` | what must not be missed: traps, the words to know, an answer | `div.note[data-hue]` holds a `p.note-kicker`, an optional `h3`, then `p` or a `dl` of `dt` and `dd` rows |
+| `.rows` | a problem, its parts and its cost; any label with its text | `dl.rows`: `dt` is the label, `dd` holds one `span` for each line. `--lab` sets the width of the label column |
+| `.rows.terms` | a list of terms or of gaps | `dt` holds `b` (the name) and `span` (one quiet line); `dd` holds a `span`, then `span.like` with `b` "Like" for an analogy |
+| `.table` | facts to compare across rows | `div.table-wrap` holds `table.table`. `.fold` makes each row a block on a phone (not `.stack`: that class is a flex column); a `.fold` table has no `rowspan`, because the block of the next row would lose its first cell. `.dense` is for many columns of data. `small` is a quiet line in a cell, `td.quiet` a quiet column, and `tr.grp` with one `th[colspan]` the head of a group |
+| inline `code` with an API route | the method of the route in its own colour, because the method is what he looks for | `<code>POST /v1/payments</code>`; `Kit.init()` wraps the method |
+| `.cells` | a level or a small count, beside the words that say it | `span.cells` holds `i` (filled) and `i.off` (empty). A `p.group-head` holds the meter, a `b` name and a `span` count |
+
+- **Text in these blocks is 15 px or larger.** The main text of a row or of a
+  cell is 17 px.
+- **No row of text cards.** Three boxes of prose side by side are not read.
+  Use `.rows`.
+- **A table holds facts to compare, not paragraphs.** A cell is one or two
+  short sentences. Sort the rows by what the reader needs first: risk, not
+  lecture number. A value that repeats down a column goes into a quiet column
+  or a group head.
+- **One rule in a table, under the heads.** Bands separate the rows.
+- **A warning is a note.** It is never dim text under a table.
+- **The marker is rare:** three marks at most in a key line, one in a row.
+  When a third of the words are marked, nothing is marked.
+- **A hue is for a topic or a kind of block, not for data.** Never use a
+  `--hue-*` token as a series colour in a chart.
 
 ### Theme
 
@@ -523,7 +563,11 @@ fallback.
 ## Kit reference
 
 `Kit.init()` fills `[data-icon]`, wires `[data-copy]` buttons and `.term`
-popovers. A `[data-copy]` button aimed at a rendered codeblock copies the code
+popovers, and copies each column head into the cells of a `table.fold` (the
+head of the real column, also where a cell spans columns or the head has two
+rows). In
+inline code that holds an API route (`GET /v1/orders`), it gives the method
+its own colour: GET blue, POST teal, PUT yellow, PATCH violet, DELETE orange. A `[data-copy]` button aimed at a rendered codeblock copies the code
 without line numbers; a diff keeps its + and − signs. Then, as needed:
 
 | Call | Does |
@@ -615,6 +659,15 @@ These made the earlier HTML pages fail for Sean:
   steps together (the PS4 guide, 2026-10-26);
 - check questions whose answer is the longest or most careful option, with
   silly distractors;
+- a row of three text cards: "i don't even want to take a look" (OS Final
+  Review, 2026-12-14);
+- a table of prose in small text, sorted by lecture number when he needs the
+  risk first (2026-12-14);
+- a line between every row of a table: "too many lines hard to read"
+  (2026-12-15);
+- a trap list or a caveat as dim text: "doesn't seem like anything important"
+  (2026-12-14);
+- plum or mauve as the colour of a block (2026-12-15);
 - a plain `<pre>` with no syntax colour, and a prose card beside code that
   restates it;
 - "Go deeper" blocks of prose for edge cases;

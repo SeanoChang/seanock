@@ -1902,3 +1902,270 @@ def test_inline_math_in_a_latex_block_matches_the_words_around_it(browser):
     pg = load(browser, '<style>.katex { font-size: 1.21em; }</style><div class="latex"><p id="p">word <span class="katex" id="k">x</span></p></div>', width=1000)
     ratio = pg.evaluate("parseFloat(getComputedStyle(document.getElementById('k')).fontSize) / parseFloat(getComputedStyle(document.getElementById('p')).fontSize)")
     assert ratio < 1.1
+
+
+# ── the look of 0.21.0: topic hues, the marker, notes, ruled rows and tables ───────────────────────────────
+
+HUES = ["blue", "orange", "teal", "yellow", "slate", "violet"]
+
+# WCAG contrast of two computed colours. The tokens are plain hex values, so the browser reports rgb(r, g, b).
+CONTRAST = """
+const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => x / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+"""
+
+FOUR_ROWS = "".join(f"<tr><td>Row {n}</td><td>What row {n} does</td><td class='quiet'>A note on row {n}</td></tr>" for n in range(1, 5))
+TABLE = f'<div class="table-wrap" style="width:900px"><table class="table{{cls}}"><thead><tr><th>Block</th><th>What it does</th><th>Analogy</th></tr></thead><tbody>{FOUR_ROWS}</tbody></table></div>'
+
+
+def test_each_hue_token_is_defined_for_light_and_for_both_dark_blocks():
+    import re
+
+    names = [f"--hue-{h}-{part}" for h in HUES for part in ("fill", "line", "ink")] + ["--marker"]
+    for name in names:
+        assert len(re.findall(re.escape(name) + r":\s*#[0-9A-Fa-f]{6}\b", CSS)) == 3, name
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_each_topic_hue_is_readable_on_its_fill_and_on_the_page(browser, scheme):
+    body = "".join(f'<div id="{h}" data-hue="{h}" style="background:var(--f);color:var(--i);border:1px solid var(--l)">x</div>' for h in HUES)
+    pg = load(browser, f"<body>{body}</body>", color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const page = getComputedStyle(document.body).backgroundColor, ink = getComputedStyle(document.documentElement).getPropertyValue('--ink');
+          const probe = document.createElement('i'); probe.style.color = ink; document.body.append(probe); const inkRgb = getComputedStyle(probe).color;
+          return [...document.querySelectorAll('[data-hue]')].map(el => { const cs = getComputedStyle(el);
+            return { hue: el.id, resolved: ['--f', '--l', '--i'].every(v => cs.getPropertyValue(v).trim() !== ''), labelOnFill: ratio(cs.color, cs.backgroundColor), labelOnPage: ratio(cs.color, page), textOnFill: ratio(inkRgb, cs.backgroundColor), lineOnPage: ratio(cs.borderTopColor, page), fillIsNotPage: cs.backgroundColor !== page }; });
+        })()"""
+    )
+    assert [g["hue"] for g in got] == HUES
+    for g in got:
+        assert g["resolved"] and g["fillIsNotPage"], g
+        assert g["labelOnFill"] >= 4.5 and g["labelOnPage"] >= 4.5 and g["textOnFill"] >= 4.5, g
+        assert g["lineOnPage"] >= 3.0, g
+
+
+@pytest.mark.slow
+def test_a_block_with_no_hue_is_neutral_and_none_takes_a_hue_away(browser):
+    pg = load(browser, '<body><div class="note" id="plain">x</div><section data-hue="blue"><div class="note" id="blue">x</div><div data-hue="none"><div class="note" id="reset">x</div></div></section></body>')
+    bg = lambda i: pg.evaluate(f"getComputedStyle(document.getElementById('{i}')).backgroundColor")
+    assert bg("plain") == bg("reset")
+    assert bg("blue") != bg("plain")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_marker_is_a_band_under_readable_bold_text(browser, scheme):
+    pg = load(browser, '<body><p class="lede">A hard link is a <mark id="m">second name</mark> for the same inode.</p></body>', color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const m = document.getElementById('m'), cs = getComputedStyle(m), root = getComputedStyle(document.documentElement);
+          const probe = document.createElement('i'); probe.style.color = root.getPropertyValue('--marker'); document.body.append(probe);
+          return { band: cs.backgroundImage.includes('gradient'), weight: +cs.fontWeight, onBand: ratio(cs.color, getComputedStyle(probe).color), onPage: ratio(cs.color, getComputedStyle(document.body).backgroundColor) };
+        })()"""
+    )
+    assert got["band"] and got["weight"] >= 600, got
+    assert got["onBand"] >= 4.5 and got["onPage"] >= 4.5, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("markup", ['<div class="note" data-hue="orange" id="n"><p class="note-kicker">Traps</p><p>x</p></div>', '<div class="callout warn" id="n"><span data-icon="alert"></span><div>x</div></div>'])
+def test_a_note_and_a_warning_callout_have_a_fill_and_a_full_outline(browser, markup):
+    pg = load(browser, f'<body>{markup}<i id="fill" style="color:var(--hue-orange-fill)"></i></body>', script="Kit.init();")
+    got = pg.evaluate("(() => { const cs = getComputedStyle(document.getElementById('n')); return { sides: ['Top', 'Right', 'Bottom', 'Left'].map(s => cs['border' + s + 'Width']), bg: cs.backgroundColor, fill: getComputedStyle(document.getElementById('fill')).color }; })()")
+    assert got["sides"] == ["2px"] * 4, got
+    assert got["bg"] == got["fill"], got
+
+
+@pytest.mark.slow
+def test_ruled_rows_put_the_label_beside_its_text_and_stack_on_a_phone(browser):
+    body = '<body><dl class="rows" id="r" style="width:min(700px,100%)"><dt>Problem</dt><dd><span>Users need names. The disk only knows inode numbers.</span></dd><dt>Parts</dt><dd><span>A directory is a special file.</span></dd></dl></body>'
+    box = "(() => { const dt = document.querySelector('#r dt').getBoundingClientRect(), dd = document.querySelector('#r dd').getBoundingClientRect(); return { beside: dd.left >= dt.right - 1 && Math.abs(dd.top - dt.top) < 2, under: dd.top >= dt.bottom - 1 }; })()"
+    wide = load(browser, body, width=1200).evaluate(box)
+    phone = load(browser, body, width=390).evaluate(box)
+    assert wide["beside"] and not wide["under"], wide
+    assert phone["under"] and not phone["beside"], phone
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_table_has_one_rule_under_its_heads_and_a_band_on_every_second_row(browser, scheme):
+    pg = load(browser, f"<body>{TABLE.format(cls='')}</body>", color_scheme=scheme)
+    got = pg.evaluate(
+        """(() => { const clear = c => c === 'rgba(0, 0, 0, 0)' || c === 'transparent', t = document.querySelector('table');
+          const lined = [...t.querySelectorAll('tbody > tr > *')].filter(c => ['Top', 'Bottom'].some(s => parseFloat(getComputedStyle(c)['border' + s + 'Width']) > 0)).length;
+          const rows = [...t.querySelectorAll('tbody > tr')].map(r => !clear(getComputedStyle(r.children[1]).backgroundColor));
+          return { lined, rows, head: getComputedStyle(t.querySelector('thead th')).borderBottomWidth, box: getComputedStyle(t.parentElement).borderTopWidth, size: parseFloat(getComputedStyle(t.querySelector('td')).fontSize) }; })()"""
+    )
+    assert got["lined"] == 0, got
+    assert got["rows"] == [False, True, False, True], got
+    assert got["head"] == "2px" and got["box"] == "1px", got
+    assert got["size"] >= 16, got
+
+
+@pytest.mark.slow
+def test_a_group_row_of_a_table_has_no_band(browser):
+    rows = '<tr class="grp"><th colspan="3">High risk</th></tr><tr><td>a</td><td>b</td><td>c</td></tr><tr><td>a</td><td>b</td><td>c</td></tr><tr class="grp"><th colspan="3">Low risk</th></tr>'
+    pg = load(browser, f'<body><div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th><th>C</th></tr></thead><tbody data-hue="orange">{rows}</tbody></table></div></body>')
+    got = pg.evaluate("[...document.querySelectorAll('tbody > tr')].map(r => { const c = getComputedStyle(r.children[0]).backgroundColor; return !(c === 'rgba(0, 0, 0, 0)' || c === 'transparent'); })")
+    assert got == [False, True, False, False], got
+
+
+@pytest.mark.slow
+def test_a_fold_table_becomes_labelled_blocks_on_a_phone_and_a_plain_table_does_not(browser):
+    body = f"<body>{TABLE.format(cls=' fold').replace('width:900px', 'width:100%')}{TABLE.format(cls='').replace('width:900px', 'width:100%')}</body>"
+    look = """(() => [...document.querySelectorAll('table')].map(t => { const tr = t.querySelector('tbody tr'), tds = [...tr.children];
+      const left = c => Math.round(c.getBoundingClientRect().left), heads = [...t.tHead.rows[0].cells];
+      return { table: getComputedStyle(t).display, aligned: tds.every((c, k) => left(c) === left(heads[k])), display: getComputedStyle(tds[1]).display, labels: tds.map(c => c.dataset.label || ''), shown: getComputedStyle(tds[1], '::before').content, under: tds[1].getBoundingClientRect().top >= tds[0].getBoundingClientRect().bottom - 1 }; }))()"""
+    phone = load(browser, body, width=390, script="Kit.init();").evaluate(look)
+    wide = load(browser, body, width=1200, script="Kit.init();").evaluate(look)
+    assert phone[0]["display"] == "block" and phone[0]["under"], phone[0]
+    assert phone[0]["labels"] == ["", "What it does", "Analogy"], phone[0]
+    assert phone[0]["shown"] == '"What it does"', phone[0]
+    assert phone[1]["display"] == "table-cell" and phone[1]["labels"] == ["", "", ""], phone[1]
+    assert wide[0]["display"] == "table-cell" and not wide[0]["under"], wide[0]
+    # on a desktop it is a table still: each cell sits under the head of its column, as in a plain table
+    assert wide[0]["table"] == wide[1]["table"] == "table" and wide[0]["aligned"] and wide[1]["aligned"], wide
+
+
+# head rows, body rows, and the label each body cell must get (one list per body row)
+SPANS = {
+    "a body cell spans two columns": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td>a</td><td colspan='2'>bc</td><td>d</td></tr>", [["", "", "D"]]),
+    "a cell spans two rows": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td rowspan='2'>a</td><td>b</td><td>c</td><td>d</td></tr><tr><td>b2</td><td>c2</td><td>d2</td></tr>", [["", "B", "C", "D"], ["B", "C", "D"]]),
+    "the head has two rows": ("<tr><th rowspan='2'>A</th><th colspan='2'>Group</th></tr><tr><th>B</th><th>C</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr>", [["", "B", "C"]]),
+    "a head spans two columns": ("<tr><th>A</th><th colspan='2'>Both</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr><tr><td>a</td><td colspan='2'>bc</td></tr>", [["", "Both", "Both"], ["", "Both"]]),
+    "a cell spans past the last head": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td colspan='2'>b and more</td></tr>", [["", ""]]),
+    "a group row": ("<tr><th>A</th><th>B</th><th>C</th></tr>", "<tr class='grp'><th colspan='3'>High risk</th></tr><tr><td>a</td><td>b</td><td>c</td></tr>", [[""], ["", "B", "C"]]),
+    "a cell holds a table of its own": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td><table><thead><tr><th>X</th><th>Y</th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table></td></tr>", [["", "B"], ["", ""], ["", ""]]),  # the row, then the head row and the body row of the table inside
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", list(SPANS))
+def test_a_fold_table_labels_a_cell_with_the_head_of_its_real_column(browser, case):
+    head, rows, want = SPANS[case]
+    pg = load(browser, f'<body><div class="table-wrap"><table class="table fold" id="t"><thead>{head}</thead><tbody>{rows}</tbody></table></div></body>', width=390, script="Kit.init(); Kit.init();")
+    got = pg.evaluate("[...document.querySelectorAll('#t tbody tr')].map(tr => [...tr.cells].map(c => c.dataset.label || ''))")
+    assert got == want, got
+
+
+def _random_fold_table(rng, n):
+    """A table with spans in the head and in the body. Its last tbody is a ruler: one plain cell for each column,
+    so that the left edge of a ruler cell is the left edge of a column."""
+    cols = rng.randint(2, 6)
+    if rng.random() < 0.5:
+        head = "<tr>" + "".join(f"<th>H{c}</th>" for c in range(cols)) + "</tr>"
+    else:  # two rows: a head either spans both rows, or is a group over sub-heads, of which one can be empty
+        top, sub, c = "", "", 0
+        while c < cols:
+            w = min(rng.choice([1, 1, 2, 3]), cols - c)
+            if w == 1 and rng.random() < 0.6:
+                top += f"<th rowspan='2'>H{c}</th>"
+            else:
+                top += f"<th colspan='{w}'>G{c}</th>"
+                sub += "".join(f"<th>{'' if rng.random() < 0.15 else f'S{c + k}'}</th>" for k in range(w))
+            c += w
+        head = f"<tr>{top}</tr><tr>{sub}</tr>"
+    bodies = ""
+    for _ in range(rng.randint(1, 2)):
+        rows = ""
+        for _ in range(rng.randint(1, 5)):
+            cells = ""
+            for _ in range(rng.randint(0, 5)):
+                cs, rs = rng.choice([1, 1, 1, 2, 3]), rng.choice([1, 1, 1, 2, 3, 0])
+                cells += f"<td{'' if cs == 1 else f' colspan={cs}'}{'' if rs == 1 else f' rowspan={rs}'}>x</td>"
+            rows += f"<tr>{cells}</tr>"
+        bodies += f"<tbody>{rows}</tbody>"
+    ruler = "<tbody data-rule><tr>" + "<td>r</td>" * 40 + "</tr></tbody>"
+    return f'<table class="table fold" id="t{n}"><thead>{head}</thead>{bodies}{ruler}</table>'
+
+
+@pytest.mark.slow
+def test_fold_labels_agree_with_the_column_the_browser_lays_each_cell_in(browser):
+    # The reference is the table layout of the browser, at a width where a .fold table is still a table: the left
+    # edge of a cell says where its column starts, and the lowest head over a column that has text is its name.
+    import random
+
+    rng = random.Random(4721)
+    tables = "".join(_random_fold_table(rng, n) for n in range(120))
+    pg = load(browser, f"<body>{tables}</body>", width=1200, script="Kit.init();")
+    got = pg.evaluate(
+        """(() => { const bad = []; let cells = 0, labelled = 0, spans = 0;
+          document.querySelectorAll('table.fold').forEach(t => {
+            const lefts = [...t.querySelector('tbody[data-rule] tr').cells].map(c => c.getBoundingClientRect().left);
+            const heads = [...t.tHead.querySelectorAll('th')].map(h => ({ r: h.getBoundingClientRect(), text: h.textContent.trim() })).filter(h => h.text);
+            const name = k => { const x = lefts[k] + 2; const over = heads.filter(h => h.r.left <= x && x < h.r.right).sort((a, b) => b.r.top - a.r.top); return over[0] ? over[0].text : ''; };
+            [...t.tBodies].filter(b => !b.hasAttribute('data-rule')).forEach(b => [...b.rows].forEach(tr => [...tr.cells].forEach(c => {
+              const left = c.getBoundingClientRect().left, col = lefts.findIndex(x => Math.abs(x - left) < 0.6);
+              const names = Array.from({ length: c.colSpan }, (_, k) => name(col + k));
+              const want = col > 0 && names[0] && names.every(n => n === names[0]) ? names[0] : '';
+              const has = c.dataset.label || '';
+              cells++; if (has) labelled++; if (c.colSpan > 1 || c.rowSpan !== 1) spans++;
+              if (col < 0 || has !== want) bad.push({ table: t.id, col, has, want, html: tr.outerHTML.slice(0, 160) });
+            })));
+          });
+          return { bad: bad.slice(0, 5), wrong: bad.length, cells, labelled, spans }; })()"""
+    )
+    assert got["cells"] > 800 and got["labelled"] > 200 and got["spans"] > 300, got  # the run did exercise spans
+    assert got["wrong"] == 0, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_chosen_option_of_a_decision_differs_from_a_band_and_from_a_hovered_row(browser, scheme):
+    rows = '<tr class="is-chosen" id="chosen"><td>Redis · chosen</td><td>b</td></tr><tr id="band"><td>In process</td><td>b</td></tr><tr id="plain"><td>Vendor</td><td>b</td></tr>'
+    pg = load(browser, f'<body><article class="adr"><div class="table-wrap"><table class="table"><thead><tr><th>Option</th><th>Gives</th></tr></thead><tbody>{rows}</tbody></table></div></article></body>', color_scheme=scheme)
+    fill = "id => getComputedStyle(document.querySelector('#' + id + ' > td')).backgroundColor"
+    chosen, band = pg.evaluate(f"({fill})('chosen')"), pg.evaluate(f"({fill})('band')")
+    pg.hover("#plain > td")
+    hovered = pg.evaluate(f"({fill})('plain')")
+    pg.hover("#chosen > td")
+    assert pg.evaluate(f"({fill})('chosen')") == chosen  # pointing at the chosen row does not take its mark away
+    assert len({chosen, band, hovered}) == 3, (chosen, band, hovered)
+    assert pg.evaluate("getComputedStyle(document.querySelector('#chosen > td')).boxShadow") != "none"  # and a bar, so the mark is not a fill alone
+
+
+@pytest.mark.slow
+def test_a_callout_whose_hue_is_taken_away_keeps_its_box(browser):
+    pg = load(browser, '<body><section data-hue="blue"><div class="callout" data-hue="none" id="c"><span class="callout-title">Note</span><p>Text.</p></div></section></body>')
+    got = pg.evaluate("(() => { const cs = getComputedStyle(document.getElementById('c')); return { fill: cs.backgroundColor, border: cs.borderTopWidth, style: cs.borderTopStyle }; })()")
+    assert got["fill"] not in ("rgba(0, 0, 0, 0)", "transparent") and got["style"] == "solid" and got["border"] != "0px", got
+
+
+@pytest.mark.slow
+def test_a_level_meter_tells_a_filled_cell_from_an_empty_one_without_colour(browser):
+    pg = load(browser, '<body><span class="cells" data-hue="yellow"><i id="on"></i><i id="off" class="off"></i></span></body>')
+    got = pg.evaluate("['on', 'off'].map(i => { const cs = getComputedStyle(document.getElementById(i)); return { filled: !(cs.backgroundColor === 'rgba(0, 0, 0, 0)'), border: cs.borderTopWidth, w: cs.width }; })")
+    assert got[0]["filled"] and not got[1]["filled"], got
+    assert got[1]["border"] == "2px" and got[0]["w"] == got[1]["w"], got
+
+
+ROUTES = """<body><p>
+  <code id="get">GET /v1/orders</code> <code id="post">POST /v1/payments</code> <code id="put">PUT /v1/orders/7</code>
+  <code id="patch">PATCH /v1/orders/7</code> <code id="delete">DELETE /v1/orders/7</code> <code id="bare">POST</code>
+  <code id="shell">git push</code> <code id="sql">DELETE FROM orders</code> <code id="word">GETTING /v1</code>
+</p><pre><code id="block">GET /v1/orders</code></pre></body>"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_method_of_an_api_route_takes_its_own_colour_and_stays_readable(browser, scheme):
+    pg = load(browser, ROUTES, script="Kit.init(); Kit.init();", color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const solid = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
+          const one = id => { const c = document.getElementById(id), v = c.querySelectorAll('.verb');
+            return { text: c.textContent, verbs: v.length, verb: v[0] ? v[0].dataset.verb : null, word: v[0] ? v[0].textContent : null, colour: v[0] ? getComputedStyle(v[0]).color : null, weight: v[0] ? +getComputedStyle(v[0]).fontWeight : 0, contrast: v[0] ? ratio(getComputedStyle(v[0]).color, solid(c)) : 0 }; };
+          return Object.fromEntries(['get', 'post', 'put', 'patch', 'delete', 'bare', 'shell', 'sql', 'word', 'block'].map(id => [id, one(id)]));
+        })()"""
+    )
+    marked = ["get", "post", "put", "patch", "delete"]
+    for i in marked:
+        assert got[i]["verbs"] == 1 and got[i]["verb"] == got[i]["word"] == i.upper(), got[i]  # init ran twice: still one
+        assert got[i]["weight"] >= 600 and got[i]["contrast"] >= 4.5, got[i]
+    assert got["get"]["text"] == "GET /v1/orders"  # the text of the route does not change
+    assert len({got[i]["colour"] for i in marked}) == 5, [got[i]["colour"] for i in marked]
+    assert got["bare"]["verb"] == "POST" and got["bare"]["colour"] == got["post"]["colour"]
+    for i in ("shell", "sql", "word", "block"):
+        assert got[i]["verbs"] == 0, (i, got[i])

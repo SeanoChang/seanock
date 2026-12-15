@@ -3423,3 +3423,49 @@ Not tested:
   re-checks: in the measured month, 26 of 118 for the verifier at tier 1 and
   41 of 223 at tier 2, and 69 of 181 for the adversary (counted with the
   script of pull request 43, which is not merged).
+
+## The look of a study page (`config/claude/skills/visual-artifacts`, 0.21.0, 2026-12-15)
+
+### By design
+
+- **A `.fold` table labels a cell with the head of its real column.** A cell
+  that covers columns with different names gets no label, and so does a cell
+  in the first column: that cell is the title of the block.
+- **A `.fold` table must not use `rowspan`.** On a phone a cell that spans
+  rows shows in the block of its first row only. The block of the next row
+  starts at its second column: that cell has the right label, but it is drawn
+  in bold as the title of the block. `SKILL.md` states the rule. No check in
+  `render_check.py` holds it.
+- **The class is `.fold`, not `.stack`.** `.stack` is the flex column of the
+  stylesheet. A table with that class was `display: flex` on a desktop, so
+  its head and its body each took their own column widths. The first review
+  did not find this; the test against the browser's table layout did.
+
+### Minor, not fixed
+
+- **A table inside a cell of a `.fold` table also turns into blocks on a
+  phone.** The rules for `.table.fold` reach every `tr`, `th` and `td` below
+  the table, at any depth. The cells of the inner table get no label.
+- **Labels are written once.** `Kit.init` leaves a cell that has a
+  `data-label`. When a page changes the heads of a `.fold` table and runs
+  `Kit.init` again, the old labels stay.
+- **A callout with `data-hue="none"` is a neutral note, not the plain
+  callout.** It has the surface fill and a grey outline of 2 px, where the
+  plain callout has a line of 1 px. A callout with a `data-hue` name that
+  does not exist takes the hue of the block around it, or is that neutral
+  note when no block around it has a hue.
+
+### Pre-existing, not fixed
+
+- **`.callout.key` also takes the rules of `.key`, the legend key of a
+  chart.** The callout gets `align-items: center`, and an `<i>` inside it is
+  drawn as a swatch of 14 by 10 px, with its text outside the box. It was so
+  before 0.21.0. Use `<em>` in a key callout.
+
+### Not tested
+
+- **Browsers other than Chromium.** Every measured test runs in headless
+  Chromium. The slot rule for `rowspan="0"` and the form of a computed
+  colour can differ in WebKit and Firefox.
+- **`.table` in the pages that a template does not show**: a table that kit
+  code builds, and a table inside an `.app` page.
