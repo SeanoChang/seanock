@@ -10,6 +10,9 @@
 #                  [--idle S] [--max S] [--role <name>] [--reply builder|review]
 #                  [--allow <pattern>]... -- <codex args...> <the next instruction>
 #
+#   --log       the file of Codex's events. The script makes it: the path
+#               must be free, or hold a plain file, which is removed and
+#               made again. A link, a pipe or a folder there is refused.
 #   --role      run as the Codex agent of that name (builder, verifier,
 #               adversary): its instructions, model and effort come from
 #               ~/.codex/agents/<name>.toml. A model or an effort in the
@@ -49,8 +52,9 @@
 #               only three options and the instruction: -o FILE (or
 #               --output-last-message), -m MODEL (or --model) and
 #               -c model_reasoning_effort=LEVEL, then the instruction as the
-#               last word. Every other word is refused. The files are compared for this round alone, and
-#               --allow is read against them.
+#               last word. Every other word is refused. A relative FILE is
+#               read from the caller's folder. The files are compared for
+#               this round alone, and --allow is read against them.
 #
 # After a run, the line `codex-run: thread <id>` gives the id of its thread.
 #
@@ -58,8 +62,9 @@
 #       --worktree the files are still compared and listed); 3 when Codex
 #       ended well but changed a file outside --allow, changed the worktree's
 #       .git entry, left a folder that cannot be read, or the files could not
-#       be compared; 127 when codex is not on PATH or cannot be started;
-#       2 on bad usage.
+#       be compared; 127 when codex is not on PATH or cannot be started
+#       (also when the log cannot be made, or the worktree of a round is no
+#       longer the folder that was checked); 2 on bad usage.
 set -u
 
 # The whole script is the body of one function, and its last line calls it.
@@ -111,6 +116,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ -z "$log" ] || [ $# -eq 0 ]; then usage; fi
+# This script makes its log (see "The log" below). What is at the path now
+# must be nothing, or a plain file, which is replaced. The look here only
+# comes early, before a worktree is made, and it gives the refusal its code
+# 2; the starter, which makes the log, decides.
+if [[ -L "$log" ]] || { [[ -e "$log" ]] && [[ ! -f "$log" ]]; }; then
+  fail "--log needs a path that is free or holds a plain file; a link, a pipe or a folder is at '$(shown "$log")'"
+fi
 if [ -z "$worktree" ] && { [ -n "$repo" ] || [ ${#allow[@]} -gt 0 ]; }; then
   fail "--repo and --allow need --worktree"
 fi
@@ -123,13 +135,14 @@ if [ -n "$resume" ]; then
   hex='[0123456789abcdef]'
   [[ "$resume" =~ ^$hex{8}-$hex{4}-$hex{4}-$hex{4}-$hex{12}$ ]] || fail "--resume takes a thread id (8-4-4-4-12 small hex digits), as on the line 'codex-run: thread <id>'"
   # A resumed round starts Codex inside the worktree, which the earlier run
-  # wrote. Whatever is read from "the current folder" would be read from
+  # wrote. Whatever Codex reads from "the current folder" it reads from
   # there: a relative Codex home would not be the one whose record is checked
-  # below, and a relative PATH entry would start the run's own `perl` or
-  # `codex`, outside the sandbox.
-  codex_home="${CODEX_HOME:-$HOME/.codex}"
+  # below, and a relative PATH entry would start the run's own `codex`,
+  # outside the sandbox. (The starter looks for `codex` after it has entered
+  # the worktree; see "The log" below for what runs where.)
+  codex_home="${CODEX_HOME:-${HOME:-}/.codex}"
   case "$codex_home" in /*) ;; *) fail "--resume needs a Codex home with a full path, not '$(shown "$codex_home")'" ;; esac
-  rest="$PATH:"
+  rest="${PATH:-}:"
   while [ -n "$rest" ]; do
     case "${rest%%:*}" in /*) ;; *) fail "--resume needs a PATH of full paths only; it has the entry '$(shown "${rest%%:*}")'" ;; esac
     rest="${rest#*:}"
@@ -150,8 +163,14 @@ if [ -n "$resume" ]; then
     [ $((i + 1)) -lt $((n - 1)) ] || fail "$round. '$(shown "${args[$i]}")' has no value before the instruction"
     value="${args[$((i + 1))]}"
     case "${args[$i]}" in
-      -o|--output-last-message|-m|--model)
+      -m|--model)
         case "$value" in ""|-*) fail "$round. Not a value: '$(shown "$value")'" ;; esac ;;
+      -o|--output-last-message)
+        case "$value" in ""|-*) fail "$round. Not a value: '$(shown "$value")'" ;; esac
+        # Codex is started inside the worktree, and it writes this file
+        # itself, outside its sandbox. A relative name is the caller's: it is
+        # read from the caller's folder, as it is on a first run.
+        case "$value" in /*) ;; *) args[$((i + 1))]="$PWD/$value" ;; esac ;;
       -c)
         [[ "$value" =~ ^model_reasoning_effort=(\"$az+\"|$az+)$ ]] || fail "$round. Not taken: -c '$(shown "$value")'" ;;
       *) fail "$round. Not taken: '$(shown "${args[$i]}")'" ;;
@@ -159,6 +178,7 @@ if [ -n "$resume" ]; then
     i=$((i + 2))
   done
   case "${args[$((n - 1))]}" in ""|-*) fail "$round" ;; esac
+  set -- "${args[@]}"
 fi
 schema=""
 if [ -n "$reply" ]; then
@@ -213,7 +233,7 @@ extra=()
 if [ -n "$role" ]; then
   # grep in the C locale: in other locales a bash range such as a-z also takes capitals.
   printf '%s' "$role" | LC_ALL=C grep -q -x '[a-z0-9][a-z0-9-]*' || fail "bad role name: $role"
-  agents="${CODEX_AGENTS_DIR:-${CODEX_HOME:-$HOME/.codex}/agents}"
+  agents="${CODEX_AGENTS_DIR:-${CODEX_HOME:-${HOME:-}/.codex}/agents}"
   file="$agents/$role.toml"
   [ -f "$file" ] || fail "no agent file for the role '$role': $file"
   # One codex argument per line. A JSON string is also a TOML string, and it
@@ -442,8 +462,6 @@ PY
     3) exit 2 ;;
     *) fail "cannot check the worktree and the thread of --resume" ;;
   esac
-  # What the shell enters must be what was checked, to the last byte.
-  [ "$(cd "$worktree" 2>/dev/null && pwd -P; echo .)" = "$worktree"$'\n.' ] || fail "the worktree of --resume is not the folder that was checked"
   before=$(python3 -I -c "$files_py" before "$worktree") || fail "cannot read the files of the worktree $worktree"
 elif [ -n "$worktree" ]; then
   [ "$has_cd" -eq 0 ] || fail "--worktree sets the folder; leave -C and --cd out of the codex args. A word that starts with one dash and holds a capital C is read as -C: write the value of an option as a word of its own (-o C.md, not -oC.md)"
@@ -480,28 +498,63 @@ print(path)' "$worktree" "$top")
   extra+=("-C" "$worktree")
 fi
 
-: > "$log"
-# New session so the group id equals the pid and one kill reaches every child.
-# When exec fails, perl goes on to the next statement. Without the exit there,
-# the starter would end with 0 and the run would look clean.
-starter='setsid; exec @ARGV; print STDERR "codex-run: cannot start codex: $!\n"; exit 127'
+# The log. It is in a temp folder, and a run can write there: an earlier run
+# can have put a link or a pipe at the name of the next round's log, which is
+# easy to guess. So the starter makes the log, and writes to no file that it
+# did not make. A plain file at the path is removed and not emptied: removing
+# a name never touches what a link, or a second name of the same file, leads
+# to. O_EXCL makes the new file only when the name is free, and follows no
+# link. The starter keeps the file open from then on, so no second look at
+# the name is needed.
+#
+# The starter gets the log, the folder to enter (empty for a first run, which
+# gives Codex its folder as -C) and the command. It is started in the
+# caller's folder and it enters the worktree as its last step before it
+# becomes Codex. A resumed round must start Codex inside the worktree,
+# because `codex exec resume` has no folder option; but the earlier run wrote
+# that folder, and a program that starts there reads from it: perl takes its
+# modules from the paths of PERL5LIB and PERL5OPT, and a relative one is read
+# from the current folder. So everything perl loads, it loads before the
+# chdir. After the chdir it compares the folder it is in with the folder that
+# was checked, to the last byte.
+#
+# setsid: a new session, so the group id equals the pid and one kill reaches
+# every child. When exec fails, perl goes on to the next statement. Without
+# the exit there, the starter would end with 0 and the run would look clean.
+# A message of `stop` goes to the caller; the handles above 2 close at exec.
+starter='
+my ($log, $dir) = splice(@ARGV, 0, 2);
+open(my $say, ">&", \*STDERR) or exit 127;
+sub stop { print $say "codex-run: $_[0]\n"; exit 127 }
+if (lstat $log) {
+  -f _ or stop("a link, a pipe or a folder is at the path of the log");
+  unlink $log or stop("cannot remove the old log: $!");
+}
+sysopen(my $out, $log, O_WRONLY | O_APPEND | O_CREAT | O_EXCL | O_NOFOLLOW) or stop("cannot make the log: $!");
+open(STDOUT, ">&", $out) && open(STDERR, ">&", $out) or stop("cannot write to the log: $!");
+setsid();
+if (length $dir) {
+  chdir($dir) or stop("cannot enter the worktree: $!");
+  my $here = getcwd();
+  defined $here && $here eq $dir or stop("the worktree is no longer the folder that was checked");
+}
+exec { $ARGV[0] } @ARGV;
+print STDERR "codex-run: cannot start codex: $!\n";
+exit 127;'
 if [ -n "$resume" ]; then
-  # `codex exec resume` has no folder option. The id is its first word that
-  # is no option, and the instruction, the last of the codex args, the next.
-  # The inner exec keeps one process, so $! is the pid that perl turns into
-  # the group of the run.
-  ( cd "$worktree" && exec perl -MPOSIX=setsid -e "$starter" codex exec resume --json ${extra[@]+"${extra[@]}"} "$resume" "$@" ) >> "$log" 2>&1 < /dev/null &
+  # The id is the first word of `codex exec resume` that is no option, and
+  # the instruction, the last of the codex args, is the next.
+  perl -MPOSIX=setsid,getcwd -MFcntl -e "$starter" -- "$log" "$worktree" codex exec resume --json ${extra[@]+"${extra[@]}"} "$resume" "$@" < /dev/null &
 else
-  perl -MPOSIX=setsid -e "$starter" codex exec --json ${extra[@]+"${extra[@]}"} "$@" >> "$log" 2>&1 < /dev/null &
+  perl -MPOSIX=setsid,getcwd -MFcntl -e "$starter" -- "$log" "" codex exec --json ${extra[@]+"${extra[@]}"} "$@" < /dev/null &
 fi
 pid=$!
 
-# The size of the log, with no open of it. The log is in a temp folder, which
-# a run can write: a pipe in its place would hold an open for ever.
+# The size of the log, with no open of it: a run can put a pipe in the place
+# of its log, and a pipe would hold an open for ever. A log that is no longer
+# a plain file has the size 0, so such a run ends as a silent one.
 log_size() {
-  # shellcheck disable=SC2046  # the words of one ls line
-  set -- $(ls -lnd "$log" 2>/dev/null)
-  case "${5:-}" in ""|*[!0-9]*) echo 0 ;; *) echo "$5" ;; esac
+  perl -e 'my @is = lstat $ARGV[0]; print((@is && -f _) ? $is[7] : 0)' -- "$log" 2>/dev/null
 }
 
 start=$(date +%s) last_size=0 last_change=$start reason=""
@@ -509,6 +562,7 @@ while kill -0 "$pid" 2>/dev/null; do
   sleep "$poll"
   now=$(date +%s)
   size=$(log_size)
+  case "$size" in ""|*[!0123456789]*) size=0 ;; esac
   if [ "$size" -ne "$last_size" ]; then last_size=$size; last_change=$now; fi
   if [ $((now - last_change)) -ge "$idle" ]; then reason="no output for ${idle}s"; break; fi
   if [ $((now - start)) -ge "$max" ]; then reason="ran past ${max}s"; break; fi
@@ -524,7 +578,7 @@ if [ -n "$reason" ]; then
     wait "$pid"
     echo "codex-run: watchdog killed Codex: $reason. Last events:" >&3
     if [ -f "$log" ] && [ ! -L "$log" ]; then
-      tail -n 5 "$log" | cut -c1-300 >&3
+      tail -n 5 -- "$log" | cut -c1-300 >&3
     else
       echo "(the log is no longer a plain file)" >&3
     fi
@@ -538,7 +592,7 @@ else
   wait "$pid"
   code=$?
   if [ "$code" -eq 127 ]; then
-    echo "codex-run: codex did not start, or ended with 127 itself. See the end of $log" >&2
+    echo "codex-run: codex did not start, or ended with 127 itself. See the line above, or the end of $(shown "$log")" >&2
   fi
 
   # Codex has ended. A process it left behind could still write into the

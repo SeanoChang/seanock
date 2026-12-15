@@ -3839,19 +3839,63 @@ thread.
   so the rule changed for the class. The record holds the path as Codex
   wrote it at the first run. The path given must lead to exactly that text,
   with no link from it to the disk. A path with a control character is
-  refused, the shell compares the folder it enters with the one that was
-  checked, and the report prints the path in a quoted form.
+  refused, the starter compares the folder it has entered with the one that
+  was checked, and the report prints the path in a quoted form.
 - **A `.git` that is no plain file is refused before it is opened.** A pipe
   in its place held the check for ever (found by the adversary).
-- **A round needs full paths.** The round starts inside the worktree. A
+- **Nothing but Codex runs with the worktree as its folder.** Codex must
+  start inside the worktree, and the earlier run wrote that folder. A
   relative `CODEX_HOME` would be read there and not where the record was
   checked, and a relative `PATH` entry would start a `perl` or a `codex` of
-  the earlier run, outside the sandbox (both found by the adversary). A
-  first run stays in the lead's folder and is not held to this.
+  the earlier run, outside the sandbox. Then the adversary set a relative
+  `PERL5LIB`: the starter, which the script started inside the worktree,
+  loaded a `POSIX.pm` that the earlier run had left there. That was the
+  second break of one class (a lookup that is read from the current folder
+  after the script has entered the worktree), and a list of such variables
+  cannot be complete. So the rule changed for the class: the starter is
+  started in the lead's folder, loads all it needs there, and enters the
+  worktree as its last step before it becomes Codex. The Codex home and the
+  `PATH` entries must still be full paths, because Codex itself reads them
+  there. A relative file of `-o` is made a full path from the lead's folder
+  (found by the verifier). A first run stays in the lead's folder and is not
+  held to this.
+- **The script makes its log, and writes to no file that it did not make.**
+  The name of the next round's log is easy to guess, and an earlier run can
+  write the temp folders. The adversary put a link at that name: the script,
+  which runs outside the sandbox, emptied the file that the link led to and
+  wrote the events into it. With a pipe there the script waited for ever.
+  Now the path of `--log` must be free or hold a plain file. A link, a pipe
+  or a folder ends with 2 before anything is made. A plain file is removed
+  and not emptied, so a second name of the same file (a hard link) keeps its
+  content. The starter makes the new file only when the name is free
+  (`O_EXCL`), and keeps it open. When the name changes between the early
+  look and the start, Codex is not started and the code is 127. This holds
+  for a first run too, which is a change: a `--log` that is a link worked
+  before 0.29.0.
 - **The log is never opened where an open can wait.** A run can put a pipe
-  or a link in the place of its log. The watch loop reads the size with
-  `ls`, and the id of the thread is read from a plain file only, up to one
-  megabyte.
+  or a link in the place of its log while it runs. The watch loop reads the
+  size without an open (`lstat`); a log that is no longer a plain file
+  counts as silence, and the watchdog ends the run. The id of the thread is
+  read from a plain file only, up to one megabyte. A log whose name starts
+  with a dash is a name like any other (the first version of this read used
+  `ls`, which took such a name as an option, and a run that printed all the
+  time was killed as silent: found by the adversary and the verifier).
+- **A project config in the worktree is not loaded.** A first run can leave
+  a `.codex/config.toml` in its worktree, with a `notify` program or an MCP
+  server that would run outside the sandbox. On codex-cli 0.177.4 a resumed
+  round did not load it: "trusted project-local configuration is disabled"
+  (live probe, 2026-12-15). `--trust` would load it; the round's rule takes
+  no such option, and the skill says never to pass it. No test holds this:
+  it is Codex's behaviour, and a later Codex can change it.
+- **The lead's own environment is not checked.** Beyond the `PATH` entries
+  and the Codex home, the script trusts the variables it was started with:
+  `PERL5LIB` or `PERL5OPT` with a full path into a temp folder would load
+  code from there. They are the lead's to set. (Python is started with `-I`
+  and reads no such variable.)
+- **The folders above the log are followed as they are.** Only the last
+  name of the path is held to "free or a plain file". A run that can write
+  a folder above the log can lead the path elsewhere; the script then makes
+  a new file there, or removes a plain file of that exact name.
 - **The script is one function.** Bash reads a script from the disk as it
   runs. On 2026-12-15 the file was edited during a run: the run ended with a
   syntax error and its files were never compared. The installed script is a

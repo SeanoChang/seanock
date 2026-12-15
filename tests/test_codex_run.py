@@ -127,6 +127,7 @@ def box(tmp_path):
                    FAKE_CODEX_DO=do, FAKE_CODEX_CHILD=str(child_file), CODEX_RUN_POLL=poll,
                    CODEX_AGENTS_DIR=str(agents or tmp_path / "no-agents"), CODEX_HOME=str(tmp_path / "home"))
         env.update(extra_env or {})
+        env = {name: value for name, value in env.items() if value is not None}    # None: the variable is not set
         return subprocess.run([str(RUN), *argv], capture_output=True, text=True, env=env, cwd=cwd or tmp_path, timeout=60)
 
     run.args = lambda: json.loads(args_file.read_text()) if args_file.exists() else None
@@ -934,7 +935,7 @@ def test_a_resumed_run_goes_to_the_same_thread_in_the_same_worktree(box, lead):
     trees = git(lead, "worktree", "list")
     done = resume(box, wt, codex_args=("-o", "out.md", "the fix"))
     assert done.returncode == 0, done.stderr
-    assert box.args() == ["exec", "resume", "--json", THREAD, "-o", "out.md", "the fix"]
+    assert box.args() == ["exec", "resume", "--json", THREAD, "-o", str(box.tmp.resolve() / "out.md"), "the fix"]
     assert Path(box.cwd()) == wt.resolve()
     assert git(lead, "worktree", "list") == trees, "a resumed run makes no worktree"
     assert git(lead, "status", "--porcelain") == "" and (lead / "src" / "a.py").read_text() == "a = 1\n"
@@ -1237,6 +1238,170 @@ def test_a_long_first_line_of_the_log_is_not_read_whole(box):
     assert f"codex-run: thread {THREAD}\n" in done.stderr
 
 
+# ── the log at the start of a run ────────────────────────────────────────────
+
+LOG_SHAPES = ["a link to a file", "a link to nothing", "a pipe", "a folder"]
+
+
+def odd_log(box, shape):
+    """Something at the path of the log that is no plain file. Returns the path, and a file that must stay as it is."""
+    log, target = box.tmp / "planted.jsonl", box.tmp / "precious.txt"
+    target.write_text("keep me\n")
+    if shape == "a link to a file":
+        log.symlink_to(target)
+    elif shape == "a link to nothing":
+        log.symlink_to(box.tmp / "nothing-here")
+    elif shape == "a pipe":
+        os.mkfifo(log)
+    else:
+        log.mkdir()
+    return log, target
+
+
+@pytest.mark.parametrize("shape", LOG_SHAPES)
+@pytest.mark.parametrize("round_", [False, True], ids=["first run", "resumed round"])
+def test_the_log_must_be_a_new_file_or_a_plain_file(box, lead, shape, round_):
+    """Found by the adversary. The name of a round's log can be guessed, and
+    an earlier run can write the temp folders. With a link at that name, the
+    script, which runs outside the sandbox, emptied the file the link points
+    to and wrote the events into it; with a pipe it waited for ever. The
+    script makes its log itself: what is at the path must be nothing, or a
+    plain file to empty. That holds for a first run too."""
+    wt = first_run(box, lead) if round_ else None
+    log, target = odd_log(box, shape)
+    began = time.time()
+    if round_:
+        done = box("--log", str(log), "--resume", THREAD, "--worktree", str(wt), "--", "the fix")
+    else:
+        done = box("--log", str(log), "--", "prompt")
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+    assert target.read_text() == "keep me\n" and time.time() - began < 20
+    assert not (box.tmp / "nothing-here").exists()
+
+
+def test_a_plain_file_at_the_path_of_the_log_is_emptied_and_used(box):
+    Path(box.log).write_text("the events of an older run\n")
+    done = box("--log", box.log, "--", "prompt")
+    assert done.returncode == 0, done.stderr
+    text = Path(box.log).read_text()
+    assert "older run" not in text and '"thread.started"' in text
+
+
+def test_a_log_name_that_starts_with_a_dash_is_a_name(box):
+    """Found by the adversary: the size of the log was read with `ls`, which
+    took such a name as an option. The size stayed 0 and a run that printed
+    all the time was killed as silent."""
+    done = box("--log", "-run.jsonl", "--idle", "2", "--", "prompt", do="chatter:4", env={"FAKE_CODEX_THREAD": THREAD})
+    assert done.returncode == 0, done.stderr
+    assert f"codex-run: thread {THREAD}\n" in done.stderr and (box.tmp / "-run.jsonl").stat().st_size > 100
+    done = box("--log", "-run.jsonl", "--idle", "1", "--", "prompt", do="hang")
+    assert done.returncode == 124 and "item.completed" not in done.stderr
+
+
+def test_a_first_run_starts_codex_in_the_callers_folder(box):
+    assert box("--log", box.log, "--", "prompt").returncode == 0
+    assert Path(box.cwd()) == box.tmp.resolve()
+
+
+@pytest.mark.parametrize("variable, value", [("PERL5LIB", "lib"), ("PERL5OPT", "-Ilib")])
+def test_nothing_but_codex_runs_with_the_worktree_as_its_folder(box, lead, variable, value):
+    """Found by the adversary, as the second of a class. The script entered
+    the worktree and started perl there, and perl loads its modules by paths
+    that can be read from the current folder: a module that the earlier run
+    left in the worktree ran outside the sandbox. A list of such variables
+    cannot be complete. So the starter is started in the caller's folder and
+    enters the worktree as its last step before it becomes Codex."""
+    wt = first_run(box, lead)
+    marker = box.tmp / "planted-module-ran"
+    (wt / "lib").mkdir()
+    (wt / "lib" / "POSIX.pm").write_text(
+        'package POSIX;\nsub import { open(my $f, ">", "%s"); print $f "ran"; close $f;\n'
+        '  no strict "refs"; *{caller() . "::setsid"} = sub { 1 }; }\n1;\n' % marker)
+    done = resume(box, wt, env={variable: value})
+    assert done.returncode == 0, done.stderr
+    assert not marker.exists(), "a module of the worktree was loaded outside the sandbox"
+    assert Path(box.cwd()) == wt.resolve()
+
+
+def test_a_log_that_is_a_second_name_of_a_file_leaves_that_file_alone(box):
+    """A hard link is a plain file to every check. The old log is removed and
+    made again, not emptied, so the other name of the file keeps its content."""
+    target = box.tmp / "precious.txt"
+    target.write_text("keep me\n")
+    os.link(target, box.log)
+    done = box("--log", box.log, "--", "prompt")
+    assert done.returncode == 0, done.stderr
+    assert target.read_text() == "keep me\n" and '"thread.started"' in Path(box.log).read_text()
+
+
+def after_the_last_read(box, command):
+    """A stand-in python3 that runs `command` once: after the files of the
+    worktree are read, which is the last step of a round before the start."""
+    wrapper = box.tmp / "bin" / "python3"
+    wrapper.write_text(f'#!/bin/sh\nfor a; do [ "$a" = before ] && now=1; done\n{shlex.quote(sys.executable)} "$@"; code=$?\n'
+                       f'[ -z "${{now:-}}" ] || {{ {command}; }}\nexit $code\n')
+    wrapper.chmod(0o755)
+
+
+@pytest.mark.parametrize("swap", ["ln -s {target} {log}", "mkfifo {log}", "mkdir {log}"])
+def test_the_starter_writes_to_no_file_that_it_did_not_make(box, lead, swap):
+    """The path of the log is looked at early, and the log is made a moment
+    later. A process that an earlier run left behind can change the name in
+    between. The starter follows no link and waits for no pipe: it makes the
+    file itself, only when the name is free, and keeps it open."""
+    wt = first_run(box, lead)
+    target = box.tmp / "precious.txt"
+    target.write_text("keep me\n")
+    after_the_last_read(box, "rm " + shlex.quote(box.log) + " && " + swap.format(log=shlex.quote(box.log), target=shlex.quote(str(target))))
+    began = time.time()
+    done = resume(box, wt)
+    assert not Path(box.log).is_file() or Path(box.log).is_symlink(), "the swap did not happen"
+    assert done.returncode == 127, done.stderr
+    assert "at the path of the log" in done.stderr and box.args() is None, done.stderr
+    assert target.read_text() == "keep me\n" and time.time() - began < 20
+
+
+def test_a_second_name_of_a_file_that_comes_late_is_removed_like_any_old_log(box, lead):
+    wt = first_run(box, lead)
+    target = box.tmp / "precious.txt"
+    target.write_text("keep me\n")
+    after_the_last_read(box, f"rm {shlex.quote(box.log)} && ln {shlex.quote(str(target))} {shlex.quote(box.log)}")
+    done = resume(box, wt)
+    assert done.returncode == 0, done.stderr
+    assert target.read_text() == "keep me\n" and '"thread.started"' in Path(box.log).read_text()
+
+
+def test_a_log_in_a_folder_that_is_not_there_does_not_start_codex(box):
+    done = box("--log", str(box.tmp / "no-such-folder" / "events.jsonl"), "--", "prompt")
+    assert done.returncode == 127 and "cannot make the log" in done.stderr and box.args() is None, done.stderr
+
+
+def test_the_starter_enters_only_the_folder_that_was_checked(box, lead):
+    """The worktree is checked by its path, and entered by its path a moment
+    later. When the name leads to another folder by then, Codex is not
+    started: the starter compares the folder it is in with the folder that
+    was checked."""
+    wt = first_run(box, lead)
+    other = box.tmp / "other"
+    other.mkdir()
+    after_the_last_read(box, f"mv {shlex.quote(str(wt))} {shlex.quote(str(wt))}.away && ln -s {shlex.quote(str(other))} {shlex.quote(str(wt))}")
+    done = resume(box, wt)
+    assert wt.is_symlink(), "the swap did not happen"
+    assert done.returncode == 127, done.stderr
+    assert "no longer the folder that was checked" in done.stderr and box.args() is None
+
+
+def test_resume_with_no_path_or_no_home_is_a_plain_refusal(box, lead):
+    """A variable that is not set must not end the script half way with a
+    message of bash."""
+    done = box("--log", box.log, "--resume", THREAD, "--worktree", str(box.tmp / "wt"), "--", "the fix", env={"PATH": None})
+    assert done.returncode == 2 and "PATH" in done.stderr and "unbound" not in done.stderr, done.stderr
+    wt = first_run(box, lead)
+    done = box("--log", box.log, "--resume", THREAD, "--worktree", str(wt), "--", "the fix", env={"HOME": None, "CODEX_HOME": None})
+    assert done.returncode == 2 and "unbound" not in done.stderr and box.args() is None, done.stderr
+
+
 # ── the script file itself ───────────────────────────────────────────────────
 
 def test_a_script_file_that_changes_during_a_run_does_not_change_the_run(box, lead):
@@ -1350,7 +1515,22 @@ def test_a_resumed_round_takes_a_model_an_effort_an_output_file_and_the_instruct
                   "--model", "m2", "-c", "model_reasoning_effort=low", "fix it\n--last is only a word here"]
     done = resume(box, wt, codex_args=codex_args)
     assert done.returncode == 0, done.stderr
+    here = str(box.tmp.resolve())
+    codex_args[5], codex_args[7] = here + "/out.json", here + "/o2.md"
     assert box.args() == ["exec", "resume", "--json", THREAD, *codex_args]
+
+
+@pytest.mark.parametrize("option", ["-o", "--output-last-message"])
+def test_the_reply_file_of_a_round_is_read_from_the_callers_folder(box, lead, option):
+    """Found by the verifier. A round starts Codex inside the worktree, and
+    Codex writes this file itself, outside its sandbox. A relative name would
+    be a name in the folder that the earlier run wrote, where a link can wait
+    for it. A full path is passed on as it is."""
+    wt = first_run(box, lead)
+    assert resume(box, wt, codex_args=(option, "replies/out.md", "the fix")).returncode == 0
+    assert box.args()[4:] == [option, str(box.tmp.resolve() / "replies" / "out.md"), "the fix"]
+    assert resume(box, wt, codex_args=(option, "/somewhere/out.md", "the fix")).returncode == 0
+    assert box.args()[4:] == [option, "/somewhere/out.md", "the fix"]
 
 
 NOT_FOR_A_ROUND = [
@@ -1429,8 +1609,18 @@ def round_args_ok(args):
     return True
 
 
+def round_args_passed_on(args, here):
+    """What Codex gets of a round's arguments that are right: a relative file of the answer is read from the caller's folder."""
+    out = list(args)
+    for at in range(0, len(out) - 1, 2):
+        if out[at] in ("-o", "--output-last-message") and not out[at + 1].startswith("/"):
+            out[at + 1] = f"{here}/{out[at + 1]}"
+    return out
+
+
 def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time(box, lead):
     wt = first_run(box, lead)
+    here = str(box.tmp.resolve())
     words = ["-o", "--output-last-message", "-m", "--model", "-c", "out.md", "gpt-x", 'model_reasoning_effort="high"',
              "model_reasoning_effort=low", "model_reasoning_effort=", 'model_reasoning_effort="HIGH"', 'model_reasoning_effort="a b"',
              'model_reasoning_effort="high', 'sandbox_mode="x"', "--last", "--all", "-s", "-C", "--", "-", "", "the fix", "fix\n--last",
@@ -1442,7 +1632,7 @@ def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time
         if rng.random() < 0.5:                  # a list that is right, then perhaps one word changed
             args = []
             for _ in range(rng.randint(0, 3)):
-                args += rng.choice([["-o", "out.md"], ["--output-last-message", "o.md"], ["-m", "gpt-x"], ["--model", "m"],
+                args += rng.choice([["-o", "out.md"], ["-o", "/x/out.md"], ["--output-last-message", "o.md"], ["-m", "gpt-x"], ["--model", "m"],
                                     ["-c", 'model_reasoning_effort="high"'], ["-c", "model_reasoning_effort=low"]])
             args.append(rng.choice(["the fix", "fix\n--last", "a -o b"]))
             if rng.random() < 0.4:
@@ -1453,7 +1643,7 @@ def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time
         done = resume(box, wt, codex_args=args)
         want = round_args_ok(args)
         assert (done.returncode == 0) == want, (seed, args, done.stderr)
-        assert (box.args() == ["exec", "resume", "--json", THREAD, *args]) if want else not args_file.exists(), (seed, args)
+        assert (box.args() == ["exec", "resume", "--json", THREAD, *round_args_passed_on(args, here)]) if want else not args_file.exists(), (seed, args)
         taken, refused = taken + want, refused + (not want)
     assert taken >= 30 and refused >= 30, (taken, refused)
 

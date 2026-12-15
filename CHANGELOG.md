@@ -28,7 +28,11 @@ Added:
 Fixed:
 
 - `codex-run` hung when a run put a pipe in the place of its log: the watch
-  loop opened the log to read its size. It reads the size with `ls` now.
+  loop opened the log to read its size. It reads the size with no open now.
+- `codex-run` emptied the file behind a link that was at the path of its
+  log, and waited for ever on a pipe there. It makes its log itself now: a
+  link, a pipe or a folder at the path of `--log` ends with 2, and a plain
+  file is removed and made again.
 - A `codex-run` file that changes during a run (an edit, a branch switch) no
   longer breaks that run: the script is one function, read in full first.
 
@@ -37,6 +41,8 @@ Changed:
 - `codex-exec`: the builder example asks for the JSON reply and no longer
   passes `--ephemeral`. A failed check is followed by one fix round on the
   same thread, then the task goes back to Claude.
+- `codex-run --log` no longer takes a path that holds a link. Before, the
+  events went to the file that the link led to.
 
 Why: a second run after a failed check started from nothing and read the
 code again. A resumed round kept the context and took 30 seconds in the run

@@ -108,6 +108,11 @@ native: the harness tracks them, so they need no watchdog.)
   `codex` is not on PATH or cannot be started (no worktree and no log are
   made when it is not on PATH); 2 for bad usage. Raise `--idle` when the
   brief runs a slow test suite that prints nothing for minutes.
+- `codex-run` makes the log itself. The path of `--log` must be free, or
+  hold a plain file, which is removed and made again. A link, a pipe or a
+  folder there ends with 2 and starts nothing: the logs are in a temp
+  folder, which an earlier run could write. Take a new name, and look at
+  what was there.
 - On exit 124: read the last events, then retry once with a narrower brief or
   take the task back to Claude. A stall counts as a failed attempt. With
   `--worktree`, a killed run has its files compared too: the count and the
@@ -207,8 +212,12 @@ Return:   Fill the reply: result, changes, evidence (each check command
     that Codex's own record shows in another folder or with no sandbox.
     The folder must still be where the first run had it: a round is refused
     when the worktree was moved and a link was left in its place.
-  - `CODEX_HOME`, when set, and each entry of `PATH` must be full paths:
-    the round starts inside the worktree.
+  - The Codex home (`CODEX_HOME`, or `$HOME/.codex`) and each entry of
+    `PATH` must be full paths: Codex is started inside the worktree. A
+    relative file of `-o` is read from your folder, not from the worktree.
+  - Never pass `--trust`. Without it Codex does not load a
+    `.codex/config.toml` that the first run left in the worktree (seen on
+    codex-cli 0.177.4).
   - The codex args of a round are only three options and the instruction:
     `-o <file>` (or `--output-last-message`), `-m <model>` (or `--model`)
     and `-c model_reasoning_effort=<level>`, then the instruction as the
