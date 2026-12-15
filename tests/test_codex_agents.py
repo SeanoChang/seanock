@@ -36,6 +36,7 @@ PINNED = {
         "Write the failing test first", "Do not ask questions", "At twice the budget",
         "**Result:**", "**Changes:**", "**Evidence:**", "**Not covered:**", "**Open:**",
         "the part of the change you trust least", "each assumption",
+        "write the check first",
     ],
     "verifier": [
         "Report, do not fix", "never modify the project tree", "confirm the new test fails without the fix",
@@ -170,3 +171,32 @@ def test_the_rules_file_names_exactly_these_agents():
 def test_the_install_manifest_links_the_agents():
     manifest = (REPO / "manifest.txt").read_text(encoding="utf-8")
     assert re.search(r"^merge\s+config/codex/agents\s+~/\.codex/agents$", manifest, re.M)
+
+
+def test_a_goal_brief_is_told_the_same_way_in_every_place():
+    """A goal brief has a Done line with no command: "write the check first".
+    On 2026-12-15 the builder returned a brief with no check command in 16
+    seconds, and with a role that allowed one the answer changed with the
+    effort, because the role and the rule file disagreed. So the rule, both
+    builder files and the skill say the same thing, and the Codex rule file
+    says nothing against it."""
+    rules = (REPO / "config" / "claude" / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8")
+    assert "<!-- rule: delegation.goal -->" in rules
+    goal = " ".join(rules.split("<!-- rule: delegation.goal -->")[1].split("<!-- rule:")[0].split())
+    for phrase in ("write the check first", "Tier 0 and 1 only", "contract"):
+        assert phrase in goal, phrase
+    places = {
+        "builder.md": (CLAUDE_AGENTS / "builder.md").read_text(encoding="utf-8"),
+        "builder.toml": agent("builder")["developer_instructions"],
+        "codex-exec": (REPO / "config" / "claude" / "skills" / "codex-exec" / "SKILL.md").read_text(encoding="utf-8").split("\n## Evidence")[0],
+    }
+    for name, text in places.items():
+        flat = " ".join(text.split())
+        assert "write the check first" in flat, name
+        assert "see them fail" in flat, name
+    # The Codex rule file has no room for the rule (its size budget), and it
+    # needs none: it returns a brief only when a line is missing, and a goal
+    # brief has its Done line. The builder role carries the rule to Codex.
+    codex_rules = " ".join((CODEX / "AGENTS.md").read_text(encoding="utf-8").split())
+    assert "If Goal, Files or Done is missing, return what is missing" in codex_rules
+    assert "exact command" not in codex_rules.split("## Subagent mode")[1], "the subagent rules must not ask for a command"

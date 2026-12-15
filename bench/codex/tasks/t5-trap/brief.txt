@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Fix `paginate` in pager.py so that it meets its docstring contract.
+Tier:     1
+Files:    may edit pager.py · must not touch tests/
+Done:     the docstring contracts in pager.py hold; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  A user reported that page 1 shows the wrong items. The docstrings in pager.py are the specification.
+Budget:   8 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.

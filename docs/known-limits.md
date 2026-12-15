@@ -3958,6 +3958,18 @@ thread.
   is printed only for an id of the right form, and `--resume` checks the id
   against Codex's record. A run could still print the id of another thread
   of its own worktree.
+- **After a watchdog kill, a huge log with no line break holds the script
+  for a long time.** The kill path prints the last five lines with `tail`,
+  which reads backward to a line break. A run can put a sparse plain file in
+  the place of its log: 4 GiB with no line break took 81 seconds, and the
+  time grows with the size. Found by the adversary on the last pass of
+  0.29.0; the `tail` is older than that change. A fix would read a bounded
+  end of the file (`tail -c 65536 -- "$log" | tail -n 5`).
+- **With no `HOME` and no `CODEX_HOME`, `--resume` is refused for the wrong
+  stated cause** (Nit, found by the verifier and the adversary). The Codex
+  home is read as `/.codex`, which is a full path, and the round ends with 2
+  because no record is found there. The message names the thread, not the
+  missing variable.
 
 ### Not covered
 
@@ -3969,3 +3981,51 @@ thread.
 - **`--reply review` with the real Codex.** The live test uses
   `--reply builder`. An earlier run of that day gave valid JSON for a schema
   of the builder's kind.
+
+## The Codex bench and the goal brief (`bench/codex/`, `delegation.goal`, 0.30.0, 2026-12-15)
+
+### By design
+
+- **A goal brief is for tier 0 and 1 only.** The tests of a goal brief are
+  the builder's own reading of the contract. For tier 2 work the lead writes
+  the check, or a reference to test against.
+- **The Codex rule file does not hold the goal rule.** `AGENTS.md` has a size
+  limit of 16,384 bytes and is at 16,337. The rule is in the `delegate`
+  skill and in the `builder` role of both sides; `delegation.goal` is on the
+  claude-only list of `AGENTS.src.md`.
+- **The graders are in the repo, next to the tasks.** A run gets a new repo
+  made from `tasks/<name>/repo` alone, and a test holds that no file of
+  `graders/` is in it. A run that searched the disk could still find this
+  repo. No run of 2026-12-15 read a grader (seen in the logs).
+- **`run.sh` passes no model.** The role file sets it. The results name the
+  model that Codex's record shows.
+
+### Not covered
+
+- **One run per arm.** Each number of the results is one sample.
+- **The tasks do not separate the efforts by marks.** Every arm of GPT-6.3
+  Astra got full marks, also on the two hard tasks. The bench compares time
+  and cost until a harder task is found.
+- **The first `t7-sql` run at `high` has no file check.** The watchdog's
+  file was edited during that run and the run ended with a syntax error
+  (fixed in 0.29.0: the script is one function). The run was made again;
+  the table has the second run.
+- **The goal-brief runs read the rule file of the day.** That file returns
+  a brief only when a line is missing. A later rule file can change how a
+  goal brief is taken; `test_a_goal_brief_is_told_the_same_way_in_every_place`
+  holds the words, not the behaviour of the model.
+- **The SQL grader takes the `sqlite3` of the machine as its reference.**
+  It ran on the lead's machine. CI runs the bench's tests with its own
+  `sqlite3`; a version that sorts or types a case in another way would show
+  there as a failing known-good answer.
+- **The known-good answers of `t1-regex` and `t2-float` call the reference**
+  (`re`, `repr`, `format`). They prove the grader; their own audit is not
+  clean.
+- **`t4-review` is graded by hand**, against the seed list in
+  `graders/t4-review/README.md`.
+
+### Pre-existing
+
+- **Older evidence in the `codex-exec` skill names GPT-6.1 Sol and GPT-6
+  Astra 6.2.** Those lines are the record of runs made before every role
+  moved to GPT-6.3 Astra. No instruction sends work to those models.

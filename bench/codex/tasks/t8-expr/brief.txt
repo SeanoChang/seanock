@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Implement `evaluate` in pyexpr.py so that it meets the contract in the module docstring.
+Tier:     2
+Files:    may edit pyexpr.py · must not touch tests/
+Done:     the docstring contract holds, also for texts and names that the given tests do not show; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  The result is graded later against Python 3.12's eval on several thousand random expressions made from the grammar in the docstring; the type and repr of a value must match, and an error must be of the same class. pyexpr.py must not use eval, exec, compile or ast, or reach them in any way; the allowed imports are in the docstring. You may use eval in throwaway scripts of your own to compare, but write those in a temp folder (mktemp -d), never in the repository.
+Budget:   40 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.
