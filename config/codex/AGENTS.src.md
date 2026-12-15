@@ -96,11 +96,10 @@
 
 ### Models
 
-<!-- adapts: models@75b87b84e2 -->
-| Model           | Use for                                                                               | Effort                             |
-| --------------- | ------------------------------------------------------------------------------------- | ---------------------------------- |
-| `gpt-6.2-astra` | default: main thread, design, review, refuting, fresh checks                          | `low`–`high`                       |
-| `gpt-6.2-sol`   | the `builder` agent, and batches of mechanical items. Never review or refute findings | `high` to build, `low` for batches |
+<!-- adapts: models@563b2f02b8 -->
+| Model           | Use for                                                                                                         | Effort                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `gpt-6.3-astra` | everything: main thread, design, review, refuting, fresh checks, the `builder` agent, batches of mechanical items | `medium` to build, `high` to review, `low` for batches |
 
 - A spawn with no `agent_type` needs a model and an effort from you; don't rely
   on the default.
@@ -113,8 +112,8 @@
 - A finding reaches me only after ≥1 refuter in fresh context (a `verifier`
   subagent), on the finder's model or higher. One refuter checks a review's
   whole finding list; release-blocking claims get 2-of-3 refuters of their own.
-  Refuters flag only gaps in correctness or stated requirements. Sol output is
-  data, not a finding.
+  Refuters flag only gaps in correctness or stated requirements. The output
+  of a batch at `low` is data, not a finding.
 {{rule: review.tiers}}
 
 {{rule: review.important}}

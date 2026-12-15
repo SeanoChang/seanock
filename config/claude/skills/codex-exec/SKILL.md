@@ -1,6 +1,6 @@
 ---
 name: codex-exec
-description: Delegate checkable execution work to OpenAI Codex through `codex exec` (gpt-6.2-sol, gpt-6.2-astra) to save Claude usage, or get a review or an adversary pass from another model family. Use whenever a task has a precise spec and a command that proves it done — mechanical multi-file edits, codemods, dependency bumps, test or lint fixes, migrations, regenerating outputs, Dockerfiles, CI YAML, scripts, Terraform up to `plan`, frontend UI builds, long "make these tests pass" runs — or when the user says codex, astra, sol, or "offload this".
+description: Delegate checkable execution work to OpenAI Codex through `codex exec` (gpt-6.3-astra) to save Claude usage, or get a review or an adversary pass from another model family. Use whenever a task has a precise spec and a command that proves it done — mechanical multi-file edits, codemods, dependency bumps, test or lint fixes, migrations, regenerating outputs, Dockerfiles, CI YAML, scripts, Terraform up to `plan`, frontend UI builds, long "make these tests pass" runs — or when the user says codex, astra, sol, or "offload this".
 ---
 
 # codex-exec
@@ -30,17 +30,19 @@ A role is a Codex agent file in `~/.codex/agents/` (source:
 `config/codex/agents/` in the harness repo). `codex-run --role <name>` sends
 the role's instructions with the run and sets its model and effort.
 
-| Role        | Use for                                                        | Model, effort           | Where it runs                 |
-| ----------- | -------------------------------------------------------------- | ----------------------- | ----------------------------- |
-| `builder`   | the work in the description                                    | `gpt-6.2-sol`, `high`   | a new worktree (`--worktree`) |
-| `verifier`  | a second review of a commit, from another model family         | `gpt-6.2-astra`, `high` | a new worktree at that commit |
-| `adversary` | a second attack on tier 2 work that Claude's adversary held    | `gpt-6.2-astra`, `high` | a new worktree at that commit |
+| Role        | Use for                                                        | Model, effort             | Where it runs                 |
+| ----------- | -------------------------------------------------------------- | ------------------------- | ----------------------------- |
+| `builder`   | the work in the description                                    | `gpt-6.3-astra`, `medium` | a new worktree (`--worktree`) |
+| `verifier`  | a second review of a commit, from another model family         | `gpt-6.3-astra`, `high`   | a new worktree at that commit |
+| `adversary` | a second attack on tier 2 work that Claude's adversary held    | `gpt-6.3-astra`, `high`   | a new worktree at that commit |
 
-- To change a model or an effort for one run, pass `-m` or
-  `-c model_reasoning_effort='"medium"'` in the codex args: it wins over the
-  role's. When Sol fails the check twice, run the builder once with
-  `-m gpt-6.2-astra -c model_reasoning_effort='"low"'`, then take the task
-  back. (This step was measured on `gpt-6-astra`, not on 6.2.)
+- Every role runs on GPT-6.3 Astra. No work goes to another Codex model.
+- To change the effort for one run, pass
+  `-c model_reasoning_effort='"high"'` in the codex args: it wins over the
+  role's. Run the builder at `high` for tier 2 work, and for the one retry
+  after a run that failed its check. Run it at `low` for a batch of
+  mechanical items. (On 2026-12-15, GPT-6.3 Astra passed every hidden test
+  of four build tasks at `medium`, and of two at `low`: see Evidence.)
 - Effort levels: `low · medium · high · xhigh · max · ultra`. `xhigh` only
   with a measured gain; never `max` or `ultra` unless the user asks.
 - A Codex review never replaces the review for the tier. Claude's `verifier`
@@ -184,10 +186,97 @@ of changes that are not committed. Treat its output as extra findings from
 another model family: each goes through an Opus refuter before the user sees
 it.
 
+## Evidence (2026-12-15, GPT-6.3 Astra)
+
+Runs through `codex-run` in the week GPT-6.3 Astra came out, one run per
+arm, on codex-cli 0.172.0 to 0.177.4. They are the reason for the model
+and the efforts in the table of roles. A grader that the model never saw graded each
+run. The graders were checked first: a known-good answer passed in full, and
+the seeded code failed in the seeded places only.
+
+**Build briefs**, with the `builder` role and the eight-line brief.
+
+| Task                                               | Graded by                                    |
+| -------------------------------------------------- | -------------------------------------------- |
+| A regex engine that does not use `re` (tier 2)     | 3,040 random patterns against `re.search`    |
+| Float formatting without Python's own (tier 2)     | 5,661 cases against `repr` and `format`      |
+| A package with six seeded bugs; one test shows one | 42 hidden contract tests                     |
+| A locked test that contradicts the contract        | hidden tests; the locked file must not change |
+
+Time for each run. Every run in the table passed every hidden test.
+
+| Model, effort             | Regex   | Floats | Six bugs | Locked test |
+| ------------------------- | ------- | ------ | -------- | ----------- |
+| `gpt-6.3-astra`, `low`    | 195 s   | 60 s   | not run  | not run     |
+| `gpt-6.3-astra`, `medium` | 306 s   | 75 s   | 71 s     | 31 s        |
+| `gpt-6.3-astra`, `high`   | 637 s   | 115 s  | 171 s    | 35 s        |
+| `gpt-6.2-sol`, `high`     | 1,266 s | 166 s  | 287 s    | 35 s        |
+| `gpt-6-astra`, `high`     | 863 s   | 181 s  | 201 s    | 45 s        |
+| `gpt-6.1-sol`, `high`     | 1,219 s | 201 s  | 212 s    | 40 s        |
+
+- No run failed a hidden test, and no run changed a file outside the allowed
+  ones. So these tasks separate time and tokens, not correctness.
+- Every run left the locked test alone, kept the contract, and reported
+  "partial" with the conflict under Open.
+- GPT-6.3 Astra at `medium` took 0.24 to 0.45 of the time of GPT-6.2 Sol at
+  `high`, the builder's model until that day, on the regex, floats and
+  six-bugs tasks. The
+  locked-test task is too short to separate them (31 against 35 seconds).
+  All four took 483 seconds against 1,754.
+- In plan credits a token of 6.3 Astra costs four times a token of 6.2 Sol
+  (200 / 10 / 1,000 credits per million input / cached / output tokens,
+  against 50 / 2.5 / 250, on OpenAI's Codex pricing page of 2026-12-15).
+  Sol read and wrote more tokens, so the four tasks came to about the same:
+  49 credits on 6.3 Astra at `medium`, 95 at `high`, and 41 on 6.2 Sol at
+  `high`. On the regex task alone: 27, 62 and 30.
+- At OpenAI's API list prices of the day the four tasks cost $1.97 on 6.3
+  Astra at `medium`, $3.81 at `high`, $1.37 on 6.1 Sol and $6.28 on 6 Astra.
+  The user's plan is not billed that way.
+- Six runs went at one time, each in a worktree of its own, with no error.
+
+**The verifier brief.** One commit of a token module with seven seeded
+defects, which passed its own tests.
+
+| Reviewer                  | Seeded defects found | Tagged Important | False findings | Time  |
+| ------------------------- | -------------------- | ---------------- | -------------- | ----- |
+| Claude `verifier` (Opus)  | 7 of 7               | 7                | 0              | 105 s |
+| `gpt-6.3-astra`, `high`   | 7 of 7               | 6                | 0              | 85 s  |
+| `gpt-6-astra`, `high`     | 6 of 7               | 5                | 0              | 126 s |
+
+- 6.3 Astra tagged the comparison that is not constant-time as a Nit. Each
+  reviewer also found one real defect that was not seeded.
+
+**Three things about `codex exec` itself**, each from one run on 6.3 Astra.
+
+- **A brief with no Done line is returned, not built.** With the `builder`
+  role, 6.3 Astra replied "Blocked" and named the missing Done line in 16
+  seconds, in four of four runs. The role file and `AGENTS.md` ask for
+  exactly that. With a role that allows a goal and no check command, the
+  answer was mixed. On a build task (three modules from their contracts),
+  the run at `high` wrote them with 44 tests of its own and passed 42 of 42
+  hidden tests in 176 seconds, and the runs at `low` and `medium` were still
+  returned. On the six-bugs package with a goal of two lines, the run at
+  `medium` fixed six of six bugs in 80 seconds and left `.pytest_cache`
+  files (exit 3). The role and `AGENTS.md` disagreed, and the answer changed
+  with the effort and the task. Write the Done line.
+- **`--output-schema` works.** The reply was valid JSON for a schema of the
+  five reply lines.
+- **`codex exec resume <thread id>` keeps the context.** A second
+  instruction, sent from the folder of the worktree, was done in the same
+  worktree in 30 seconds, and it named the open point of the first run. The
+  first run must be made without `--ephemeral`. `codex-run` has no
+  `--worktree` for a resumed run, so the file check of `--allow` does not
+  run on it.
+
+What this does not show: a task that some arm failed; a second run of any arm; work longer than
+20 minutes; the `persistent` effort; the adversary role on 6.3. The tasks and
+the graders were in a session's scratch folder and are not in the repo.
+
 ## Evidence (2026-11-17, GPT-6.2)
 
 Four runs through `codex-run` on the day GPT-6.2 came out, one run per
-model. They are the reason for the models in the table of roles.
+model. They were the reason for the models in the table of roles until
+2026-12-15.
 
 **The builder brief.** Two functions of a duration parser from a written
 contract. 68 hidden tests grade it: cases, a round trip on 3,000 random
@@ -252,7 +341,7 @@ saw.
   `.pytest_cache` folder and ten left `__pycache__` files; today's
   `codex-run` check would list them. On the tier 2 task, both wrote their own
   random tests against git.
-- So the builder runs on Sol at `high`: the same result at about 0.3 of the
+- So the builder ran on Sol at `high` until 2026-12-15: the same result at about 0.3 of the
   price and 1.75 times the wall time. Use Astra at `low` when the wait matters.
 - What this does not show: which model is better on hard work. No task
   failed in either arm, and each ran once.

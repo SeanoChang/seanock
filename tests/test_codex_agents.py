@@ -26,7 +26,7 @@ CODEX = REPO / "config" / "codex"
 CLAUDE_AGENTS = REPO / "config" / "claude" / "agents"
 
 ROLES = ["builder", "verifier", "adversary"]
-MODELS = {"gpt-6.2-astra", "gpt-6.2-sol"}
+MODELS = {"gpt-6.3-astra"}
 EFFORTS = {"low", "medium", "high"}
 
 # role -> phrases its instructions must keep
@@ -107,17 +107,40 @@ def test_a_reviewer_reports_and_never_writes_the_merge_gates_line(role):
     assert "<sha>" not in text and "git rev-parse HEAD" not in text
 
 
-def test_the_builder_runs_on_the_cheaper_codex_model():
-    assert agent("builder")["model"] == "gpt-6.2-sol" and agent("builder")["model_reasoning_effort"] == "high"
+def test_the_builder_runs_on_the_one_codex_model_at_medium():
+    """Every Codex role runs on GPT-6.3 Astra (the user, 2026-12-15: "for any
+    sol use cases use gpt 6.3 astra"). The builder's effort is from the runs
+    of that day: at `medium` it passed every hidden test of four build tasks."""
+    assert agent("builder")["model"] == "gpt-6.3-astra" and agent("builder")["model_reasoning_effort"] == "medium"
+
+
+def test_no_instruction_sends_work_to_a_sol_model():
+    """The rule table, the Codex rule file and the part of the `codex-exec`
+    skill that tells an agent what to do name no Sol model. The dated
+    evidence sections of the skill keep the names of the models that were
+    run: they are a record."""
+    skill = (REPO / "config" / "claude" / "skills" / "codex-exec" / "SKILL.md").read_text(encoding="utf-8")
+    assert "\n## Evidence" in skill
+    texts = {
+        "codex-exec, before Evidence": skill.split("\n## Evidence")[0],
+        "delegate": (REPO / "config" / "claude" / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8"),
+        "AGENTS.src.md": (CODEX / "AGENTS.src.md").read_text(encoding="utf-8"),
+        "AGENTS.md": (CODEX / "AGENTS.md").read_text(encoding="utf-8"),
+        "CLAUDE.md": (REPO / "config" / "claude" / "CLAUDE.md").read_text(encoding="utf-8"),
+    }
+    texts.update({f"{role}.toml": (CODEX / "agents" / f"{role}.toml").read_text(encoding="utf-8") for role in ROLES})
+    for name, text in texts.items():
+        assert not re.findall(r"\bSol\b|-sol\b", text), name
 
 
 def test_the_docs_name_the_models_that_the_role_files_hold():
     """Found by the verifier of 0.14.0: the known limits still named the builder's model of the version before."""
-    def spoken(model):                      # gpt-6.2-sol -> GPT-6.2 Sol
+    def spoken(model):                      # gpt-6.3-astra -> GPT-6.3 Astra
         family, version, name = model.split("-")
         return f"{family.upper()}-{version} {name.capitalize()}"
     limits = (REPO / "docs" / "known-limits.md").read_text(encoding="utf-8")
-    assert f"**The builder runs on {spoken(agent('builder')['model'])} at `high`.**" in limits
+    builder = agent("builder")
+    assert f"**The builder runs on {spoken(builder['model'])} at `{builder['model_reasoning_effort']}`.**" in limits
     skill = (REPO / "config" / "claude" / "skills" / "codex-exec" / "SKILL.md").read_text(encoding="utf-8")
     rules = (REPO / "config" / "claude" / "skills" / "delegate" / "SKILL.md").read_text(encoding="utf-8")
     table = [[cell.strip() for cell in line.strip("|").split("|")] for line in skill.splitlines() if line.startswith("| `")]
@@ -135,7 +158,7 @@ def test_the_docs_name_the_models_that_the_role_files_hold():
 
 def test_the_reviewers_run_on_the_strongest_codex_model():
     for role in ("verifier", "adversary"):
-        assert agent(role)["model"] == "gpt-6.2-astra" and agent(role)["model_reasoning_effort"] == "high"
+        assert agent(role)["model"] == "gpt-6.3-astra" and agent(role)["model_reasoning_effort"] == "high"
 
 
 def test_the_rules_file_names_exactly_these_agents():

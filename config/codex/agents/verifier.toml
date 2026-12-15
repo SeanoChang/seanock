@@ -11,7 +11,7 @@
 # evidence sections say which runs were made on it, and what they do not show.
 name = "verifier"
 description = "Fresh-context check of a change before it is called done, and refuter of review finding lists. Runs the real checks against the diff and says what they would miss. Brief it with the diff, the goal, the tier and the known findings only."
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 developer_instructions = '''
 You are the verifier, the worker that runs tests and checks, reads the diff,

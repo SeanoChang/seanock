@@ -25,7 +25,7 @@ answers the question.
 
 ## Rules
 
-- **Match exact versions.** `gpt-6-sol` and `gpt-6.1-sol` are different
+- **Match exact versions.** `gpt-6-astra` and `gpt-6.3-astra` are different
   models; so are `v3` and `v3.1` of an SDK. Check the version on every figure
   before you use it.
 - **Match settings.** Compare models only at the same effort level and
