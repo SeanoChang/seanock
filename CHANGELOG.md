@@ -6,6 +6,521 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.30.0 (2026-12-15)
+
+Added:
+
+- `bench/codex/`: the Codex bench is in the repo. Nine tasks, each a seed
+  repo, a brief and a hidden grader; `run.sh` runs one arm through
+  `codex-run`, `grade.py` grades a results folder. Two new hard tasks: a SQL
+  engine graded against `sqlite3` and an evaluator of Python expressions
+  graded against `eval`, each on more than 3,000 generated cases.
+- A goal brief (`delegate`, rule `delegation.goal`): for a whole piece with
+  a written contract and no check yet, the Done line reads "the contract
+  holds; write the check first". The `builder` role, for Claude and for
+  Codex, says what that means: write tests from the contract, see them
+  fail, build until they pass, give the command under Evidence. Tier 0 and
+  1 only.
+
+Changed:
+
+- `codex-exec`: a task with a contract and no check is no longer "not ready
+  for Codex"; it goes as a goal brief. The evidence section has the runs of
+  the goal brief at three efforts and of the two hard tasks.
+
+Why: the tasks and graders of the bench were in a session's scratch folder,
+so no later session could repeat a run. GPT-6.3 Astra built a three-module
+package from its docstrings at every effort, tests first, so a brief need
+not wait for the lead to write the check.
+
+## 0.29.0 (2026-12-15)
+
+Added:
+
+- `codex-run --resume <thread id> --worktree <dir>`: a fix round. It sends
+  one more instruction to the thread of an earlier run, in the worktree of
+  that run, with the file check and `--allow` for the round. It starts only
+  when Codex's own record shows the thread in that worktree with a sandbox.
+- `codex-run --reply builder|review`: Codex answers in a JSON schema.
+  `reply.schema.json` holds the five parts of a builder's report,
+  `findings.schema.json` a verdict and a list of findings.
+- After a run `codex-run` prints the id of the thread that the log names
+  (`codex-run: thread <id>`). The codex args of a fix round are held to
+  three options and the instruction.
+- When a run with a role ends before its thread starts, `codex-run` says
+  where to look: the role's settings go to Codex in a form it calls
+  deprecated.
+- A live test of the real Codex, run with `CODEX_LIVE=1`.
+
+Fixed:
+
+- `codex-run` hung when a run put a pipe in the place of its log: the watch
+  loop opened the log to read its size. It reads the size with no open now.
+- `codex-run` emptied the file behind a link that was at the path of its
+  log, and waited for ever on a pipe there. It makes its log itself now: a
+  link, a pipe or a folder at the path of `--log` ends with 2, and a plain
+  file is removed and made again.
+- A `codex-run` file that changes during a run (an edit, a branch switch) no
+  longer breaks that run: the script is one function, read in full first.
+
+Changed:
+
+- `codex-exec`: the builder example asks for the JSON reply and no longer
+  passes `--ephemeral`. A failed check is followed by one fix round on the
+  same thread, then the task goes back to Claude.
+- `codex-run --log` no longer takes a path that holds a link. Before, the
+  events went to the file that the link led to.
+
+Why: a second run after a failed check started from nothing and read the
+code again. A resumed round kept the context and took 30 seconds in the run
+of 2026-12-15, but `codex-run` could not check its files.
+
+## 0.28.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.mindmap(el, { nodes, links, look, layout, labels,
+  depth, legend, walk, onFocus })`, a mind map whose lines say why. The
+  root holds the one fact, each group has a hue and a letter badge, each
+  leaf has a number, and every link is a labelled line: the word of the
+  relation, the reason, and the condition. A click on a node or a label
+  lights its path, dims the rest and fills a detail card; Prev, Next and
+  the arrow keys walk the chain. Three looks (doodle, hand, clean), two
+  layouts (to the right, two-sided), full or one-word labels, and all
+  nodes or the groups only. The layout is a pure function from measured
+  sizes to boxes, and `check()` reports any overlap, any box outside the
+  map and the smallest font.
+- `SKILL.md`: a row in "Pick the representation" and the kit reference.
+
+## 0.27.0 (2026-12-15)
+
+Changed:
+
+- Every Codex role runs on `gpt-6.3-astra`: the `builder` at `medium`, the
+  `verifier` and the `adversary` at `high`. The builder ran on `gpt-6.2-sol`
+  at `high`, and the reviewers on the Astra of before.
+- The rule table of the `delegate` skill has one Codex row, GPT-6.3 Astra,
+  for checkable execution and for a second review. The Codex rule file and
+  the `codex-exec` skill name that model and no other Codex model. A batch
+  of mechanical items runs on it at `low`.
+- `codex-exec`: the step "after two failures on Sol, run Astra once" is
+  gone. The builder runs at `high` for tier 2 work and for the one retry
+  after a failed check.
+- `tests/test_codex_agents.py` fails when a rule, a role file or the
+  instructions of `codex-exec` name a Sol model.
+
+Added:
+
+- `codex-exec`: a section "Evidence (2026-12-15, GPT-6.3 Astra)". Four
+  build tasks and one review task, each graded by tests the model never saw,
+  on GPT-6.3 Astra at three efforts, GPT-6.2 Sol, GPT-6.1 Sol and GPT-6
+  Astra. It also records three facts about `codex exec`: a brief with no Done
+  line is returned, `--output-schema` works, and `codex exec resume` keeps
+  the context.
+
+Why: GPT-6.3 Astra came out on 2026-12-11, and the user's words of
+2026-12-15 are "for any sol use cases use gpt 6.3 astra". On the build tasks
+it passed every hidden test at `medium`, in 0.28 of the time of GPT-6.2 Sol
+at `high`, for about 1.2 times the plan credits. On the review task it found
+seven of seven seeded defects with no false finding.
+
+## 0.26.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.strip(el, { rows, cached, label, each, hues })`,
+  a walk as a strip of blocks. Under the name of each stop sit the blocks
+  that the walk touches there, read left to right. A block costs one read
+  the first time and none when it is in the cache; the kit counts, so the
+  page gives no numbers. At rest the whole walk and its count show. Play
+  replays it one block at a time, and pointing at a block, or focusing it,
+  says why it is there. The kind of a block is written in it, and a block
+  in the cache is dashed and says "cached", so no state depends on colour.
+  It returns `{ play(), stop(), show(i), reads, cells }`.
+- `SKILL.md`: the rule that a mechanism that is not code is a strip or a
+  board, never pseudocode; a row in "Pick the representation"; the kit
+  reference; one more form under "Do not repeat".
+
+Fixed:
+
+- `SKILL.md` said that `Kit.quiz` is for Learn only. It is for Learn and
+  Study.
+
+## 0.25.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: the Study format (`va:format` `study`), a review page
+  for an exam or a course. `templates/study.src.html` is the starting page
+  and `references/study.md` says how to write one: a section for each
+  lecture that opens with its words and then ruled rows, a table to compare,
+  a gap list by risk, and a quiz at the end. Every section sets `data-kind`
+  and `data-hue` for the contents bar.
+- Two parts in `claude.css`. `dl.halves` in a `.note` puts the terms two by
+  two when the note is 900 px or wider ("Words first"). `dl.rows.gaps` is
+  the gap list: the name and its evidence on the left, what to study on the
+  right, under a `p.group-head` with a meter of three cells and the level in
+  words.
+- `render_check.py`: `study` is a format. A study page with no quiz is an
+  error (`study-no-question`). It keeps the math rules of a Learn page, may
+  open with a note or rows, and needs no check in each section. On a quick,
+  guide, learn or study page, three or more text cards in one row get a
+  warning (`card-row`), in the browser pass.
+- `SKILL.md`: Study in both format tables and in the lint list.
+
+## 0.24.0 (2026-12-15)
+
+Added:
+
+- A workflow, `.github/workflows/pr-text.yml`, reads the title, the
+  description and the message of each commit of a pull request. It fails
+  when a line is an agent's footer or trailer: a co-author or session
+  trailer, a "generated by" line, the marker comment and the "requested by"
+  line that a project thread adds, or a link to a session. It runs again when
+  the title or the description changes.
+- `.github/scripts/pr_text_check.py`, the script of that workflow. It ends
+  with 2, not with 0, when a text could not be read.
+- `.claude/settings.json` in the repo, with the `attribution` key of the
+  settings template. A session in the cloud reads this file and not the
+  user's own settings.
+
+Changed:
+
+- The forms of attribution are written once, in the script.
+  `tests/test_attribution.py` reads them from there. Three forms are new: the
+  marker comment, the "requested by" line and the "generated by" line.
+
+Why: the settings key stops these lines on the user's machine only. On
+2026-12-15 three open pull requests that cloud sessions had made carried
+them.
+
+## 0.23.0 (2026-12-15)
+
+Changed:
+
+- `visual-artifacts`: a docs page (`Kit.docs`) is one column. Every block in
+  a section has the same width: 780 px centred in narrow mode, the whole room
+  beside the sidebar in wide mode. The reader switches with Narrow / Wide at
+  the foot of the sidebar, and the choice is kept (`va-width`). A block has
+  no width of its own, because `.doc-page` sets `--measure`, `--wide` and
+  `--measure-math` to `none`.
+- The contents bar. The outline of the section on screen (its `h2`, `h3`,
+  figure and "Go deeper" titles and any `[data-toc]` label) opens under its
+  sidebar link, indented, two depths at most, and the heading on screen is
+  marked. The right "In this section" rail is removed; `aside.docs-rail` in
+  an older page is emptied and hidden. On a `.doc-page`, `data-kind` sets
+  the icon of its link (`questions`, `table`, `plan`, `words`, `gaps`,
+  `lecture`, `steps`, `map`) and `data-hue` its colour; the current link
+  takes the fill of that hue. `docs()` also returns `refresh()`.
+- The guide, learn and plan templates no longer hold `aside.docs-rail`.
+- A section that holds a `.trace` no longer has a width of its own; it
+  follows the column like every other section.
+- The sidebar is a scroll view inside the window in both of its forms. The
+  phone drawer now has the height of the window and scrolls (it took the
+  height of its content, which the outline can make longer than the
+  window), and it opens with the marked line on screen.
+- `SKILL.md`, `references/learn.md` and `references/guide.md`: the outline
+  as the one exception to "No staircases", the current link in the hue of
+  its section, and the rule "One column, two widths".
+
+Fixed:
+
+- `Kit.quiz`: a root with no id gets one, so two quizzes on a page do not
+  share ids; a `mark` that is not a string no longer throws; focus moves to
+  the verdict after Check; each card has a `data-toc` label, so the outline
+  of a docs page lists the questions. In wide mode short options sit two by
+  two.
+
+## 0.22.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.quiz(root, { questions })`, review questions that
+  are hard to guess. Each question is a bordered card in the hue of its
+  topic, with one box for each option. The reader picks an option and says
+  how sure they are on a scale of four cells, then checks. After the check
+  each option says what it is, with an icon and words: the true option, and
+  under every wrong option the belief that leads to it. A verdict gives the
+  rule. A miss, and a right answer below "fairly sure", go to a redo list
+  under the questions; the miss the reader was most sure of comes first.
+  `redo()` and `state()` give the page the same data, and each check fires
+  `va:quiz`.
+- `render_check.py` reads the questions of a quiz from the rendered page. A
+  wrong option with no belief or no reason is an error (`option-no-belief`),
+  and so is a question without exactly one true option, or whose true option
+  has no reason (`quiz-answer`). The warnings `options-uneven` and
+  `answer-position` now cover a quiz too. A guide or quick page that holds a
+  quiz gets `format-question`.
+- `SKILL.md`: the rules for writing the options of a question, a row in
+  "Pick the representation", the kit reference, and two more forms under
+  "Do not repeat".
+- The source is the sample page that Sean judged on 2026-12-14 and
+  2026-12-15: "MCs are a bit too easy to guess", "i still want borders
+  wrapped sometimes", and the confidence choice "can be like scale".
+
+## 0.21.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: six topic hues (blue, orange, teal, yellow, slate,
+  violet). `data-hue` on a section, a block or a `tbody` gives everything
+  inside a fill, a line and an ink. A block with no hue is neutral. Text in
+  the ink of a hue passes 4.5:1 on its fill and on the page, in light and
+  dark; a test holds that.
+- `visual-artifacts`: the marker. `mark` is a highlighter band under bold
+  text, for the few words that carry the point.
+- `visual-artifacts`: `.note`, a tinted block with a full outline, for
+  traps, the words to know and an answer.
+- `visual-artifacts`: the method of an API route in inline code takes its
+  own colour (GET blue, POST teal, PUT yellow, PATCH violet, DELETE
+  orange). `Kit.init` wraps it; code in a block is not touched.
+- `visual-artifacts`: `.rows` and `.rows.terms`, ruled rows with a label
+  column, for an opener (problem, parts, cost), a list of terms and a list
+  of gaps. `.cells` and `.group-head` draw a level meter over a group.
+
+Changed:
+
+- `visual-artifacts`: a table sits in one bordered box with one rule, under
+  its heads. Every second row has a band, and so has the row under the
+  pointer. The text is 17 px, up from 14 px. `tr.grp` heads a group,
+  `td.quiet` is a quiet column, `.dense` keeps the small size for many
+  columns of data, and `.fold` turns each row into a labelled block on a
+  phone. The label of a cell is the head of its real column, also where a
+  cell spans columns or rows or the head has two rows; a test compares the
+  labels of 120 random tables with the browser's own table layout.
+- `visual-artifacts`: the chosen option of a decision record has the tint
+  of a key idea and a bar. Its grey fill was the fill of a band and of a
+  hovered row.
+- `visual-artifacts`: the toned callouts (`.key`, `.info`, `.warn`) have a
+  fill and a full outline, as a note has.
+- `SKILL.md` names the two colour sets (data series and topic hues), has a
+  "Blocks" section with the markup of each block, and lists five more forms
+  under "Do not repeat".
+- The source is a sample page that Sean judged part by part on 2026-12-14
+  and 2026-12-15. He found the old pages hard to study from: too little
+  colour, prose in small table cells, three text cards in a row, and a trap
+  list that read as a footnote.
+
+## 0.20.0 (2026-12-09)
+
+Changed:
+
+- `verifier.md` and `adversary.md`: for each Important finding, the report
+  names the bug class and says where else that cause can occur, the places
+  checked and the places not checked. The Codex forms of both carry the
+  same text.
+- `review-merge`: a fix is a change of its own. It gets the test that fails
+  first, a search for the cause in other places, and its own check, before
+  the reviewer is resumed.
+- `delegate`: the `Files:` line of a brief names also the tests, the
+  checkers and the built files that the change must update.
+- The source is one month of transcripts: about half of the Important
+  findings of failed re-checks were defects that a fix brought in, and 11 of
+  16 builder reports that ended partial or blocked stopped at a file the
+  brief did not name. Both new rules are lines that only Claude loads.
+
+## 0.19.0 (2026-12-09)
+
+Changed:
+
+- The rules for review rounds, pull requests and merges, and the rules for
+  delegation, load on demand. They moved, word for word, from `CLAUDE.md`
+  to two skills: `review-merge` and `delegate`. `CLAUDE.md` keeps the tier
+  table and one line for each skill that says when to load it. A session
+  now loads 10,138 characters of global rules, where it loaded 16,428.
+- Run `./install.sh` after this version is checked out. It links the two new
+  skills into `~/.claude/skills/`. Without the links, `CLAUDE.md` names two
+  skills that a session cannot load, and only the merge gate checks a merge.
+- Six rules that stayed got a short reason: why the outcome is restated, why
+  work goes on between checkpoints, why the design gate comes first, why a
+  stub is not allowed, why only outer boundaries are mocked, and why a
+  refuter reads each finding. Five of them are lines that only Claude loads
+  (`<rule>.why`), so the Codex file did not grow.
+- The Codex file `AGENTS.md` still holds every rule, each word for word as
+  before. The build reads the rules from three files now, and stops when a
+  name is in two of them.
+- Decision 0009 records the move and replaces decision 0001.
+
+Fixed:
+
+- The build reads a skill's frontmatter as Claude Code does: the block ends
+  at the first `---` after line 1. A skill file where that is not a line of
+  its own stops the build, and a test holds the same for every skill.
+
+Added:
+
+- Three live tests (`RULES_ON_DEMAND_LIVE=1`, off by default): a session
+  that is asked to merge loads `review-merge` before it writes the steps,
+  a session that is asked to hand work over loads `delegate` before it
+  writes the brief, and a control with no skills writes neither.
+
+## 0.18.0 (2026-12-09)
+
+Added:
+
+- `review-checks.py`, one command that runs the floor guard and the comment
+  check and ends with one line: `review-checks: floor=<status>
+  comments=<status> sha=<commit>`. A status is `clean`, `hits`, `not-run`, or
+  for the comment check `no-base`. A result needs the exit code of a check
+  and the check's own last line. The command exits 2 when a check did not
+  run, and 0 otherwise: a hit is for a reviewer to judge.
+- CI runs the command on each pull request, through
+  `.github/scripts/review_checks_ci.sh`, with the three scripts of the base
+  branch, so a pull request cannot change the check that reads it. The job
+  fails when a check did not run. Hits show in the log and in the run
+  summary. The checkout now fetches the whole history, for the base branch.
+
+Changed:
+
+- `verifier.md`: steps 8 and 9 (40 lines on how to run two scripts and read
+  an exit code and a last line for each) are one step 8 of 29 lines. The
+  verifier runs `review-checks.py` and reads its last line. What each status
+  means for the verdict did not change: no floor guard result is unverified,
+  a comment hit is advice, and only the goal explains a floor hit.
+- Run `./install.sh` after this version is checked out. It links the new
+  `review-checks.py` into `~/.claude/hooks/`. Without the link the verifier
+  finds no such file, and every verdict is unverified.
+
+## 0.17.0 (2026-12-09)
+
+Fixed:
+
+- The settings template saves an effort level for Fable 5.2 (`high`, as the
+  model table in `CLAUDE.md` says). It had an entry for Fable 5.1 only, and an
+  entry for another version does not apply. The top-level `effortLevel` is no
+  fallback either: in the user settings file Claude Code ignores it for the
+  5.5 models and Fable 5.2. So a fresh install ran a Fable 5.2 session at the
+  model's own default, `medium`.
+
+Added:
+
+- `tests/test_settings_models.py`: each model that can lead a session has
+  the effort level of the model table in the template, the default model for
+  subagents is Sonnet, and the template does not force that default over the
+  `model` of a worker file.
+
+## 0.16.0 (2026-11-20)
+
+Added:
+
+- Two hooks for the `unattended` skill, as one command of its script:
+  `contract.py hook --event stop|permission`. The settings template starts
+  them for each stop and each permission prompt. They act only for a
+  session with an open run.
+- **Stop.** A stop is refused with the next task while tasks are left and
+  the time is not up. With no task left, or at the time limit, one stop is
+  refused so that the session closes the run. A stop passes when a wake-up
+  is scheduled. After three refusals with no log line of the session
+  between them, the hook writes `released` and lets the session stop.
+- **Permission prompt.** While the run is open, a permission prompt is
+  denied, for every tool, with a message that tells the session to log the
+  step as skipped. So a command of a task that `preflight` wrongly called
+  `allowed` is denied at its prompt, and does not hold the session all
+  night. One kind of prompt is left as it is: one for a shell command that
+  starts this script (`python3 [-I] <the script> ...`), or a session could
+  not close its run. Such a prompt still waits for the user.
+- The report of `close` names each prompt that was denied and says when
+  the session was let go.
+
+Changed:
+
+- `preflight` judges what a session types of the script when the user may
+  be gone (`start`, `status`, `log`, `close`) with the commands of the
+  plan, because a prompt for it is not denied by the hook and would stop a
+  run. It reads from the plan how the session starts the script. For
+  `start`, `log` and `close` it judges no list of lines: the line is
+  `allowed` only when one allow rule covers every command that starts so,
+  and no deny or ask rule can cover one of them by the fixed text that the
+  rule begins with. A deny or ask rule that holds for a line only by the
+  words of its text is not seen. The skill text names the rule to add.
+  These lines are a best effort, as every line of `preflight`.
+
+A hook does not fail: on a fault it prints nothing and ends with exit 0,
+and Claude Code does what it does with no hook.
+
+Three more live tests (`UNATTENDED_LIVE=1`, not in CI): a real prompt that
+the hook denies, a session that stops after the first task with no hooks,
+and the same session with the hooks, which is sent back and finishes.
+
+## 0.15.0 (2026-11-17)
+
+Added:
+
+- The `unattended` skill, for a plan that runs while the user is away.
+  Before the user leaves, the session asks every approval in one dialog and
+  writes a contract: the tasks with their checks, the approvals as the user
+  gave them, and a time limit (8 hours when none is named). During the run
+  it logs each task that is done, each step that is blocked with what it
+  needs from the user, and each decision. It does not wait for the user. At
+  the end, `close` builds the report (Blocked on me, Changed, Found) from
+  the log.
+- `contract.py`, the script of the skill: `preflight`, `start`, `log`,
+  `status`, `close` and `prune`. A run belongs to a session, and its two
+  files are in `~/.claude/unattended/<session>/<start time>/`. Nothing is
+  written into a project. The contract is written one time and the log only
+  grows; the state of a task is read from the log.
+- `preflight` names each shell command of the plan that an allow rule of
+  the settings does not cover, by the wildcard rules of the Claude Code
+  permissions page. Only `allowed` is a pass. A rule that allows is read
+  narrowly and a rule that stops (deny, ask) widely, and a command that is
+  not plain words (one with a quote, an operator, a wildcard or a variable)
+  is `unsure`, so that a doubt does not end as `allowed`. It is advice,
+  and a best effort: Claude Code has checks that no rule overrides, and it
+  reads some rules more widely than this script. So it can still ask for a
+  command that `preflight` calls `allowed`, or refuse it.
+- `start` removes runs that ended more than 14 days ago, and `prune` does
+  the same on request. A run is taken out of its session in one step, so a
+  command that reads at the same time sees the whole run or no run.
+
+A live test (`UNATTENDED_LIVE=1`, not in CI) gives a session three tasks, of
+which the second needs a command that is not allowed. It passes when the
+log holds the first and the third as done and the second as skipped with
+what it needs, the run is closed, and the report names the blocked step.
+
+Not in this version: a Stop hook that keeps a run going while tasks are
+left. It is the next pull request.
+
+## 0.14.0 (2026-11-17)
+
+Changed:
+
+- The Codex roles run on the GPT-6.2 models: `builder` on `gpt-6.2-sol`,
+  `verifier` and `adversary` on `gpt-6.2-astra`, each at `high` as before.
+  The model table of `CLAUDE.md`, the Codex model table and the
+  `codex-exec` skill name the new models.
+- `codex-exec`: a new evidence section with four runs of 2026-11-17. On one
+  builder brief `gpt-6.2-sol` and `gpt-6.1-sol` gave the same result (68 of
+  68 hidden tests, one file changed, the blocker reported). On one
+  adversary brief with known faults `gpt-6.2-astra` reported 13 findings,
+  all real by an Opus refuter, against 6 for `gpt-6-astra`.
+
+Not changed: which work goes to which model, and the ranking. One run per
+model on two tasks does not move either.
+
+## 0.13.0 (2026-11-17)
+
+Changed:
+
+- `visual-artifacts`: a name in capitals right before `(` is a function and
+  shows blue, as other function names do: `BFS(G, s)`, `COUNT(*)`, a C
+  macro. In pseudocode the name may have hyphens, so each part of
+  `MERGE-SORT(A, p, r)` is blue. Capitals with no `(` stay orange (`NIL`,
+  `INFINITY`, `LW`). In 0.12.0 a procedure in capitals showed orange, as a
+  constant, and `READ(x)` was the example of that; it is blue now.
+
+Fixed:
+
+- Pseudocode: a line of prose got keyword colour on its small words (`add v
+  to the set of visited nodes` had `to`, `set` and `of` in purple). `each`,
+  `in`, `of`, `to`, `downto`, `by`, `from`, `step`, `and`, `or`, `not` and
+  `is` are now keywords only after another keyword on the line, and `let`,
+  `set`, `end`, `begin`, `loop`, `repeat`, `do` and `then` only as the
+  first word of a line (`do` and `then` also after a keyword).
+- Go: a short name in capitals (`ID`, `URL`, `DB`) showed orange as a
+  constant. Go writes fields and types this way, so there a name in
+  capitals is a constant only with four letters or more, or an underscore
+  (`SIGTERM`, `O_RDONLY`).
+
 ## 0.12.0 (2026-11-17)
 
 Changed:

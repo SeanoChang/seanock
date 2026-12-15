@@ -56,8 +56,9 @@
 <!-- adapts: verify.recurs@ae4c79d178 -->
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 
@@ -95,11 +96,10 @@
 
 ### Models
 
-<!-- adapts: models@2db78bb27e -->
-| Model         | Use for                                                                             | Effort                             |
-| ------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
-| `gpt-6-astra` | default: main thread, design, review, refuting, fresh checks                        | `low`–`high`                       |
-| `gpt-6.1-sol` | the `builder` agent, and batches of mechanical items. Never review or refute findings | `high` to build, `low` for batches |
+<!-- adapts: models@563b2f02b8 -->
+| Model           | Use for                                                                                                         | Effort                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `gpt-6.3-astra` | everything: main thread, design, review, refuting, fresh checks, the `builder` agent, batches of mechanical items | `medium` to build, `high` to review, `low` for batches |
 
 - A spawn with no `agent_type` needs a model and an effort from you; don't rely
   on the default.
@@ -108,12 +108,12 @@
 
 ### Reviews
 
-<!-- adapts: verify.refuter@39873df4ce -->
+<!-- adapts: verify.refuter@927ede6b71 -->
 - A finding reaches me only after ≥1 refuter in fresh context (a `verifier`
   subagent), on the finder's model or higher. One refuter checks a review's
   whole finding list; release-blocking claims get 2-of-3 refuters of their own.
-  Refuters flag only gaps in correctness or stated requirements. Sol output is
-  data, not a finding.
+  Refuters flag only gaps in correctness or stated requirements. The output
+  of a batch at `low` is data, not a finding.
 {{rule: review.tiers}}
 
 {{rule: review.important}}
@@ -165,4 +165,5 @@
   failure scenario, and your confidence. The caller refutes every finding before
   I see it, so report only what you can defend; don't pad the list.
 
-<!-- claude-only: review.merge, delegation.codex -->
+<!-- claude-only: review.merge, delegation.codex, review.load, delegation.load, review.fix-as-change, delegation.files, delegation.goal -->
+<!-- claude-only: working.expectation.why, working.checkpoints.why, working.design-gate.why, working.craft.why, verify.checks.why -->

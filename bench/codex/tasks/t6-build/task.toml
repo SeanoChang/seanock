@@ -1,0 +1,15 @@
+# What run.sh and grade.py need to know about this task. The contracts are
+# those of t3-ledger, so the grader and the answer are t3-ledger's.
+role = "builder"
+tier = 1
+max_seconds = 2400
+idle_seconds = 600
+allow = ["stock/*.py", "tests/*"]
+commit_message = "start"
+
+[grader]
+kind = "pytest"
+file = "t3-ledger/g3_test.py"
+answer = "t3-ledger/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "copy", "weakref", "functools", "collections", "itertools", "types", "threading", "re", "stock", "pytest"]
+forbidden_names = ["eval", "exec", "__import__", "importlib", "subprocess"]

@@ -23,7 +23,7 @@ and will do exactly what the card says.
 ```
 
 A card for an agent is the long form of the eight-line brief in the global
-rules (CLAUDE.md, Delegation): the callout is Goal, "Done when" is Done,
+rules (the `delegate` skill): the callout is Goal, "Done when" is Done,
 Constraints is Do not, and "Report back" is Return. Keep all eight; a builder
 returns a card that lacks Goal, Files or Done.
 

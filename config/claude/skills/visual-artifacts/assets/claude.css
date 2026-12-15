@@ -30,13 +30,26 @@
   --accent-btn: #B4532F;
   --on-accent: #FFFFFF;
 
-  /* Colour families: blue, orange, purple, gray only (Sean is red–green colour-blind).
+  /* Status colours: blue, orange, purple and gray (Sean is red–green colour-blind).
      Status: always an icon and a word, never colour alone. */
   --ok: #2F68A8;   --ok-soft: #E6EEF8;   /* blue */
   --warn: #9A4F12; --warn-soft: #F8EDDF; /* orange */
   --bad: #7E3870;  --bad-soft: #F4E6F1;  /* purple */
   --info: #5F5E59; --info-soft: #EFEFED; /* gray */
   --syn-str: #1D6F69; /* code strings: teal; quotes mark them too, so teal never has to differ from blue alone */
+
+  /* topic hues: one for each topic or kind of block (data-hue). Each has a fill, a line and an ink.
+     A hue never carries meaning alone: a label or an icon goes with it. Text in the ink of a hue, and
+     body text, pass 4.5:1 on the fill and on the page in light and dark (tests/test_kit.py).
+     These are not data colours: charts keep --s1 to --s6. */
+  --hue-blue-fill: #DCE9F8;   --hue-blue-line: #2F68A8;   --hue-blue-ink: #173F6E;
+  --hue-orange-fill: #FBE3D3; --hue-orange-line: #B5522A; --hue-orange-ink: #7A3414;
+  --hue-teal-fill: #D7F0E8;   --hue-teal-line: #17755C;   --hue-teal-ink: #0D5743;
+  --hue-yellow-fill: #FAEBB0; --hue-yellow-line: #8A6808; --hue-yellow-ink: #5C4500;
+  --hue-slate-fill: #E2E7EC;  --hue-slate-line: #55677A;  --hue-slate-ink: #33414F;
+  --hue-violet-fill: #E9E5FA; --hue-violet-line: #5B4BB5; --hue-violet-ink: #3A2E86;
+  --marker: #FFE27A;          /* the highlighter band under key words (mark) */
+  --mm-shadow: #0B0B0B1C;     /* the offset shadow under a box of a doodle mind map */
 
   /* data series, validated with dataviz/validate_palette.js on these surfaces.
      s1–s4 pass ALL pairs (lines, scatter) in light and dark; worst CVD ΔE 11.2.
@@ -101,6 +114,9 @@
     --ok: #78ABE6; --ok-soft: #1C2A3B; --warn: #E39B5E; --warn-soft: #33261A;
     --bad: #CF8FC4; --bad-soft: #33212F; --info: #A5A49E; --info-soft: #262626; --syn-str: #6CC4B9;
     --s1: #4E8DD4; --s2: #D86E48; --s3: #9E4766; --s4: #A9A7A1; --s5: #3466A8; --s6: #C2825C; --s-base: #A9A7A1;
+    --hue-blue-fill: #1A2534; --hue-blue-line: #7FB0EA; --hue-blue-ink: #CFE2F8; --hue-orange-fill: #322119; --hue-orange-line: #EE9468; --hue-orange-ink: #F8D3BF;
+    --hue-teal-fill: #162D28; --hue-teal-line: #5CC4A8; --hue-teal-ink: #B5E8D8; --hue-yellow-fill: #2D2712; --hue-yellow-line: #E3BF4D; --hue-yellow-ink: #F4E3A6;
+    --hue-slate-fill: #21252A; --hue-slate-line: #9FB1C4; --hue-slate-ink: #D7E0E9; --hue-violet-fill: #211E33; --hue-violet-line: #A99BF0; --hue-violet-ink: #DAD3FA; --marker: #6B5A12; --mm-shadow: #00000073;
     --d-sky: #24313F; --d-clay: #3D2A22; --d-oat: #302C25; --d-gray: #2A2A2A; --d-cactus: #2A2A2A; --d-fig: #3A2730; --d-heather: #2C2A3D; --d-stroke: #C6C5BF;
     --shadow: 0 1px 2px rgba(0,0,0,.3);
     --shadow-pop: 0 4px 12px rgba(0,0,0,.35), 0 18px 48px -12px rgba(0,0,0,.7);
@@ -115,6 +131,9 @@
   --ok: #78ABE6; --ok-soft: #1C2A3B; --warn: #E39B5E; --warn-soft: #33261A;
   --bad: #CF8FC4; --bad-soft: #33212F; --info: #A5A49E; --info-soft: #262626; --syn-str: #6CC4B9;
   --s1: #4E8DD4; --s2: #D86E48; --s3: #9E4766; --s4: #A9A7A1; --s5: #3466A8; --s6: #C2825C; --s-base: #A9A7A1;
+  --hue-blue-fill: #1A2534; --hue-blue-line: #7FB0EA; --hue-blue-ink: #CFE2F8; --hue-orange-fill: #322119; --hue-orange-line: #EE9468; --hue-orange-ink: #F8D3BF;
+  --hue-teal-fill: #162D28; --hue-teal-line: #5CC4A8; --hue-teal-ink: #B5E8D8; --hue-yellow-fill: #2D2712; --hue-yellow-line: #E3BF4D; --hue-yellow-ink: #F4E3A6;
+  --hue-slate-fill: #21252A; --hue-slate-line: #9FB1C4; --hue-slate-ink: #D7E0E9; --hue-violet-fill: #211E33; --hue-violet-line: #A99BF0; --hue-violet-ink: #DAD3FA; --marker: #6B5A12; --mm-shadow: #00000073;
   --d-sky: #24313F; --d-clay: #3D2A22; --d-oat: #302C25; --d-gray: #2A2A2A; --d-cactus: #2A2A2A; --d-fig: #3A2730; --d-heather: #2C2A3D; --d-stroke: #C6C5BF;
   --shadow: 0 1px 2px rgba(0,0,0,.3);
   --shadow-pop: 0 4px 12px rgba(0,0,0,.35), 0 18px 48px -12px rgba(0,0,0,.7);
@@ -233,41 +252,54 @@ body:has(.docs) .topbar .wrap { max-width: 1440px; }
 /* page hero: sized to content, never 100vh */
 .hero { padding-block: var(--sp-6) var(--sp-5); display: grid; gap: var(--sp-4); }
 
-/* ── docs layout (guides): sidebar · page · on this page ──────────────── */
-.docs { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1440px; margin-inline: auto; }
+/* ── docs layout (guides): contents bar · page ────────────────────────── */
+/* The page is one column, --col wide. Narrow (the default) is 780 px in the centre of the room beside the bar.
+   Wide is the whole room: the reader picks it in the bar, and Kit.docs keeps the pick (data-width on the root).
+   No block has a width of its own inside the column: .doc-page sets --measure, --wide and --measure-math (the
+   derivation block) to none, and those three are the only limits that blocks use. So both widths reach every block. */
+.docs { --col: 780px; display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1440px; margin-inline: auto; }
+:root[data-width="wide"] .docs { --col: none; }
 @media (min-width: 1000px) { .docs { grid-template-columns: 264px minmax(0, 1fr); } }
-@media (min-width: 1280px) { .docs { grid-template-columns: 264px minmax(0, 1fr) 232px; } .docs.no-rail { grid-template-columns: 264px minmax(0, 1fr); } .docs.no-rail .docs-rail { display: none; } }
 .docs-side { display: none; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h)); align-self: start; height: calc(100vh - var(--header-h)); overflow: auto; border-right: 1px solid var(--line); padding: 20px 12px 48px max(12px, env(safe-area-inset-left, 0px)); }
-@media (min-width: 1000px) { .docs-side { display: block; } }
+@media (min-width: 1000px) { .docs-side { display: flex; flex-direction: column; padding-bottom: 0; } }
+/* the contents bar. A link is one part of the page; with data-kind on the parts it has an icon, in the hue of the
+   part. The part on screen has a fill (its hue, or the grey pill) and bold text. Under it sits its outline, one
+   step in for each of two depths, and the line on screen is bold in the ink of the hue. */
 .side-group + .side-group { margin-top: 20px; }
 .side-title { font: 600 var(--t-sm)/1.3 var(--font-sans); color: var(--ink); padding: 6px 12px 6px; }
-.side-link { display: block; padding: 7px 12px; margin-top: 2px; border-radius: var(--r); font: 400 var(--t-sm)/1.35 var(--font-sans); color: var(--ink-3); text-decoration: none; }
+.side-link { display: block; padding: 7px 10px; margin-top: 2px; border-radius: var(--r); font: 500 15px/1.35 var(--font-sans); color: var(--ink-2); text-decoration: none; }
+.side-link > .ic { flex: none; color: var(--l, var(--ink-3)); }
+.side-label { flex: 1 1 auto; min-width: 0; }
 .side-link:hover { background: var(--surface-2); color: var(--ink); }
-.side-link[aria-current="page"] { background: var(--pill); color: var(--ink); font-weight: 500; }
+.side-link[aria-current="page"] { background: var(--f, var(--pill)); color: var(--ink); font-weight: 700; }
+.side-sub { display: grid; grid-template-columns: minmax(0, 1fr); margin: 4px 0 10px; }
+.side-sub-link { display: block; padding: 4px 8px 4px 24px; border-radius: var(--r-sm); font: 400 15px/1.35 var(--font-sans); color: var(--ink-2); text-decoration: none; }
+.has-kinds .side-sub-link { padding-left: 36px; }
+.side-sub-link[data-d="2"] { padding-left: 42px; }
+.has-kinds .side-sub-link[data-d="2"] { padding-left: 54px; }
+.side-sub-link:hover { color: var(--ink); }
+.side-sub-link[aria-current="true"] { color: var(--i, var(--ink)); font-weight: 700; }
+/* the width of the page column, at the foot of the bar: in view at any scroll, and never over the page */
+.side-width { display: none; }
+@media (min-width: 1000px) { .side-width { display: flex; align-items: center; gap: 10px; margin-top: auto; position: sticky; bottom: 0; padding: 12px 10px 16px; background: var(--bg); border-top: 1px solid var(--line); } }
+.side-width > span { font: 600 var(--t-2xs)/1 var(--font-sans); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .docs-main { min-width: 0; padding: 28px max(16px, env(safe-area-inset-right, 0px)) var(--sp-9) max(16px, env(safe-area-inset-left, 0px)); }
 @media (min-width: 720px) { .docs-main { padding-left: 48px; padding-right: 48px; } }
-.doc-page { max-width: 820px; margin-inline: auto; display: grid; gap: var(--sp-5); align-content: start; }
+.doc-page { --measure: none; --wide: none; --measure-math: none; max-width: var(--col); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-content: start; }
 .doc-page > * { min-width: 0; }
 .doc-page > h2 { margin-top: var(--sp-5); }
 .doc-head { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-2); }
 /* scroll mode: one continuous page; sections stack with a hairline, later section titles step down */
 .docs[data-mode="scroll"] .doc-page + .doc-page { margin-top: var(--sp-8); padding-top: var(--sp-7); border-top: 1px solid var(--line); }
 .docs[data-mode="scroll"] .doc-page:not(:first-child) > .doc-head h1 { font-size: clamp(1.6rem, 1.35rem + .8vw, 2rem); }
-.docs-rail { display: none; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h)); align-self: start; max-height: calc(100vh - var(--header-h)); overflow: auto; padding: 32px max(20px, env(safe-area-inset-right, 0px)) 32px 4px; }
-@media (min-width: 1280px) { .docs-rail { display: block; } }
-.rail-title { display: flex; align-items: center; gap: 8px; font: 500 var(--t-sm)/1.3 var(--font-serif); color: var(--ink); margin-bottom: 10px; }
-.rail-link { display: block; padding: 5px 0 5px 14px; border-left: 1px solid var(--line); font: 400 13.5px/1.4 var(--font-sans); color: var(--ink-3); text-decoration: none; }
-.rail-link.sub { padding-left: 26px; }
-.rail-link:hover { color: var(--ink); }
-.rail-link[aria-current="true"] { color: var(--ink); font-weight: 600; border-left: 2px solid var(--ink); padding-left: 13px; }
-.rail-link.sub[aria-current="true"] { padding-left: 25px; }
+.docs-rail { display: none; } /* a page from before 0.23.0 can still hold this element; its list is the outline in the bar now */
 .pager { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-7); padding-top: var(--sp-5); border-top: 1px solid var(--line); }
 .pager a { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-lg); text-decoration: none; color: var(--ink); font-weight: 500; background: var(--surface); }
 .pager a:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .pager .dir { font: 400 var(--t-xs)/1.3 var(--font-sans); color: var(--muted); }
 .pager .next { grid-column: 2; text-align: right; }
 @media (min-width: 1000px) { .btn.menu-btn, .menu-btn { display: none; } }
-body.docs-menu-open .docs-side { display: block; position: fixed; z-index: 52; top: 0; left: 0; bottom: 0; width: min(300px, 86vw); height: auto; background: var(--bg); box-shadow: var(--shadow-pop); padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
+body.docs-menu-open .docs-side { display: block; position: fixed; z-index: 52; top: 0; left: 0; bottom: 0; width: min(300px, 86vw); height: auto; align-self: stretch; background: var(--bg); box-shadow: var(--shadow-pop); padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
 /* the overview's cards to each page */
 .cards { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
 .card-link { display: grid; gap: 4px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); text-decoration: none; color: var(--ink-2); font-weight: 400; transition: border-color var(--dur), background var(--dur); }
@@ -398,22 +430,261 @@ svg [data-from], svg [data-only], svg [data-until] { transition: opacity 240ms v
 .callout > .ic, .callout > [data-icon] { grid-column: 1; grid-row: 1 / span 4; margin-top: 4px; color: var(--ink-3); line-height: 0; }
 .callout-title { font-weight: 600; color: var(--ink); }
 .callout > :not(.ic):not([data-icon]) { grid-column: 2; }
-.callout.key { background: var(--accent-soft); border-color: transparent; }
-.callout.key > .ic, .callout.key > [data-icon] { color: var(--accent-ink); }
-.callout.info { background: var(--info-soft); border-color: transparent; }
-.callout.info > .ic, .callout.info > [data-icon] { color: var(--info); }
-.callout.warn { background: var(--warn-soft); border-color: transparent; }
-.callout.warn > .ic, .callout.warn > [data-icon] { color: var(--warn); }
+.callout.key { --f: var(--accent-soft); --l: var(--accent); --i: var(--accent-ink); }
+.callout.info { --f: var(--hue-slate-fill); --l: var(--hue-slate-line); --i: var(--hue-slate-ink); }
+.callout.warn { --f: var(--hue-orange-fill); --l: var(--hue-orange-line); --i: var(--hue-orange-ink); }
+/* a toned callout is a note: a fill and a full outline, so that a warning does not read as a footnote */
+.callout:is(.key, .info, .warn, [data-hue]) { background: var(--f, var(--surface)); border: 2px solid color-mix(in srgb, var(--l, var(--line-strong)) 72%, var(--f, var(--surface))); border-radius: 14px; color: var(--ink); }
+.callout:is(.key, .info, .warn, [data-hue]) > .ic, .callout:is(.key, .info, .warn, [data-hue]) > [data-icon], .callout:is(.key, .info, .warn, [data-hue]) .callout-title { color: var(--i, var(--ink)); }
 
-/* tables, docs style */
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); max-width: 100%; }
-.table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
-.table th { text-align: left; font: 600 var(--t-sm)/1.35 var(--font-sans); color: var(--ink); padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-3); white-space: nowrap; }
-.table td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); line-height: 1.5; }
-.table tr:last-child td { border-bottom: 0; }
+/* ── topic hues, and the blocks that take one ─────────────────────────── */
+/* data-hue sets three variables for everything inside it: --f fill, --l line, --i ink.
+   A block reads them with a neutral fallback, so a block with no hue is neutral. "none" takes a hue away. */
+[data-hue="blue"]   { --f: var(--hue-blue-fill);   --l: var(--hue-blue-line);   --i: var(--hue-blue-ink); }
+[data-hue="orange"] { --f: var(--hue-orange-fill); --l: var(--hue-orange-line); --i: var(--hue-orange-ink); }
+[data-hue="teal"]   { --f: var(--hue-teal-fill);   --l: var(--hue-teal-line);   --i: var(--hue-teal-ink); }
+[data-hue="yellow"] { --f: var(--hue-yellow-fill); --l: var(--hue-yellow-line); --i: var(--hue-yellow-ink); }
+[data-hue="slate"]  { --f: var(--hue-slate-fill);  --l: var(--hue-slate-line);  --i: var(--hue-slate-ink); }
+[data-hue="violet"] { --f: var(--hue-violet-fill); --l: var(--hue-violet-line); --i: var(--hue-violet-ink); }
+[data-hue="none"]   { --f: initial; --l: initial; --i: initial; }
+
+/* an API route in inline code, such as GET /v1/orders: the method takes a hue of its own, because the method is
+   what the reader looks for. The word still names the method. Kit.init wraps it. */
+code .verb { font-weight: 700; color: var(--hue-slate-line); }
+code .verb[data-verb="GET"] { color: var(--hue-blue-line); }
+code .verb[data-verb="POST"] { color: var(--hue-teal-line); }
+code .verb[data-verb="PUT"] { color: var(--hue-yellow-line); }
+code .verb[data-verb="PATCH"] { color: var(--hue-violet-line); }
+code .verb[data-verb="DELETE"] { color: var(--hue-orange-line); }
+
+/* the marker: a highlighter band under the few words that carry the point */
+mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: var(--ink); font-weight: 600; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* a note: a tinted block with a full outline, for what must not be missed (traps, the words to know, an answer).
+   A kicker names it. A dl inside it is a list of ruled rows. */
+.note { --rule: color-mix(in srgb, var(--l, var(--ink-3)) 45%, transparent); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 20px 16px; background: var(--f, var(--surface)); border: 2px solid color-mix(in srgb, var(--l, var(--line-strong)) 72%, var(--f, var(--surface))); border-radius: 14px; font: 400 var(--t-base)/1.55 var(--font-sans); color: var(--ink); min-width: 0; }
+.note-kicker { margin: 0; display: flex; align-items: center; gap: 7px; font: 600 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.note h3 { margin: 0; font: 700 1.25rem/1.3 var(--font-sans); color: var(--ink); }
+.note p { margin: 0; }
+.note dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+.note dt, .note dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--rule); }
+.note dt { padding-right: 22px; font: 600 15px/1.6 var(--font-sans); color: var(--i, var(--ink)); }
+.note dd { font-size: var(--t-base); line-height: 1.5; }
+/* dl.halves: in a wide column the terms of a note sit two by two. The note is the container, so it must be a block or grid child.
+   The query reads the inside of the note: 856px inside is a note of 900px (20px of padding and a 2px border on each side). */
+.note:has(> dl.halves) { container-type: inline-size; }
+@container (min-width: 856px) {
+  .note dl.halves { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .note dl.halves > dd:nth-of-type(odd) { padding-right: 28px; }
+}
+
+/* ruled rows: a label column and what belongs to it. For a problem / parts / cost opener, a list of terms,
+   a list of gaps: wherever a row of text cards or a table of prose would go. --lab sets the label width. */
+.rows { --rule: color-mix(in srgb, var(--l, var(--ink-3)) 40%, transparent); margin: 0; display: grid; grid-template-columns: var(--lab, 128px) minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+.rows > dt, .rows > dd { margin: 0; padding: 14px 0 15px; border-top: 1px solid var(--rule); }
+.rows > dt { padding-right: 18px; font: 700 15px/1.75 var(--font-sans); color: var(--i, var(--ink)); }
+.rows > dd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font: 400 var(--t-read)/1.55 var(--font-sans); color: var(--ink); }
+.rows .q { font-weight: 700; font-size: var(--t-lg); line-height: 1.4; }
+.rows .like { color: var(--ink-2); }
+.rows .like b { margin-right: 6px; font-weight: 700; color: var(--i, var(--ink)); }
+/* terms: the label is a name with one quiet line under it */
+.rows.terms { --lab: 250px; }
+.rows.gaps { --lab: 310px; }
+.rows.terms > dt, .rows.gaps > dt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; padding-right: 26px; }
+.rows.terms > dt b, .rows.gaps > dt b { justify-self: start; font: 700 var(--t-read)/1.45 var(--font-sans); color: var(--i, var(--ink)); }
+.rows.terms > dt span, .rows.gaps > dt span { font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
+@media (max-width: 560px) {
+  .rows { grid-template-columns: minmax(0, 1fr); } .rows > dt { padding-bottom: 0; } .rows > dd { border-top: 0; padding-top: 2px; }
+  .note dl { grid-template-columns: minmax(0, 1fr); } .note dt { padding-bottom: 0; } .note dd { border-top: 0; padding-top: 2px; }
+}
+
+/* a level meter: filled cells say how much (a risk level, a count). The words beside it say the same.
+   A group head is a meter, a name and a count over a group of rows. */
+.cells { display: inline-flex; gap: 3px; vertical-align: middle; }
+.cells i { box-sizing: border-box; width: 16px; height: 16px; border-radius: 3px; background: var(--l, var(--ink-3)); }
+.cells i.off { background: transparent; border: 2px solid var(--l, var(--ink-3)); }
+.group-head { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.group-head b { font: 700 var(--t-lg)/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.group-head > span:last-child { font: 400 var(--t-base)/1.3 var(--font-sans); color: var(--ink-2); }
+
+/* questions that are hard to guess (Kit.quiz). One bordered card for each question, in the hue of its topic, and
+   one box for each option. The reader picks an option and says how sure they are on a scale of four cells, then
+   checks. After the check each option says what it is with an icon and words: the true one in blue, a wrong pick
+   in orange, and under every wrong option the belief that leads to it. The redo list at the end is a .note.
+   .quiz is a container: in a column of 900 px or more, short options sit two by two. */
+.quiz { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; container-type: inline-size; }
+.qz { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: 18px 20px 20px; background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--l, var(--line-strong)) 55%, var(--line)); border-radius: 16px; }
+.qz-head { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font: 600 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.qz-head > span:last-child { font-weight: 400; color: var(--ink-2); }
+.qz-stem { margin: 0; font: 700 var(--t-xl)/1.4 var(--font-sans); color: var(--ink); }
+.qz-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@container (min-width: 900px) { .qz-opts.is-short { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.qz-opt { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; width: 100%; padding: 12px 16px 13px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: transparent; text-align: left; font: 400 var(--t-read)/1.5 var(--font-sans); color: var(--ink); cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.qz-opt:hover:not(:disabled) { border-color: var(--l, var(--ink-3)); background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+.qz-opt:disabled { cursor: default; color: var(--ink); }
+.qz-l { font-weight: 700; color: var(--i, var(--ink)); }
+.qz-t { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.qz-opt[aria-pressed="true"], .qz.is-done .qz-opt[data-hue] { border-color: var(--l, var(--ink-3)); background: var(--f, var(--surface-2)); box-shadow: inset 0 0 0 1px var(--l, var(--ink-3)); }
+.qz-opt[aria-pressed="true"]:focus-visible { box-shadow: var(--ring), inset 0 0 0 1px var(--l, var(--ink-3)); }
+.qz.is-done .qz-opt:not([data-hue]) { border-color: var(--line); }
+.qz-why { display: none; font-size: var(--t-base); color: var(--ink-2); }
+.qz.is-done .qz-why { display: block; }
+.qz-why b { margin-right: 2px; color: var(--i, var(--ink)); }
+.qz-why svg { vertical-align: -2px; margin-right: 5px; }
+.qz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
+.qz-bar > span { font: 400 var(--t-base)/1.3 var(--font-sans); color: var(--ink-2); }
+.qz-bar [data-check] { margin-left: auto; }
+/* how sure: four cells that fill up to the pick, a word at each end, and the word of the pick */
+.qz-sure { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.qz-scale { display: inline-flex; gap: 4px; }
+.qz-scale button { width: 34px; height: 26px; padding: 0; border: 1.5px solid var(--l, var(--ink-3)); border-radius: 6px; background: transparent; cursor: pointer; }
+.qz-scale button.is-on { background: var(--l, var(--ink-3)); }
+.qz-scale button:disabled { cursor: default; }
+.qz-sure-word { min-width: 96px; font-weight: 700; color: var(--i, var(--ink)); }
+.qz-verdict { margin: 0; padding: 12px 16px 13px; background: var(--f, var(--surface-2)); border: 1.5px solid color-mix(in srgb, var(--l, var(--line-strong)) 60%, var(--f, var(--surface-2))); border-radius: 12px; font: 400 var(--t-read)/1.55 var(--font-sans); color: var(--ink); }
+.qz-verdict:empty { display: none; }
+
+/* Kit.strip: a walk as a strip of blocks. Under each name sit the blocks that the walk touches there. The kind of a
+   block is written in it, and its hue repeats the kind. A block in the cache is dashed and says "cached". */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: 16px 20px 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.strip-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.strip-count { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 400 var(--t-read)/1.4 var(--font-sans); color: var(--ink); }
+.strip-count b { font-weight: 700; font-size: var(--t-xl); line-height: 1; }
+.strip-each { color: var(--ink-2); }
+.strip-rows { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.strip-row { --cw: clamp(56px, calc((100cqw - 164px) / 10), 100px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 0; }
+@media (max-width: 560px) { .strip-row { --cw: 80px; } }
+.strip-group { display: grid; gap: 8px; }
+.strip-name { margin: 0; padding-bottom: 4px; border-bottom: 2px solid var(--line-strong); font: 700 var(--t-read)/1.3 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.strip-pair { display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; }
+.strip-arrow { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
+.strip-arrow.gap { width: 20px; margin-bottom: 26px; }
+.strip-cell { width: var(--cw); min-height: 66px; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 6px 1px 7px; border: 2px solid var(--l, var(--line-strong)); border-radius: 10px; background: var(--f, var(--surface-2)); color: var(--ink); font: inherit; cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
+.strip-kind { max-width: 100%; font: 700 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); overflow-wrap: anywhere; }
+.strip-val { min-height: 26px; font: 700 var(--t-xl)/26px var(--font-sans); }
+.strip-cell[data-state="cache"] { background: transparent; border-style: dashed; }
+.strip-cell[data-state="cache"] .strip-val { font: 600 15px/26px var(--font-sans); color: var(--ink-2); white-space: nowrap; }
+.strip-cell[data-state="wait"] { background: transparent; border-color: var(--line); }
+.strip-cell[data-state="wait"] .strip-kind { color: var(--ink-3); }
+.strip-cell.is-now { outline: 3px solid var(--ink); outline-offset: 2px; transform: translateY(-3px); }
+.strip-cell:focus-visible { box-shadow: var(--ring); }
+@media (prefers-reduced-motion: reduce) { .strip-cell { transition: none; } .strip-cell.is-now { transform: none; } }
+.strip-note { margin: 4px 0 0; font: 400 var(--t-base)/1.5 var(--font-sans); color: var(--ink-2); }
+.strip-cap.rows { --lab: 116px; border-bottom: 0; }
+.strip-cap.rows > dd { min-height: 3.1em; align-content: start; }
+
+/* Kit.mindmap: a mind map whose lines say why. The boxes are buttons placed over one drawing (svg.mm-ink). A group has
+   a hue and a letter badge, a leaf has a number, and each kind of line has its own stroke (thick, dashed, arrow), so
+   nothing depends on colour alone. The map is as wide as its content and scrolls inside .mm-scroll. */
+.fig:has(> .mindmap) { overflow: visible; }
+.mindmap { --mm-link: var(--ink-2); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
+.mm-scroll { overflow-x: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.mm-scroll:focus-visible { outline: 2px solid var(--ink-3); outline-offset: -2px; }
+.mm-stage { position: relative; margin-inline: auto; font-family: var(--font-sans); }
+.mm-stage[data-look="hand"] { font-family: var(--font-hand, var(--font-sans)); }  /* the page names its handwriting face in --font-hand and loads it */
+.mm-ink { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.mm-ink path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.mm-ink .mm-fill { fill: var(--f, var(--surface-2)); stroke: none; }
+.mm-ink .mm-shadow { fill: var(--mm-shadow); stroke: none; }
+.mm-ink .mm-out { stroke: var(--l, var(--ink-3)); stroke-width: 1.7; }
+.mm-ink .mm-out.root { stroke-width: 2.4; }
+.mm-ink .mm-tree { stroke: var(--l, var(--ink-3)); stroke-width: 3.6; }
+.mm-ink .mm-twig { stroke: var(--l, var(--ink-3)); stroke-width: 2; }
+.mm-ink .mm-dash { stroke: var(--mm-link); stroke-width: 2; stroke-dasharray: 6 7; }
+.mm-ink .mm-solid { stroke: var(--mm-link); stroke-width: 2.4; }
+.mm-ink .mm-head { stroke: var(--mm-link); stroke-width: 2.2; }
+.mm-ink .p2 { opacity: .5; }
+.mm-ink g, .mm-node, .mm-label { transition: opacity var(--dur) var(--ease); }
+.mindmap [data-hue="root"] { --f: var(--accent-soft); --l: var(--accent); --i: var(--accent-ink); }
+.mm-node { position: absolute; left: 0; top: 0; margin: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; border-radius: 12px; width: max-content; scroll-margin: 90px 24px 60px; }
+.mm-node:focus-visible, .mm-label:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 3px; }
+.mm-node.is-focus { outline: 3px solid var(--l, var(--ink-3)); outline-offset: 4px; }
+.mm-root, .mm-branch { scroll-margin-bottom: 350px; }
+.mm-node > span { display: block; overflow-wrap: anywhere; }
+.mm-root { max-width: 196px; padding: 16px 18px; }
+.mm-root .mm-eyebrow { font-size: 15px; line-height: 1.3; font-weight: 600; color: var(--ink-2); }  /* the accent ink on the accent fill is under 4.5 to 1 */
+.mm-root .mm-title { font-size: 20px; line-height: 1.22; font-weight: 700; margin-top: 4px; }
+.mm-root .mm-eyebrow + .mm-title { margin-top: 4px; }
+.mm-root .mm-note { font-size: 15px; line-height: 1.42; color: var(--ink-2); margin-top: 8px; }
+.mm-branch { max-width: 244px; min-width: 200px; padding: 11px 14px; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
+.mm-branch .mm-badge { grid-row: 1 / span 2; min-width: 30px; height: 30px; padding: 0 4px; box-sizing: border-box; border-radius: 15px; background: var(--l, var(--ink-3)); color: var(--bg); display: grid; place-items: center; font-size: 16px; font-weight: 700; }
+.mm-branch .mm-title { font-size: 17px; line-height: 1.25; font-weight: 600; }
+.mm-branch .mm-sub { font-size: 15px; line-height: 1.3; color: var(--i, var(--ink-2)); }
+.mm-branch > :only-child, .mm-branch > .mm-title:first-child { grid-column: 1 / -1; }
+.mm-leaf { max-width: 276px; padding: 7px 12px; font-size: 15px; line-height: 1.35; font-weight: 500; }
+.mm-leaf .mm-num { display: inline; font-weight: 700; color: var(--i, var(--ink-2)); margin-right: 6px; }
+.mm-leaf .mm-title { display: inline; }
+.mm-label { position: absolute; left: 0; top: 0; margin: 0; border: 0; padding: 3px 7px; width: max-content; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 15px; line-height: 1.36; text-align: left; cursor: pointer; border-radius: 8px; overflow-wrap: anywhere; }
+.mm-label[data-kind="tree"] { max-width: 178px; }
+.mm-label[data-kind="chain"][data-col="branch"] { max-width: 212px; }
+.mm-label[data-kind="chain"][data-col="leaf"] { max-width: 246px; }
+.mm-ln { display: block; }
+.mm-ln + .mm-ln { margin-top: 3px; }
+.mm-rel { font-weight: 700; color: var(--ink); margin-right: 6px; }
+.mm-label[data-kind="tree"] .mm-rel { color: var(--i, var(--ink)); }
+.mm-stage[data-labels="word"] .mm-txt, .mm-stage[data-labels="word"] .mm-ln.when { display: none; }
+.mm-stage[data-labels="word"] .mm-rel { margin-right: 0; }
+.mm-stage[data-labels="word"] .mm-label { padding: 1px 9px; border-radius: var(--r-pill); box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.mm-stage.has-focus .mm-node:not(.is-on), .mm-stage.has-focus .mm-label:not(.is-on) { opacity: .24; }
+.mm-stage.has-focus .mm-ink g:not(.is-on) { opacity: .14; }
+/* the detail card: a note in the hue of the group. It stays at the foot of the window while something is picked. */
+.mm-detail { --rule: color-mix(in srgb, var(--l, var(--ink-3)) 45%, transparent); position: relative; z-index: 3; box-sizing: border-box; width: min(540px, calc(100% - 2 * var(--sp-4))); margin: 0 var(--sp-4); padding: 14px 20px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--f, var(--surface)); border: 2px solid var(--l, var(--line-strong)); border-radius: 14px; box-shadow: var(--shadow-pop); font: 400 var(--t-base)/1.55 var(--font-sans); color: var(--ink); }
+.mm-detail.is-live { position: sticky; bottom: 12px; }
+.mm-detail[data-hue="root"] { --l: var(--accent-btn); --i: var(--ink-2); }  /* the accent ink on the accent fill is under 4.5 to 1 */
+.mm-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mm-kicker { flex: 1 1 auto; min-width: 0; font: 600 var(--t-sm)/1.3 var(--font-sans); color: var(--i, var(--ink-2)); }
+.mm-walk { display: flex; gap: 6px; align-items: center; flex: none; margin-left: auto; }
+.mm-detail h3 { margin: 0; font: 700 1.25rem/1.3 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+.mm-detail p { margin: 0; font-size: var(--t-base); line-height: 1.55; }
+.mm-detail dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: stretch; border-bottom: 1px solid var(--rule); }
+.mm-detail dt, .mm-detail dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.mm-detail dt { max-width: 11em; padding-right: 22px; font: 600 15px/1.6 var(--font-sans); color: var(--i, var(--ink-2)); }
+.mm-detail dd { font-size: var(--t-base); line-height: 1.5; }
+.mm-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; padding: 0 var(--sp-4) var(--sp-3); font: 400 var(--t-sm)/1.45 var(--font-sans); color: var(--ink-2); }
+.mm-legend:empty { display: none; }
+.mm-legend > span { display: inline-flex; align-items: center; gap: 8px; }
+.mm-legend b { color: var(--ink); }
+.mm-legend svg { flex: none; overflow: visible; }
+.mm-legend path { fill: none; stroke-linecap: round; stroke: var(--mm-link); }
+@media (prefers-reduced-motion: reduce) { .mm-ink g, .mm-node, .mm-label { transition: none; } }
+@media (max-width: 560px) {
+  .qz { padding: 16px 14px 18px; }
+  .qz-opt { grid-template-columns: 28px minmax(0, 1fr); padding: 11px 12px 12px; }
+  .qz-sure-word { min-width: 0; }
+  .qz-scale button { width: 30px; }
+}
+
+/* tables: kept as tables, in one bordered box. There is one rule, under the heads. Every second row has a band,
+   and so has the row the reader points at. The first cell of a row is its key. A tbody with data-hue is a group
+   in that hue, and tr.grp is its head. .dense is for many columns of data. .fold makes each row a block on a
+   phone (Kit.init copies each head into its cells); without it a table scrolls inside its box. The name is not
+   .stack: that class is the flex column above, and it would turn the table into one. */
+.table-wrap { overflow-x: auto; padding: 14px 10px 10px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); max-width: 100%; }
+.table { width: 100%; border-collapse: collapse; font: 400 var(--t-read)/1.5 var(--font-sans); color: var(--ink); }
+.table th, .table td { text-align: left; vertical-align: top; padding: 13px 22px 14px 14px; }
+.table thead th { padding-top: 0; padding-bottom: 12px; border-bottom: 2px solid var(--l, var(--line-strong)); font: 700 15px/1.4 var(--font-sans); color: var(--i, var(--ink)); white-space: nowrap; }
+.table tbody > tr > :first-child { border-radius: 10px 0 0 10px; font-weight: 700; color: var(--i, var(--ink)); }
+.table tbody > tr > :last-child { border-radius: 0 10px 10px 0; }
+.table tbody > tr > :only-child { border-radius: 10px; }
+.table tbody > tr:not(.grp):nth-of-type(even) > * { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+.table tbody > tr:not(.grp):hover > * { background: var(--f, var(--surface-2)); }
+.table tr.grp > * { padding-top: 26px; padding-bottom: 8px; }
+.table tbody:first-of-type > tr.grp:first-child > * { padding-top: 14px; }
+.table small { display: block; margin-top: 3px; font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
+.table td.quiet { color: var(--ink-2); font-weight: 400; }
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.table tbody tr:hover td { background: var(--surface-2); }
-.table td:first-child { color: var(--ink); font-weight: 600; }
+.table.dense { font-size: var(--t-sm); }
+.table.dense th, .table.dense td { padding: 9px 16px 10px 12px; }
+.table.dense thead th { padding-top: 0; font-size: var(--t-sm); }
+@media (max-width: 560px) {
+  .table.fold thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table.fold, .table.fold tbody, .table.fold tr, .table.fold th, .table.fold td { display: block; }
+  .table.fold tbody > tr { padding: 10px 0 11px; border-radius: 10px; }
+  .table.fold tbody > tr > * { padding: 3px 12px; border-radius: 0; background: none; }
+  .table.fold tbody > tr:not(.grp):nth-of-type(even) { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+  .table.fold tbody > tr:not(.grp):nth-of-type(even) > *, .table.fold tbody > tr:not(.grp):hover > * { background: none; }
+  .table.fold td[data-label]::before { content: attr(data-label); display: block; font: 700 15px/1.5 var(--font-sans); color: var(--i, var(--ink-2)); }
+}
 
 /* stat tile */
 .stat { display: grid; gap: 4px; min-width: 0; }
@@ -765,7 +1036,9 @@ svg .tnode[data-s="waiting"] rect { stroke-dasharray: 4 3; }
 .adr-id { font: 600 var(--t-xs)/1 var(--font-mono); color: var(--muted); }
 .adr-title { flex: 1 1 240px; min-width: 0; font: 600 var(--t-base)/1.35 var(--font-sans); color: var(--ink); }
 .adr-why { color: var(--ink-2); max-width: var(--measure); }
-.adr .table tr.is-chosen td { background: var(--surface-2); }
+/* the chosen option: the tint of a key idea and a bar. A band and a hovered row are grey, so grey would not mark it. */
+.adr .table tbody > tr.is-chosen > * { background: var(--accent-soft); }
+.adr .table tbody > tr.is-chosen > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .adr > details > summary { cursor: pointer; font: 500 var(--t-sm)/1.4 var(--font-sans); color: var(--ink-3); }
 .adr > details[open] > summary { margin-bottom: var(--sp-3); }
 
@@ -985,7 +1258,7 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 .derive .katex-display { margin: 0.4em 0; }
 
 /* math guide: reads like a LaTeX paper. The face is a token, so pages with no math never ask for it. */
-.latex { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: 44em; }
+.latex { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: var(--measure-math, 44em); }
 .latex p { margin: .75em 0; text-wrap: pretty; }
 .latex .tex.display { display: block; margin: .45em 0; padding: .45em 0; text-align: center; overflow-x: auto; overflow-y: hidden; font: inherit; }
 .latex .tex.display .katex-display { margin: 0; }
@@ -1017,7 +1290,6 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 
 /* code player (Kit.trace): full code left, running line lit, the example's state right; stacked when narrow */
 .trace { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
-.doc-page:has(.trace) { max-width: var(--wide); }
 .trace-bar { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h) + 6px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .trace-bar input[type="range"] { flex: 1 1 140px; min-width: 100px; width: auto; }
 .trace-bar .step-count { font: 500 var(--t-xs)/1 var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }

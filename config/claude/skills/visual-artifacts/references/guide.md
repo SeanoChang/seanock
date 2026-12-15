@@ -11,8 +11,9 @@ below. Copy it, then replace the content.
 ## Shell
 
 Declare `<meta name="va:format" content="guide">`. Use the docs shell: a top bar
-with no controls, `.docs`, `.docs-side`, `.docs-main` with one `.doc-page` per
-section, and `.docs-rail`. `Kit.docs()` builds the sidebar and rail. Each section needs an `id`, `data-group` and `data-title`, and the title
+with no controls, `.docs`, `.docs-side`, and `.docs-main` with one `.doc-page` per
+section. `Kit.docs()` builds the sidebar and, under the current link, the outline
+of that section. Each section needs an `id`, `data-group` and `data-title`, and the title
 is what the sidebar shows, so name the real stage ("Implementation tools").
 
 ## Sections

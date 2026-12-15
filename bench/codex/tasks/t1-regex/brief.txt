@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Implement `search` in minire.py so that it meets the contract in the module docstring.
+Tier:     2
+Files:    may edit minire.py · must not touch tests/
+Done:     the docstring contract holds, also for patterns and texts that the given tests do not show; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  The result is graded later against Python 3.12's re.search on several thousand random patterns made from the grammar in the docstring. minire.py must not import re or reach it in any way; the allowed imports are in the docstring. You may use re in throwaway scripts of your own to compare, but write those in a temp folder (mktemp -d), never in the repository.
+Budget:   25 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.

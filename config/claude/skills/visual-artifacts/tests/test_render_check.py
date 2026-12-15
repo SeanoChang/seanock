@@ -1196,3 +1196,179 @@ def test_a_formula_cut_off_at_the_top_of_its_box_is_reported(tmp_path):
 def test_an_answer_box_that_hides_its_result_on_a_phone_is_reported(tmp_path):
     body = '<div class="latex"><div class="answer" id="a">x</div></div><script>document.getElementById("a").innerHTML=\'<span class="tex display" style="display:block;overflow-x:auto;width:100px"><span style="display:block;width:400px">x</span></span>\';</script>'
     assert "math-clipped" in rendered(tmp_path, fmt("guide", body), widths=(390,))
+
+
+# ── Kit.quiz: questions that cannot be guessed ──
+def q(*options, stem="Which is true of a spinlock?"):
+    """One question in the form the page hands over: for each option its length, and what it carries."""
+    return {"stem": stem, "options": [{"len": n, "ok": ok, "belief": belief, "why": why} for n, ok, belief, why in options]}
+
+
+WRONG = (22, False, True, True)
+TRUE = (21, True, False, True)
+
+
+def quiz_codes(*questions, level=None):
+    return [i.code for i in rc._check_quiz([list(questions)]) if level is None or i.level == level]
+
+
+def test_a_quiz_whose_wrong_options_each_name_a_belief_passes():
+    assert quiz_codes(q(WRONG, TRUE, WRONG), q(TRUE, WRONG)) == []
+    assert rc._check_quiz([]) == [] and rc._check_quiz([[]]) == []
+
+
+@pytest.mark.parametrize("option", [(22, False, False, True), (22, False, True, False), (22, False, False, False)])
+def test_a_wrong_option_with_no_belief_or_no_reason_is_an_error(option):
+    issues = rc._check_quiz([[q(TRUE, WRONG), q(WRONG, TRUE, option)]])
+    assert [(i.level, i.code) for i in issues] == [("error", "option-no-belief")]
+    assert "question 2" in issues[0].message and "option C" in issues[0].message  # it names the place
+
+
+@pytest.mark.parametrize("options", [(WRONG, WRONG), (TRUE, TRUE, WRONG), ((21, True, False, False), WRONG)])
+def test_a_question_needs_one_true_option_that_says_why(options):
+    assert quiz_codes(q(*options), level="error") == ["quiz-answer"]
+
+
+def test_a_true_option_much_longer_than_the_others_is_a_warning():
+    assert quiz_codes(q(WRONG, (60, True, False, True), WRONG)) == ["options-uneven"]
+    assert quiz_codes(q(WRONG, (29, True, False, True), WRONG)) == []  # 1.35 times the longest other option is the limit
+    assert quiz_codes(q((60, True, False, True), WRONG)) == []  # two options: one of them is always the longer
+
+
+def test_the_true_option_in_one_position_for_most_questions_is_a_warning():
+    first, second = q(TRUE, WRONG, WRONG), q(WRONG, TRUE, WRONG)
+    assert quiz_codes(first, first, first, second) == ["answer-position"]
+    assert quiz_codes(first, second, first, second) == []
+    assert quiz_codes(first, first, first) == []  # three questions are too few to tell
+
+
+QUIZ_PAGE = '<meta name="va:format" content="learn"><style>{css}</style><div class="quiz" id="q"></div><script>{kit}</script><script>Kit.quiz(document.getElementById("q"), {{ questions: {questions} }});</script>'
+ASSETS = HERE.parent / "assets"
+
+
+def quiz_page(questions):
+    import json
+
+    return GOOD + QUIZ_PAGE.format(css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8"), questions=json.dumps(questions))
+
+
+@pytest.mark.slow
+def test_render_reads_the_questions_that_a_page_gives_to_the_kit(tmp_path):
+    good = [{"topic": "Locks", "stem": "Which is true of a spinlock?", "rule": "It spins.", "redo": "Write it.", "options": [{"text": "It sleeps as it waits.", "belief": "Every lock sleeps.", "why": "It spins."}, {"text": "It spins as it waits.", "ok": True, "why": "It tests the lock in a loop."}]}]
+    bad = [dict(good[0], options=[{"text": "It sleeps as it waits."}, good[0]["options"][1]])]
+    quiz = {"option-no-belief", "quiz-answer", "options-uneven", "answer-position"}
+    assert rendered(tmp_path, quiz_page(good)) & quiz == set()
+    assert rendered(tmp_path, quiz_page(bad)) & quiz == {"option-no-belief"}
+
+
+def test_a_page_that_only_tells_must_not_hold_a_quiz():
+    body = '<div class="quiz" id="q"></div><script>Kit.quiz(document.getElementById("q"), { questions: [] })</script>'
+    assert "format-question" in codes(fmt("guide", body), "error")
+    assert "format-question" in codes(fmt("quick", '<script>Kit.quiz(root, { questions })</script>'), "error")
+    assert "format-question" in codes(fmt("guide", '<div class="quiz"></div>'), "error")  # the holder alone: a script in a file can fill it
+    assert "format-question" not in codes(fmt("learn", body))
+
+
+# --- The Study format: a review page that must ask -------------------------------------------------------------
+
+STUDY_QUIZ = '<div class="quiz" id="check"></div>'
+
+
+def test_study_is_a_format_that_may_ask():
+    found = codes(fmt("study", STUDY_QUIZ + '<script>Kit.quiz(document.getElementById("check"), { questions: [] })</script>'))
+    assert not found & {"format-unknown", "format-question", "study-no-question", "no-format"}
+
+
+def test_a_study_page_with_no_review_questions_is_an_error():
+    assert "study-no-question" in codes(fmt("study", "<p>Notes only.</p>"), "error")
+    assert "study-no-question" in codes(fmt("study", QUESTION), "error")  # a .decide is a call to make, not a review question
+    assert "study-no-question" not in codes(fmt("study", STUDY_QUIZ))
+    assert "study-no-question" not in codes(fmt("study", "<script>Kit.quiz(root, { questions })</script>"))
+    for other in ("learn", "guide", "quick", "explorable"):
+        assert "study-no-question" not in codes(fmt(other, "<p>Notes only.</p>"))
+
+
+def test_a_study_page_keeps_the_math_rules_of_a_lesson():
+    assert "math-framed" in codes(fmt("study", STUDY_QUIZ + FRAMES.format(MATH)), "warn")
+    assert "math-not-latex" in codes(fmt("study", STUDY_QUIZ + '<ol class="derive"><li>x</li></ol>'), "warn")
+
+
+def test_the_study_template_declares_its_format_and_has_no_static_errors():
+    spec = importlib.util.spec_from_file_location("assemble", HERE.parent / "scripts" / "assemble.py")
+    asm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(asm)
+    src = (HERE.parent / "templates" / "study.src.html").read_text(encoding="utf-8")
+    assert rc._page_format(src)[0] == "study"
+    assert [i for i in rc.check_static(asm.assemble(src)) if i.level == "error"] == []
+
+
+@pytest.mark.slow
+def test_the_study_template_passes_the_browser_check_with_no_error_and_no_warning(tmp_path):
+    spec = importlib.util.spec_from_file_location("assemble", HERE.parent / "scripts" / "assemble.py")
+    asm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(asm)
+    page = tmp_path / "study.html"
+    page.write_text(asm.assemble((HERE.parent / "templates" / "study.src.html").read_text(encoding="utf-8")), encoding="utf-8")
+    report = rc.render(page, out_dir=tmp_path / "o", widths=(390, 1121, 1440), schemes=("light", "dark"), wait_ms=50)
+    assert [(i.level, i.code, i.message) for i in report.issues] == []
+
+
+# --- card-row: three text cards side by side ---------------------------------------------------------------------
+
+TEXT_CARD = '<div class="card"><h3>Problem</h3><p>Page tables live in memory, so each load needs one more read.</p></div>'
+FIG_CARD = '<div class="card"><h3>Problem</h3><svg viewBox="0 0 10 10" role="img" aria-label="A box"><rect width="10" height="10"/></svg></div>'
+
+
+def card_page(name, *cards, holder="grid"):
+    css = (ASSETS / "claude.css").read_text(encoding="utf-8")
+    extra = STUDY_QUIZ if name == "study" else ""
+    return GOOD + f'<meta name="va:format" content="{name}"><style>{css}</style>{extra}<div class="{holder}">{"".join(cards)}</div>'
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["quick", "guide", "learn", "study"])
+def test_three_text_cards_in_one_row_get_a_warning(tmp_path, name):
+    assert "card-row" in rendered(tmp_path, card_page(name, TEXT_CARD, TEXT_CARD, TEXT_CARD))
+
+
+@pytest.mark.slow
+def test_card_row_leaves_other_layouts_alone(tmp_path):
+    assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, TEXT_CARD))  # two may sit side by side
+    assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, FIG_CARD, TEXT_CARD))  # a card with a picture is not a text card
+    assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, TEXT_CARD, TEXT_CARD, holder="stack"))  # one under the other
+    assert "card-row" not in rendered(tmp_path, card_page("prototype", TEXT_CARD, TEXT_CARD, TEXT_CARD))  # a product screen may use cards
+    assert "card-row" not in rendered(tmp_path, card_page("guide", TEXT_CARD, TEXT_CARD, TEXT_CARD), widths=(390,))  # on a phone they stack
+
+
+# --- Kit.strip on a page that only tells -----------------------------------------------------------------------
+
+STRIP_PAGE = ('<meta name="va:format" content="{name}"><style>{css}</style><h1 class="wrap">A path walk</h1><div class="strip" id="s"></div><script>{kit}</script>'
+              '<script>Kit.strip(document.getElementById("s"), {{ label: "Disk reads", cached: ["Inode of the root"], rows: [{{ groups: ['
+              '{{ name: "/", cells: [{{ kind: "inode", title: "Inode of the root", why: "It says where the data block is." }}, {{ kind: "data", title: "Data block of the root", why: "It lists the names." }}] }},'
+              '{{ name: "a", cells: [{{ kind: "inode", title: "Inode of a", why: "It says where the bytes are." }}, {{ kind: "data", title: "Data block of a", why: "It holds the byte." }}] }}] }}] }});</script>')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["guide", "quick", "learn", "study"])
+def test_a_strip_is_allowed_in_every_reading_format(tmp_path, name):
+    html = GOOD + STRIP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
+    found = rendered(tmp_path, html, widths=(390, 1280))
+    assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "h-overflow", "page-error", "console"}, found
+
+
+# --- Kit.mindmap on a page that only tells ----------------------------------------------------------------------
+
+MAP_PAGE = ('<meta name="va:format" content="{name}"><style>{css}</style><h1 class="wrap">How the lectures hang together</h1><figure class="fig"><div class="mindmap" id="m"></div></figure><script>{kit}</script>'
+            '<script>Kit.mindmap(document.getElementById("m"), {{ nodes: [{{ id: "r", label: "Six lectures, one chain", note: "A disk access costs about 10 ms.", mark: "10 ms" }},'
+            '{{ id: "A", parent: "r", badge: "A", label: "Memory hides the disk" }}, {{ id: "B", parent: "r", badge: "B", label: "Files live on the disk" }},'
+            '{{ id: "L1", parent: "A", num: 1, label: "TLB and demand paging" }}, {{ id: "L2", parent: "A", num: 2, label: "Page replacement" }}, {{ id: "L3", parent: "B", num: 3, label: "Disk allocation" }}],'
+            'links: [{{ from: "r", to: "A", rel: "problem", why: "Page tables add memory reads" }}, {{ from: "L1", to: "L2", rel: "leaves", why: "A victim is needed on every fault" }},'
+            '{{ from: "A", to: "B", rel: "so", when: "Paging made the disk a backing store.", why: "Files make it a store of named bytes." }}] }});</script>')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["guide", "quick", "learn", "study"])
+def test_a_mind_map_is_allowed_in_every_reading_format(tmp_path, name):
+    html = GOOD + MAP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
+    found = rendered(tmp_path, html, widths=(390, 1280))
+    assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "format-rhetorical", "h-overflow", "page-error", "console"}, found

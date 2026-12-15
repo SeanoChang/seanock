@@ -1,0 +1,2 @@
+Mode: subagent
+The package `stock` in this repository breaks the contracts that are written in its own docstrings. Make every contract hold. The files under tests/ are locked.

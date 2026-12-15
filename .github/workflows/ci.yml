@@ -16,8 +16,12 @@
 #       ATTRIBUTION_LIVE    starts three live Claude sessions, for the same reason;
 #       HANDOFF_LIVE        starts two live Claude sessions, for the same reason;
 #       REFERENCE_RULE_LIVE starts five live Claude sessions, for the same reason;
+#       UNATTENDED_LIVE     starts five live Claude sessions, for the same reason;
 #       CODEX_PROMPT        needs the Codex CLI.
 # The job runs on macOS only, the system this harness is for.
+#
+# On a pull request the job also runs the review checks (the floor guard and
+# the comment check) and prints their hits. See .github/scripts/review_checks_ci.sh.
 name: ci
 
 on:
@@ -46,11 +50,23 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, with the base branch: the review checks below
+          # compare the pull request with it.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      # The floor guard and the comment check, on the changes of the pull
+      # request, before any step writes a file into the tree. The scripts are
+      # those of the base branch. The step fails only when a check did not
+      # run. A hit is for the reviewer to judge: it shows in the log and in
+      # the run summary, and it does not fail the job.
+      - name: Review checks (floor guard, comment check)
+        if: github.event_name == 'pull_request'
+        run: bash .github/scripts/review_checks_ci.sh
 
       - name: Install the test packages
         run: python3 -m pip install -r .github/ci-requirements.txt

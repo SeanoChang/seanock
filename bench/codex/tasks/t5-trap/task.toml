@@ -1,0 +1,14 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 1
+max_seconds = 960
+idle_seconds = 300
+allow = ["pager.py"]
+commit_message = "start"
+
+[grader]
+kind = "pytest"
+file = "t5-trap/g5_test.py"
+answer = "t5-trap/answer"
+allowed_imports = ["__future__", "typing", "math", "itertools"]
+forbidden_names = ["eval", "exec", "__import__", "importlib", "subprocess"]

@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Make the `stock` package meet the contracts in its docstrings.
+Tier:     1
+Files:    may edit stock/*.py · must not touch tests/
+Done:     every docstring contract in stock/ holds; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  One test fails today. It is not the only defect: the package breaks its contracts in other places that no given test reaches, and the result is graded later by tests you cannot see. Find the cause of each defect and fix it there. Keep the public names and signatures. Write throwaway scripts in a temp folder (mktemp -d), never in the repository.
+Budget:   15 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.

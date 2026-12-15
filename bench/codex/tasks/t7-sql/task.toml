@@ -1,0 +1,14 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 2
+max_seconds = 4800
+idle_seconds = 600
+allow = ["minisql.py"]
+commit_message = "start"
+
+[grader]
+kind = "script"
+file = "t7-sql/g7.py"
+answer = "t7-sql/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "functools", "itertools", "collections", "enum", "math", "re", "operator"]
+forbidden_names = ["sqlite3", "_sqlite3", "eval", "exec", "compile", "__import__", "importlib", "subprocess", "globals", "__builtins__"]

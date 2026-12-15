@@ -1,6 +1,9 @@
 """Behaviour tests for assets/kit.js and assets/claude.css, run in real headless Chromium."""
 
+import html
+import json
 import pathlib
+import random
 
 import pytest
 
@@ -160,9 +163,9 @@ def test_docs_link_and_deep_link_switch_pages(browser):
 
 
 @pytest.mark.slow
-def test_docs_rail_pager_and_summary(browser):
+def test_docs_outline_pager_and_summary(browser):
     pg = docs_page(browser, "methods")
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
     assert pg.evaluate("[...document.querySelectorAll('#methods .pager a')].map(a => a.className)") == ["prev"]
     assert pg.evaluate("[...document.querySelectorAll('#idea .pager a')].map(a => a.className)") == ["prev", "next"]
     pg.evaluate("location.hash = 'overview'"); pg.wait_for_timeout(50)  # the summary lives on the overview page; read it while it is shown
@@ -171,13 +174,12 @@ def test_docs_rail_pager_and_summary(browser):
 
 
 @pytest.mark.slow
-def test_docs_rail_lists_deeper_blocks_and_collapses_when_empty(browser):
+def test_docs_outline_lists_deeper_blocks_and_is_left_out_when_empty(browser):
     pg = docs_page(browser, "idea")
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"]
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is False
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"]
     pg.evaluate("location.hash = 'overview'")
     pg.wait_for_timeout(50)
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
 
 
 @pytest.mark.slow
@@ -213,7 +215,142 @@ def test_docs_scroll_mode_tracks_the_section_in_view(browser):
     pg.wait_for_timeout(300)
     assert pg.evaluate("document.getElementById('methods').getBoundingClientRect().top") < 200
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Methods"
-    assert pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
+
+
+# ── the contents bar (0.23.0): the outline of the part on screen sits under its link, indented; a part can have an
+#    icon for its kind and a hue; the right rail is gone ──
+@pytest.mark.slow
+def test_docs_puts_the_outline_of_the_current_part_under_its_link_indented(browser):
+    pg = docs_page(browser, "idea")
+    got = pg.evaluate(
+        """(() => { const subs = [...document.querySelectorAll('.docs-side .side-sub')], links = [...document.querySelectorAll('.docs-side .side-sub-link')];
+          const cur = document.querySelector('.side-link[aria-current=page]'), x = e => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); };
+          return { boxes: subs.length, under: subs[0] && subs[0].previousElementSibling === cur, texts: links.map(a => a.textContent), depths: links.map(a => a.dataset.d), hrefs: links.map(a => a.getAttribute('href')),
+            left: links.map(x), link: x(cur), shown: links.every(a => a.getClientRects().length > 0) }; })()"""
+    )
+    assert got["boxes"] == 1 and got["under"], got  # one outline, and it belongs to the part on screen
+    assert got["texts"] == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"] and got["depths"] == ["1", "2", "2"], got
+    assert got["hrefs"][2] == "#fig-ruler" and got["shown"], got
+    assert got["link"] < got["left"][0] < got["left"][1] == got["left"][2], got  # each depth starts further right
+    pg.evaluate("location.hash = 'overview'")
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub').length") == 0  # a part with fewer than two anchors has no outline
+
+
+@pytest.mark.slow
+def test_docs_has_no_right_rail_and_the_page_takes_its_room(browser):
+    pg = load(browser, DOCS, width=1440, script="window.d = Kit.docs();")
+    got = pg.evaluate(
+        "({ rail: getComputedStyle(document.querySelector('.docs-rail')).display, links: document.querySelectorAll('.docs-rail *').length,"
+        " cols: getComputedStyle(document.querySelector('.docs')).gridTemplateColumns.split(' ').length,"
+        " main: Math.round(document.querySelector('.docs-main').getBoundingClientRect().right), docs: Math.round(document.querySelector('.docs').getBoundingClientRect().right) })"
+    )
+    assert got["rail"] == "none" and got["links"] == 0 and got["cols"] == 2 and got["main"] == got["docs"], got
+
+
+@pytest.mark.slow
+def test_docs_marks_the_heading_on_screen_in_the_outline(browser):
+    pg = load(browser, TALL + DOCS, script="window.d = Kit.docs();")
+    pg.click(".side-link[href='#methods']")
+    pg.wait_for_timeout(300)
+    current = "[...document.querySelectorAll('.docs-side .side-sub-link[aria-current=true]')].map(a => a.textContent)"
+    assert pg.evaluate(current) == ["Methods"]
+    pg.click(".side-sub-link[href='#gptq']")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("document.getElementById('gptq').getBoundingClientRect().top") < 200
+    assert pg.evaluate(current) == ["GPTQ"]
+    weight = "+getComputedStyle(document.querySelector('.side-sub-link[aria-current=true]')).fontWeight - +getComputedStyle(document.querySelector('.side-sub-link:not([aria-current=true])')).fontWeight"
+    assert pg.evaluate(weight) > 0  # the mark is weight, not colour alone
+
+
+KINDS = DOCS.replace('id="idea" data-group', 'id="idea" data-kind="questions" data-hue="violet" data-group').replace('id="methods" data-group', 'id="methods" data-kind="no-such-kind" data-group')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_docs_gives_a_part_the_icon_of_its_kind_and_the_hue_of_its_topic(browser, scheme):
+    pg = load(browser, KINDS, script="window.d = Kit.docs({ mode: 'paged' });", color_scheme=scheme)
+    look = """() => { const probe = document.createElement('i'); document.body.append(probe);
+      const as = v => { probe.style.color = v; return getComputedStyle(probe).color; }, bg = v => { probe.style.background = v; return getComputedStyle(probe).backgroundColor; };
+      const links = [...document.querySelectorAll('.side-link')];
+      return { icons: links.map(a => a.firstElementChild && a.firstElementChild.tagName.toLowerCase() === 'svg' ? a.firstElementChild.innerHTML : ''), text: links.map(a => a.textContent),
+        iconColour: links.map(a => a.firstElementChild ? getComputedStyle(a.firstElementChild).color : ''), fill: links.map(a => getComputedStyle(a).backgroundColor),
+        violetLine: as('var(--hue-violet-line)'), violetFill: bg('var(--hue-violet-fill)'), pill: bg('var(--pill)'), weight: links.map(a => +getComputedStyle(a).fontWeight) }; }"""
+    first = pg.evaluate(look)
+    assert first["text"] == ["Overview", "The idea", "Methods"], first["text"]  # an icon adds no text
+    assert all(first["icons"]) and first["icons"][0] == first["icons"][2] != first["icons"][1], first["icons"]  # a part with no kind, or one the kit does not know, has the plain icon
+    assert first["iconColour"][1] == first["violetLine"] != first["iconColour"][0], first
+    assert first["fill"][0] == first["pill"] and first["weight"][0] > first["weight"][1], first  # the part on screen with no hue: the grey pill, and bold
+    pg.evaluate("location.hash = 'idea'")
+    pg.wait_for_timeout(50)
+    second = pg.evaluate(look)
+    assert second["fill"][1] == second["violetFill"] != second["pill"] and second["weight"][1] > second["weight"][0], second  # with a hue: its fill
+    plain = load(browser, DOCS, script="window.d = Kit.docs({ mode: 'paged' });").evaluate("document.querySelectorAll('.side-link svg.ic').length")
+    assert plain == 0  # a page that names no kind keeps a sidebar of text
+
+
+EVERY_BLOCK = """
+<div class="docs"><aside class="docs-side"></aside><main class="docs-main">
+  <section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1><p class="lede">A lede that is long enough to wrap when the column is narrow, so that its width can be measured against the column.</p></div>
+    <p class="takeaway">A takeaway.</p><p>A paragraph of running text that is long enough to reach the right edge of any column that this test gives it, in the narrow mode and in the wide mode.</p>
+    <div class="callout key"><span class="callout-title">Key</span><p>Text.</p></div><div class="note" data-hue="blue"><p>Note.</p></div><div class="trace"><p>A trace: a section that holds one keeps the width of the column.</p></div>
+    <dl class="rows"><dt>Label</dt><dd><span>Text.</span></dd></dl>
+    <div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table></div>
+    <figure class="fig"><div class="fig-head"><div><h3 class="fig-title">A figure</h3></div></div><div class="fig-body">x</div></figure>
+    <article class="adr"><div class="adr-head"><h3 class="adr-title">A decision</h3></div><p class="adr-why">Why.</p></article>
+    <div class="latex"><p>Working.</p></div><div class="quiz" id="q"></div><h2 id="h">A heading</h2><ul><li>An item.</li></ul></section>
+  <section class="doc-page" id="two" data-title="Two"><h2>Two</h2><p>Text.</p></section>
+</main></div>
+"""
+BLOCK_WIDTHS = """() => { const main = document.querySelector('.docs-main'), cs = getComputedStyle(main), r = main.getBoundingClientRect();
+  const left = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight), page = document.querySelector('.doc-page').getBoundingClientRect();
+  const blocks = [...document.querySelectorAll('.doc-page > *, .doc-head > *')].filter(e => e.getClientRects().length).map(e => ({ el: e.tagName.toLowerCase() + '.' + e.className, w: Math.round(e.getBoundingClientRect().width), l: Math.round(e.getBoundingClientRect().left) }));
+  return { mode: document.documentElement.dataset.width || '', room: Math.round(right - left), page: Math.round(page.width), gapLeft: Math.round(page.left - left), gapRight: Math.round(right - page.right),
+    off: blocks.filter(b => Math.abs(b.w - Math.round(page.width)) > 1 || Math.abs(b.l - Math.round(page.left)) > 1), count: blocks.length, over: document.documentElement.scrollWidth - innerWidth }; }"""
+
+
+def served(browser, body, width, script):
+    """Served from a real origin, so that the page can keep a pick and reload."""
+    pg = browser.new_page(viewport={"width": width, "height": 800})
+    page = f"<!doctype html><html><meta charset='utf-8'><style>{CSS}</style>{body}<script>{KIT}</script><script>{script}</script></html>"
+    pg.route("http://docs.test/**", lambda r: r.fulfill(body=page, content_type="text/html"))
+    pg.goto("http://docs.test/page")
+    return pg
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [1121, 1440, 1728])
+def test_docs_has_one_column_for_every_block_narrow_in_the_centre_and_wide_to_the_edges(browser, width):
+    pg = served(browser, EVERY_BLOCK, width=width, script="Kit.quiz(document.getElementById('q'), { questions: [{ stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] }); window.d = Kit.docs();")
+    narrow = pg.evaluate(BLOCK_WIDTHS)
+    assert narrow["count"] >= 15 and narrow["off"] == [], narrow  # every block, not a list of some
+    assert narrow["page"] == min(780, narrow["room"]) and abs(narrow["gapLeft"] - narrow["gapRight"]) <= 1 and narrow["over"] <= 0, narrow  # 780 px, or the room when the window gives less
+    pg.click(".side-width [data-value='wide']")
+    wide = pg.evaluate(BLOCK_WIDTHS)
+    assert wide["mode"] == "wide" and wide["off"] == [] and wide["page"] == wide["room"] and wide["over"] <= 0, wide
+    pg.reload()
+    pg.wait_for_timeout(100)
+    kept = pg.evaluate(BLOCK_WIDTHS)
+    assert kept["mode"] == "wide" and kept["page"] == kept["room"], kept  # the pick is kept for the next visit
+    assert pg.evaluate("document.querySelector('.side-width [aria-pressed=true]').dataset.value") == "wide"
+    pg.click(".side-width [data-value='narrow']")
+    assert pg.evaluate(BLOCK_WIDTHS)["page"] == narrow["page"]
+
+
+@pytest.mark.slow
+def test_the_width_control_is_in_the_sidebar_and_never_over_the_page(browser):
+    pg = load(browser, TALL + EVERY_BLOCK, width=1440, script="window.d = Kit.docs();")
+    over = """() => { const c = document.querySelector('.side-width').getBoundingClientRect(), m = document.querySelector('.docs-main').getBoundingClientRect(), s = document.querySelector('.docs-side').getBoundingClientRect();
+      return { shown: c.width > 0, inSide: c.left >= s.left && c.right <= s.right + 1, overMain: c.right > m.left && c.left < m.right, inView: c.top >= 0 && c.bottom <= innerHeight }; }"""
+    for y in (0, 900, 99999):
+        pg.evaluate(f"scrollTo(0, {y})")
+        pg.wait_for_timeout(100)
+        got = pg.evaluate(over)
+        assert got["shown"] and got["inSide"] and not got["overMain"] and got["inView"], (y, got)
+    phone = load(browser, EVERY_BLOCK, width=390, script="document.documentElement.dataset.width = 'wide'; window.d = Kit.docs();")
+    assert phone.evaluate("document.querySelector('.side-width').getClientRects().length") == 0  # no room for two widths, so no control
+    assert phone.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0
 
 
 DECIDE = """
@@ -369,7 +506,7 @@ def test_the_plan_template_uses_the_one_theme(browser, scheme, bg):
 
 
 # ── plan pages ──────────────────────────────────────────────────────────────
-# Every agent brief ends with these two lines of the eight-line brief (CLAUDE.md, Delegation).
+# Every agent brief ends with these two lines of the eight-line brief (the `delegate` skill).
 BRIEF_TAIL = [
     "Do not: ask questions, start agents, or run a command that needs approval. Report it instead.",
     "Return: five short lines: Result, Changes, Evidence (the check output), Not covered, Open.",
@@ -868,8 +1005,8 @@ def test_pseudocode_is_coloured_and_its_text_stays_the_same(browser):
     assert pg.errors == []
     tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
     assert tk('#ps .cl[data-n="1"]') == [["k", "for"], ["k", "each"], ["k", "of"]]
-    assert tk('#ps .cl[data-n="2"]') == [["k", "if"], ["n", "READ"], ["f", "allocate"], ["n", "LW"], ["c", "// load it"]], \
-        "an all-caps operation is a constant even before (; a single capital is a variable"
+    assert tk('#ps .cl[data-n="2"]') == [["k", "if"], ["f", "READ"], ["f", "allocate"], ["n", "LW"], ["c", "// load it"]], \
+        "a name in capitals right before ( is a function; with no ( it is a constant or an operation"
     assert tk('#ps .cl[data-n="3"]') == [["f", "ensure"]]
     assert tk('#ps .cl[data-n="4"]') == [["k", "IF"], ["k", "is"], ["k", "in"], ["k", "return"]], "pseudocode keywords match in any case"
     assert tk('#ps .cl[data-n="5"]') == [["c", "# don't split \"a\" A 12"]]
@@ -878,6 +1015,107 @@ def test_pseudocode_is_coloured_and_its_text_stays_the_same(browser):
     assert tk('#ps .cl[data-n="8"]') == [], "in pseudocode a name and a ( with a space between is prose, not a call"
     text = "sel => [...document.querySelectorAll(sel + ' .cl-t')].map(e => e.textContent).join('\\n')"
     assert pg.evaluate(f"({text})('#ps')").split("\n")[1] == "    if READ(x): r = allocate(x); emit LW r // load it"
+
+
+NAMES = """
+<figure class="fig codeblock" id="clrs"><pre class="code-src" data-sketch><code class="language-pseudo">MERGE-SORT(A, p, r)
+    BFS(G, s); x = NIL; d[v] = INFINITY
+add v to the set of visited nodes
+at the end of the list, do nothing
+for i = 1 to n step 2 do
+set x to 5
+while Q is not empty and x in S do
+end while
+x = a and b
+1. let total = 0
+then return x
+emit LW r, HI-LO
+the set S holds each node of G</code></pre></figure>
+<figure class="fig codeblock" id="gonames"><pre class="code-src" data-sketch><code class="language-go">u.ID = r.URL.Path
+if err == io.EOF { db := DB }
+signal.Notify(c, syscall.SIGTERM, os.O_RDONLY, MAX_N, HTTP)
+id := ID(raw)
+x := A_B + X_1 + AB</code></pre></figure>
+<figure class="fig codeblock" id="sqlnames"><pre class="code-src" data-sketch><code class="language-sql">SELECT COUNT(*), name FROM t WHERE n > MAX_ROWS
+CREATE TABLE t (id VARCHAR(36))
+INSERT INTO USERS (id)</code></pre></figure>
+<figure class="fig codeblock" id="cnames"><pre class="code-src" data-sketch><code class="language-c">#define MAX(a, b) ((a) > (b) ? (a) : (b))
+int n = MAX(x, BUF_SIZE);</code></pre></figure>
+"""
+
+
+@pytest.mark.slow
+def test_a_procedure_in_capitals_is_a_function_in_pseudocode(browser):
+    """Course pseudocode writes procedure names in capitals (MERGE-SORT, BFS). They showed orange, as constants."""
+    pg = load(browser, NAMES, script="Kit.init();")
+    assert pg.errors == []
+    tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
+    assert tk('#clrs .cl[data-n="1"]') == [["f", "MERGE"], ["f", "SORT"]], "each part of a name with hyphens, when ( follows the last part"
+    assert tk('#clrs .cl[data-n="2"]') == [["f", "BFS"], ["n", "NIL"], ["n", "INFINITY"]], "capitals with no ( stay a constant"
+    assert tk('#clrs .cl[data-n="12"]') == [["n", "LW"], ["n", "HI"], ["n", "LO"]], "a name with hyphens and no ( is no function"
+    text = "sel => [...document.querySelectorAll(sel + ' .cl-t')].map(e => e.textContent).join('\\n')"
+    assert pg.evaluate(f"({text})('#clrs')").split("\n")[0] == "MERGE-SORT(A, p, r)"
+
+
+@pytest.mark.slow
+def test_a_line_of_prose_in_pseudocode_gets_no_keyword_colour(browser):
+    """`to`, `of`, `set`, `in` and `is` are English too. They count as keywords only where the line reads as code:
+    after a control word, or (`set`, `let`, `end`, `do`, `then`, ...) as the first word of the line."""
+    pg = load(browser, NAMES, script="Kit.init();")
+    tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
+    assert tk('#clrs .cl[data-n="3"]') == [], "add v to the set of visited nodes"
+    assert tk('#clrs .cl[data-n="4"]') == [], "at the end of the list, do nothing"
+    assert tk('#clrs .cl[data-n="13"]') == [], "the set S holds each node of G"
+    assert tk('#clrs .cl[data-n="5"]') == [["k", "for"], ["n", "1"], ["k", "to"], ["k", "step"], ["n", "2"], ["k", "do"]]
+    assert tk('#clrs .cl[data-n="6"]') == [["k", "set"], ["k", "to"], ["n", "5"]], "set and let open a statement"
+    assert tk('#clrs .cl[data-n="7"]') == [["k", "while"], ["k", "is"], ["k", "not"], ["k", "and"], ["k", "in"], ["k", "do"]]
+    assert tk('#clrs .cl[data-n="8"]') == [["k", "end"], ["k", "while"]]
+    assert tk('#clrs .cl[data-n="9"]') == [], "with no control word on the line, `and` stays plain"
+    assert tk('#clrs .cl[data-n="10"]') == [["n", "1."], ["k", "let"], ["n", "0"]], "a line number does not count as the first word"
+    assert tk('#clrs .cl[data-n="11"]') == [["k", "then"], ["k", "return"]]
+
+
+@pytest.mark.slow
+def test_short_names_in_capitals_are_no_constants_in_go(browser):
+    """Go writes `ID`, `URL` and `DB` for fields and types, and its own constants in mixed case."""
+    pg = load(browser, NAMES, script="Kit.init();")
+    tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
+    assert tk('#gonames .cl[data-n="1"]') == []
+    assert tk('#gonames .cl[data-n="2"]') == [["k", "if"]]
+    assert tk('#gonames .cl[data-n="3"]') == [["f", "Notify"], ["n", "SIGTERM"], ["n", "O_RDONLY"], ["n", "MAX_N"], ["n", "HTTP"]], \
+        "four letters or an underscore still make a constant"
+    assert tk('#gonames .cl[data-n="4"]') == [["f", "ID"]], "a conversion is written as a call"
+    assert tk('#gonames .cl[data-n="5"]') == [["n", "A_B"], ["n", "X_1"]], "a short name with an underscore is a constant; AB is not"
+
+
+@pytest.mark.slow
+def test_a_name_in_capitals_right_before_a_bracket_is_a_function_in_real_code(browser):
+    pg = load(browser, NAMES, script="Kit.init();")
+    tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
+    assert tk('#sqlnames .cl[data-n="1"]') == [["k", "SELECT"], ["f", "COUNT"], ["k", "FROM"], ["k", "WHERE"], ["n", "MAX_ROWS"]]
+    assert tk('#sqlnames .cl[data-n="2"]') == [["k", "CREATE"], ["k", "TABLE"], ["f", "t"], ["f", "VARCHAR"], ["n", "36"]]
+    assert tk('#sqlnames .cl[data-n="3"]') == [["k", "INSERT"], ["k", "INTO"], ["n", "USERS"]], \
+        "capitals with a space before the bracket are no function"
+    assert tk('#cnames .cl[data-n="1"]') == [["f", "MAX"]]
+    assert tk('#cnames .cl[data-n="2"]') == [["k", "int"], ["f", "MAX"], ["n", "BUF_SIZE"]]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("lang", ["pseudo", "go", "sql", "py", "sh"])
+def test_colour_never_changes_the_text_of_random_code(browser, lang):
+    """A property: whatever the painter does with a line, the reader gets the letters that were written."""
+    rng = random.Random(20261117)
+    parts = ["MERGE", "-", "SORT", "(", ")", " ", "  ", "to", "set", "of", "in", "IF", "if", "for", "each", "end", "do", "then", "ID", "URL",
+             "MAX_N", "x", "A", ".", "=", "1.", "12", '"', "'", "//", "#", "▷", "/*", "*/", "`", "$", "{", "}", "<", "&", ">", "don't",
+             "return", "\\", "é", "\t", ":", ",", "[", "]", "func", "def", "select", "COUNT"]
+    lines = ["".join(rng.choice(parts) for _ in range(rng.randint(0, 9))) for _ in range(300)]
+    body = f'<figure class="fig codeblock" id="r"><pre class="code-src" data-sketch><code class="language-{lang}">{html.escape(chr(10).join(lines))}</code></pre></figure>'
+    pg = load(browser, body, script="Kit.init();")
+    assert pg.errors == []
+    shown = pg.evaluate("[...document.querySelectorAll('#r .cl-t')].map(e => e.textContent)")
+    while lines and lines[-1] == "":
+        lines.pop()                                    # the figure drops empty lines at the end of the block
+    assert shown == lines
 
 
 COLOURS = """['k', 'f', 's', 'n', 'c', 'plain'].map(k => {
@@ -901,7 +1139,7 @@ def test_trace_colours_pseudocode_when_no_language_is_given(browser):
       Kit.trace(Kit.$('#u'), { lang: 'text', code: 'if READ(x): r = allocate(x)', steps: [{ line: 1 }] });""")
     assert pg.errors == []
     tk = lambda sel: pg.evaluate(f"({TOKENS})('{sel}')")
-    assert tk("#t .cl") == [["k", "if"], ["n", "READ"], ["f", "allocate"]]
+    assert tk("#t .cl") == [["k", "if"], ["f", "READ"], ["f", "allocate"]]
     assert tk("#u .cl") == [], "lang: 'text' keeps the code plain"
 
 
@@ -993,7 +1231,7 @@ def test_open_all_code_opens_and_closes_every_file(browser):
 
 
 @pytest.mark.slow
-def test_the_rail_never_lists_the_file_copies(browser):
+def test_the_outline_never_lists_the_file_copies(browser):
     titled = REVIEW.replace('<figure class="fig codeblock" id="code-router">',
                             '<figure class="fig codeblock" id="code-router"><div class="fig-head"><h3 class="fig-title">Router chain</h3></div>')
     pg = review_page(browser, TALL + titled)
@@ -1001,7 +1239,7 @@ def test_the_rail_never_lists_the_file_copies(browser):
     pg.click(".side-link[href='#files']")
     pg.wait_for_timeout(300)
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Files"
-    assert "Router chain" not in pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)")
+    assert "Router chain" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
     assert pg.evaluate("document.querySelectorAll('.file-code [id]').length") == 0
 
 
@@ -1104,11 +1342,11 @@ def test_a_code_title_keeps_its_comment_button_on_its_row_on_phones(browser):
 
 
 @pytest.mark.slow
-def test_the_rail_never_lists_task_code(browser):
+def test_the_outline_never_lists_task_code(browser):
     pg = review_page(browser, TALL + KEYED)
     pg.click(".side-link[href='#tasks']")
     pg.wait_for_timeout(300)
-    assert "Fail open" not in pg.evaluate("[...document.querySelectorAll('.docs-rail .rail-link')].map(a => a.textContent)")
+    assert "Fail open" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
 
 
 @pytest.mark.slow
@@ -1688,16 +1926,21 @@ def test_trace_on_a_phone_keeps_the_code_box_short_so_the_state_is_close(browser
 
 
 @pytest.mark.slow
-def test_a_scroll_page_with_no_section_anchors_gives_the_empty_rail_width_back(browser):
+def test_a_scroll_page_with_no_section_anchors_has_no_outline_and_no_rail(browser):
     pg = load(browser, SCROLL_DOCS.format(a="<p>x</p>", b="<p>y</p>"), width=1280, script="Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
     assert pg.evaluate("getComputedStyle(document.querySelector('.docs-rail')).display") == "none"
 
 
 @pytest.mark.slow
-def test_a_scroll_page_keeps_its_rail_steady_when_only_a_later_section_has_anchors(browser):
-    pg = load(browser, SCROLL_DOCS.format(a="<p>x</p>", b="<h2>One</h2><h2>Two</h2>"), width=1280, script="Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is False
+def test_a_scroll_page_keeps_its_width_steady_when_only_a_later_section_has_anchors(browser):
+    pg = load(browser, TALL + SCROLL_DOCS.format(a="<p>x</p>", b="<h2>One</h2><h2>Two</h2>"), width=1280, script="Kit.docs();")
+    width = "Math.round(document.querySelector('.docs-main').getBoundingClientRect().width)"
+    before = pg.evaluate(width)
+    pg.evaluate("document.querySelectorAll('.doc-page')[1].scrollIntoView()")
+    pg.wait_for_timeout(200)
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 2  # the later section has an outline
+    assert pg.evaluate(width) == before  # and the page did not change its width for it
 
 
 @pytest.mark.slow
@@ -1715,9 +1958,9 @@ def test_stage_map_group_names_are_never_cut_off(browser, width):
 
 
 @pytest.mark.slow
-def test_a_trace_figure_with_no_title_does_not_hold_the_rail_open(browser):
+def test_a_trace_figure_with_no_title_does_not_start_an_outline(browser):
     pg = load(browser, SCROLL_DOCS.format(a='<h2>One</h2><div id="t"></div>', b="<p>y</p>"), width=1440, script=f"Kit.trace(Kit.$('#t'), {{ code: 'x', steps: [{{ line: 1 }}] }}); Kit.docs();")
-    assert pg.evaluate("document.querySelector('.docs').classList.contains('no-rail')") is True
+    assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
 
 
 @pytest.mark.slow
@@ -1799,3 +2042,1244 @@ def test_inline_math_in_a_latex_block_matches_the_words_around_it(browser):
     pg = load(browser, '<style>.katex { font-size: 1.21em; }</style><div class="latex"><p id="p">word <span class="katex" id="k">x</span></p></div>', width=1000)
     ratio = pg.evaluate("parseFloat(getComputedStyle(document.getElementById('k')).fontSize) / parseFloat(getComputedStyle(document.getElementById('p')).fontSize)")
     assert ratio < 1.1
+
+
+# ── the look of 0.21.0: topic hues, the marker, notes, ruled rows and tables ───────────────────────────────
+
+HUES = ["blue", "orange", "teal", "yellow", "slate", "violet"]
+
+# WCAG contrast of two computed colours. The tokens are plain hex values, so the browser reports rgb(r, g, b).
+CONTRAST = """
+const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => x / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+"""
+
+FOUR_ROWS = "".join(f"<tr><td>Row {n}</td><td>What row {n} does</td><td class='quiet'>A note on row {n}</td></tr>" for n in range(1, 5))
+TABLE = f'<div class="table-wrap" style="width:900px"><table class="table{{cls}}"><thead><tr><th>Block</th><th>What it does</th><th>Analogy</th></tr></thead><tbody>{FOUR_ROWS}</tbody></table></div>'
+
+
+def test_each_hue_token_is_defined_for_light_and_for_both_dark_blocks():
+    import re
+
+    names = [f"--hue-{h}-{part}" for h in HUES for part in ("fill", "line", "ink")] + ["--marker"]
+    for name in names:
+        assert len(re.findall(re.escape(name) + r":\s*#[0-9A-Fa-f]{6}\b", CSS)) == 3, name
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_each_topic_hue_is_readable_on_its_fill_and_on_the_page(browser, scheme):
+    body = "".join(f'<div id="{h}" data-hue="{h}" style="background:var(--f);color:var(--i);border:1px solid var(--l)">x</div>' for h in HUES)
+    pg = load(browser, f"<body>{body}</body>", color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const page = getComputedStyle(document.body).backgroundColor, ink = getComputedStyle(document.documentElement).getPropertyValue('--ink');
+          const probe = document.createElement('i'); probe.style.color = ink; document.body.append(probe); const inkRgb = getComputedStyle(probe).color;
+          return [...document.querySelectorAll('[data-hue]')].map(el => { const cs = getComputedStyle(el);
+            return { hue: el.id, resolved: ['--f', '--l', '--i'].every(v => cs.getPropertyValue(v).trim() !== ''), labelOnFill: ratio(cs.color, cs.backgroundColor), labelOnPage: ratio(cs.color, page), textOnFill: ratio(inkRgb, cs.backgroundColor), lineOnPage: ratio(cs.borderTopColor, page), fillIsNotPage: cs.backgroundColor !== page }; });
+        })()"""
+    )
+    assert [g["hue"] for g in got] == HUES
+    for g in got:
+        assert g["resolved"] and g["fillIsNotPage"], g
+        assert g["labelOnFill"] >= 4.5 and g["labelOnPage"] >= 4.5 and g["textOnFill"] >= 4.5, g
+        assert g["lineOnPage"] >= 3.0, g
+
+
+@pytest.mark.slow
+def test_a_block_with_no_hue_is_neutral_and_none_takes_a_hue_away(browser):
+    pg = load(browser, '<body><div class="note" id="plain">x</div><section data-hue="blue"><div class="note" id="blue">x</div><div data-hue="none"><div class="note" id="reset">x</div></div></section></body>')
+    bg = lambda i: pg.evaluate(f"getComputedStyle(document.getElementById('{i}')).backgroundColor")
+    assert bg("plain") == bg("reset")
+    assert bg("blue") != bg("plain")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_marker_is_a_band_under_readable_bold_text(browser, scheme):
+    pg = load(browser, '<body><p class="lede">A hard link is a <mark id="m">second name</mark> for the same inode.</p></body>', color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const m = document.getElementById('m'), cs = getComputedStyle(m), root = getComputedStyle(document.documentElement);
+          const probe = document.createElement('i'); probe.style.color = root.getPropertyValue('--marker'); document.body.append(probe);
+          return { band: cs.backgroundImage.includes('gradient'), weight: +cs.fontWeight, onBand: ratio(cs.color, getComputedStyle(probe).color), onPage: ratio(cs.color, getComputedStyle(document.body).backgroundColor) };
+        })()"""
+    )
+    assert got["band"] and got["weight"] >= 600, got
+    assert got["onBand"] >= 4.5 and got["onPage"] >= 4.5, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("markup", ['<div class="note" data-hue="orange" id="n"><p class="note-kicker">Traps</p><p>x</p></div>', '<div class="callout warn" id="n"><span data-icon="alert"></span><div>x</div></div>'])
+def test_a_note_and_a_warning_callout_have_a_fill_and_a_full_outline(browser, markup):
+    pg = load(browser, f'<body>{markup}<i id="fill" style="color:var(--hue-orange-fill)"></i></body>', script="Kit.init();")
+    got = pg.evaluate("(() => { const cs = getComputedStyle(document.getElementById('n')); return { sides: ['Top', 'Right', 'Bottom', 'Left'].map(s => cs['border' + s + 'Width']), bg: cs.backgroundColor, fill: getComputedStyle(document.getElementById('fill')).color }; })()")
+    assert got["sides"] == ["2px"] * 4, got
+    assert got["bg"] == got["fill"], got
+
+
+@pytest.mark.slow
+def test_ruled_rows_put_the_label_beside_its_text_and_stack_on_a_phone(browser):
+    body = '<body><dl class="rows" id="r" style="width:min(700px,100%)"><dt>Problem</dt><dd><span>Users need names. The disk only knows inode numbers.</span></dd><dt>Parts</dt><dd><span>A directory is a special file.</span></dd></dl></body>'
+    box = "(() => { const dt = document.querySelector('#r dt').getBoundingClientRect(), dd = document.querySelector('#r dd').getBoundingClientRect(); return { beside: dd.left >= dt.right - 1 && Math.abs(dd.top - dt.top) < 2, under: dd.top >= dt.bottom - 1 }; })()"
+    wide = load(browser, body, width=1200).evaluate(box)
+    phone = load(browser, body, width=390).evaluate(box)
+    assert wide["beside"] and not wide["under"], wide
+    assert phone["under"] and not phone["beside"], phone
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_table_has_one_rule_under_its_heads_and_a_band_on_every_second_row(browser, scheme):
+    pg = load(browser, f"<body>{TABLE.format(cls='')}</body>", color_scheme=scheme)
+    got = pg.evaluate(
+        """(() => { const clear = c => c === 'rgba(0, 0, 0, 0)' || c === 'transparent', t = document.querySelector('table');
+          const lined = [...t.querySelectorAll('tbody > tr > *')].filter(c => ['Top', 'Bottom'].some(s => parseFloat(getComputedStyle(c)['border' + s + 'Width']) > 0)).length;
+          const rows = [...t.querySelectorAll('tbody > tr')].map(r => !clear(getComputedStyle(r.children[1]).backgroundColor));
+          return { lined, rows, head: getComputedStyle(t.querySelector('thead th')).borderBottomWidth, box: getComputedStyle(t.parentElement).borderTopWidth, size: parseFloat(getComputedStyle(t.querySelector('td')).fontSize) }; })()"""
+    )
+    assert got["lined"] == 0, got
+    assert got["rows"] == [False, True, False, True], got
+    assert got["head"] == "2px" and got["box"] == "1px", got
+    assert got["size"] >= 16, got
+
+
+@pytest.mark.slow
+def test_a_group_row_of_a_table_has_no_band(browser):
+    rows = '<tr class="grp"><th colspan="3">High risk</th></tr><tr><td>a</td><td>b</td><td>c</td></tr><tr><td>a</td><td>b</td><td>c</td></tr><tr class="grp"><th colspan="3">Low risk</th></tr>'
+    pg = load(browser, f'<body><div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th><th>C</th></tr></thead><tbody data-hue="orange">{rows}</tbody></table></div></body>')
+    got = pg.evaluate("[...document.querySelectorAll('tbody > tr')].map(r => { const c = getComputedStyle(r.children[0]).backgroundColor; return !(c === 'rgba(0, 0, 0, 0)' || c === 'transparent'); })")
+    assert got == [False, True, False, False], got
+
+
+@pytest.mark.slow
+def test_a_fold_table_becomes_labelled_blocks_on_a_phone_and_a_plain_table_does_not(browser):
+    body = f"<body>{TABLE.format(cls=' fold').replace('width:900px', 'width:100%')}{TABLE.format(cls='').replace('width:900px', 'width:100%')}</body>"
+    look = """(() => [...document.querySelectorAll('table')].map(t => { const tr = t.querySelector('tbody tr'), tds = [...tr.children];
+      const left = c => Math.round(c.getBoundingClientRect().left), heads = [...t.tHead.rows[0].cells];
+      return { table: getComputedStyle(t).display, aligned: tds.every((c, k) => left(c) === left(heads[k])), display: getComputedStyle(tds[1]).display, labels: tds.map(c => c.dataset.label || ''), shown: getComputedStyle(tds[1], '::before').content, under: tds[1].getBoundingClientRect().top >= tds[0].getBoundingClientRect().bottom - 1 }; }))()"""
+    phone = load(browser, body, width=390, script="Kit.init();").evaluate(look)
+    wide = load(browser, body, width=1200, script="Kit.init();").evaluate(look)
+    assert phone[0]["display"] == "block" and phone[0]["under"], phone[0]
+    assert phone[0]["labels"] == ["", "What it does", "Analogy"], phone[0]
+    assert phone[0]["shown"] == '"What it does"', phone[0]
+    assert phone[1]["display"] == "table-cell" and phone[1]["labels"] == ["", "", ""], phone[1]
+    assert wide[0]["display"] == "table-cell" and not wide[0]["under"], wide[0]
+    # on a desktop it is a table still: each cell sits under the head of its column, as in a plain table
+    assert wide[0]["table"] == wide[1]["table"] == "table" and wide[0]["aligned"] and wide[1]["aligned"], wide
+
+
+# head rows, body rows, and the label each body cell must get (one list per body row)
+SPANS = {
+    "a body cell spans two columns": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td>a</td><td colspan='2'>bc</td><td>d</td></tr>", [["", "", "D"]]),
+    "a cell spans two rows": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td rowspan='2'>a</td><td>b</td><td>c</td><td>d</td></tr><tr><td>b2</td><td>c2</td><td>d2</td></tr>", [["", "B", "C", "D"], ["B", "C", "D"]]),
+    "the head has two rows": ("<tr><th rowspan='2'>A</th><th colspan='2'>Group</th></tr><tr><th>B</th><th>C</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr>", [["", "B", "C"]]),
+    "a head spans two columns": ("<tr><th>A</th><th colspan='2'>Both</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr><tr><td>a</td><td colspan='2'>bc</td></tr>", [["", "Both", "Both"], ["", "Both"]]),
+    "a cell spans past the last head": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td colspan='2'>b and more</td></tr>", [["", ""]]),
+    "a group row": ("<tr><th>A</th><th>B</th><th>C</th></tr>", "<tr class='grp'><th colspan='3'>High risk</th></tr><tr><td>a</td><td>b</td><td>c</td></tr>", [[""], ["", "B", "C"]]),
+    "a cell holds a table of its own": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td><table><thead><tr><th>X</th><th>Y</th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table></td></tr>", [["", "B"], ["", ""], ["", ""]]),  # the row, then the head row and the body row of the table inside
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", list(SPANS))
+def test_a_fold_table_labels_a_cell_with_the_head_of_its_real_column(browser, case):
+    head, rows, want = SPANS[case]
+    pg = load(browser, f'<body><div class="table-wrap"><table class="table fold" id="t"><thead>{head}</thead><tbody>{rows}</tbody></table></div></body>', width=390, script="Kit.init(); Kit.init();")
+    got = pg.evaluate("[...document.querySelectorAll('#t tbody tr')].map(tr => [...tr.cells].map(c => c.dataset.label || ''))")
+    assert got == want, got
+
+
+def _random_fold_table(rng, n):
+    """A table with spans in the head and in the body. Its last tbody is a ruler: one plain cell for each column,
+    so that the left edge of a ruler cell is the left edge of a column."""
+    cols = rng.randint(2, 6)
+    if rng.random() < 0.5:
+        head = "<tr>" + "".join(f"<th>H{c}</th>" for c in range(cols)) + "</tr>"
+    else:  # two rows: a head either spans both rows, or is a group over sub-heads, of which one can be empty
+        top, sub, c = "", "", 0
+        while c < cols:
+            w = min(rng.choice([1, 1, 2, 3]), cols - c)
+            if w == 1 and rng.random() < 0.6:
+                top += f"<th rowspan='2'>H{c}</th>"
+            else:
+                top += f"<th colspan='{w}'>G{c}</th>"
+                sub += "".join(f"<th>{'' if rng.random() < 0.15 else f'S{c + k}'}</th>" for k in range(w))
+            c += w
+        head = f"<tr>{top}</tr><tr>{sub}</tr>"
+    bodies = ""
+    for _ in range(rng.randint(1, 2)):
+        rows = ""
+        for _ in range(rng.randint(1, 5)):
+            cells = ""
+            for _ in range(rng.randint(0, 5)):
+                cs, rs = rng.choice([1, 1, 1, 2, 3]), rng.choice([1, 1, 1, 2, 3, 0])
+                cells += f"<td{'' if cs == 1 else f' colspan={cs}'}{'' if rs == 1 else f' rowspan={rs}'}>x</td>"
+            rows += f"<tr>{cells}</tr>"
+        bodies += f"<tbody>{rows}</tbody>"
+    ruler = "<tbody data-rule><tr>" + "<td>r</td>" * 40 + "</tr></tbody>"
+    return f'<table class="table fold" id="t{n}"><thead>{head}</thead>{bodies}{ruler}</table>'
+
+
+@pytest.mark.slow
+def test_fold_labels_agree_with_the_column_the_browser_lays_each_cell_in(browser):
+    # The reference is the table layout of the browser, at a width where a .fold table is still a table: the left
+    # edge of a cell says where its column starts, and the lowest head over a column that has text is its name.
+    import random
+
+    rng = random.Random(4721)
+    tables = "".join(_random_fold_table(rng, n) for n in range(120))
+    pg = load(browser, f"<body>{tables}</body>", width=1200, script="Kit.init();")
+    got = pg.evaluate(
+        """(() => { const bad = []; let cells = 0, labelled = 0, spans = 0;
+          document.querySelectorAll('table.fold').forEach(t => {
+            const lefts = [...t.querySelector('tbody[data-rule] tr').cells].map(c => c.getBoundingClientRect().left);
+            const heads = [...t.tHead.querySelectorAll('th')].map(h => ({ r: h.getBoundingClientRect(), text: h.textContent.trim() })).filter(h => h.text);
+            const name = k => { const x = lefts[k] + 2; const over = heads.filter(h => h.r.left <= x && x < h.r.right).sort((a, b) => b.r.top - a.r.top); return over[0] ? over[0].text : ''; };
+            [...t.tBodies].filter(b => !b.hasAttribute('data-rule')).forEach(b => [...b.rows].forEach(tr => [...tr.cells].forEach(c => {
+              const left = c.getBoundingClientRect().left, col = lefts.findIndex(x => Math.abs(x - left) < 0.6);
+              const names = Array.from({ length: c.colSpan }, (_, k) => name(col + k));
+              const want = col > 0 && names[0] && names.every(n => n === names[0]) ? names[0] : '';
+              const has = c.dataset.label || '';
+              cells++; if (has) labelled++; if (c.colSpan > 1 || c.rowSpan !== 1) spans++;
+              if (col < 0 || has !== want) bad.push({ table: t.id, col, has, want, html: tr.outerHTML.slice(0, 160) });
+            })));
+          });
+          return { bad: bad.slice(0, 5), wrong: bad.length, cells, labelled, spans }; })()"""
+    )
+    assert got["cells"] > 800 and got["labelled"] > 200 and got["spans"] > 300, got  # the run did exercise spans
+    assert got["wrong"] == 0, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_chosen_option_of_a_decision_differs_from_a_band_and_from_a_hovered_row(browser, scheme):
+    rows = '<tr class="is-chosen" id="chosen"><td>Redis · chosen</td><td>b</td></tr><tr id="band"><td>In process</td><td>b</td></tr><tr id="plain"><td>Vendor</td><td>b</td></tr>'
+    pg = load(browser, f'<body><article class="adr"><div class="table-wrap"><table class="table"><thead><tr><th>Option</th><th>Gives</th></tr></thead><tbody>{rows}</tbody></table></div></article></body>', color_scheme=scheme)
+    fill = "id => getComputedStyle(document.querySelector('#' + id + ' > td')).backgroundColor"
+    chosen, band = pg.evaluate(f"({fill})('chosen')"), pg.evaluate(f"({fill})('band')")
+    pg.hover("#plain > td")
+    hovered = pg.evaluate(f"({fill})('plain')")
+    pg.hover("#chosen > td")
+    assert pg.evaluate(f"({fill})('chosen')") == chosen  # pointing at the chosen row does not take its mark away
+    assert len({chosen, band, hovered}) == 3, (chosen, band, hovered)
+    assert pg.evaluate("getComputedStyle(document.querySelector('#chosen > td')).boxShadow") != "none"  # and a bar, so the mark is not a fill alone
+
+
+@pytest.mark.slow
+def test_a_callout_whose_hue_is_taken_away_keeps_its_box(browser):
+    pg = load(browser, '<body><section data-hue="blue"><div class="callout" data-hue="none" id="c"><span class="callout-title">Note</span><p>Text.</p></div></section></body>')
+    got = pg.evaluate("(() => { const cs = getComputedStyle(document.getElementById('c')); return { fill: cs.backgroundColor, border: cs.borderTopWidth, style: cs.borderTopStyle }; })()")
+    assert got["fill"] not in ("rgba(0, 0, 0, 0)", "transparent") and got["style"] == "solid" and got["border"] != "0px", got
+
+
+@pytest.mark.slow
+def test_a_level_meter_tells_a_filled_cell_from_an_empty_one_without_colour(browser):
+    pg = load(browser, '<body><span class="cells" data-hue="yellow"><i id="on"></i><i id="off" class="off"></i></span></body>')
+    got = pg.evaluate("['on', 'off'].map(i => { const cs = getComputedStyle(document.getElementById(i)); return { filled: !(cs.backgroundColor === 'rgba(0, 0, 0, 0)'), border: cs.borderTopWidth, w: cs.width }; })")
+    assert got[0]["filled"] and not got[1]["filled"], got
+    assert got[1]["border"] == "2px" and got[0]["w"] == got[1]["w"], got
+
+
+ROUTES = """<body><p>
+  <code id="get">GET /v1/orders</code> <code id="post">POST /v1/payments</code> <code id="put">PUT /v1/orders/7</code>
+  <code id="patch">PATCH /v1/orders/7</code> <code id="delete">DELETE /v1/orders/7</code> <code id="bare">POST</code>
+  <code id="shell">git push</code> <code id="sql">DELETE FROM orders</code> <code id="word">GETTING /v1</code>
+</p><pre><code id="block">GET /v1/orders</code></pre></body>"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_method_of_an_api_route_takes_its_own_colour_and_stays_readable(browser, scheme):
+    pg = load(browser, ROUTES, script="Kit.init(); Kit.init();", color_scheme=scheme)
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const solid = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return 'rgb(255, 255, 255)'; };
+          const one = id => { const c = document.getElementById(id), v = c.querySelectorAll('.verb');
+            return { text: c.textContent, verbs: v.length, verb: v[0] ? v[0].dataset.verb : null, word: v[0] ? v[0].textContent : null, colour: v[0] ? getComputedStyle(v[0]).color : null, weight: v[0] ? +getComputedStyle(v[0]).fontWeight : 0, contrast: v[0] ? ratio(getComputedStyle(v[0]).color, solid(c)) : 0 }; };
+          return Object.fromEntries(['get', 'post', 'put', 'patch', 'delete', 'bare', 'shell', 'sql', 'word', 'block'].map(id => [id, one(id)]));
+        })()"""
+    )
+    marked = ["get", "post", "put", "patch", "delete"]
+    for i in marked:
+        assert got[i]["verbs"] == 1 and got[i]["verb"] == got[i]["word"] == i.upper(), got[i]  # init ran twice: still one
+        assert got[i]["weight"] >= 600 and got[i]["contrast"] >= 4.5, got[i]
+    assert got["get"]["text"] == "GET /v1/orders"  # the text of the route does not change
+    assert len({got[i]["colour"] for i in marked}) == 5, [got[i]["colour"] for i in marked]
+    assert got["bare"]["verb"] == "POST" and got["bare"]["colour"] == got["post"]["colour"]
+    for i in ("shell", "sql", "word", "block"):
+        assert got[i]["verbs"] == 0, (i, got[i])
+
+
+# ── Kit.quiz: questions that are hard to guess ──
+QUIZ_QS = """[
+  { topic: 'Lecture 15 · TLB', hue: 'violet', rule: 'The TLB removes the table walk, not the checks.', redo: 'Write what a TLB hit removes.',
+    stem: 'A process writes to an address, and the TLB holds a valid entry. Which statement is true?',
+    options: [
+      { text: 'The write cannot fault, because a hit proves that the page is writable.', mark: 'a hit proves that the page is writable', belief: 'A TLB hit rules out a fault.', why: 'The hit removes the walk only.' },
+      { text: 'The write can still fault, because the entry carries the permission bits.', mark: 'the entry carries the permission bits', ok: true, why: 'The entry copies the bits.' },
+      { text: 'The write can still fault, because the MMU walks the page table again.', mark: 'the MMU walks the page table again', belief: 'The bits are read from the table on each access.', why: 'On a hit there is no walk.' },
+    ] },
+  { topic: 'Lecture 7 · Path walk', hue: 'blue', rule: 'Two blocks for each name, minus the cache.', redo: 'Draw the strip and count the reads.',
+    stem: 'How many disk reads <b>in total</b>?',
+    options: [
+      { text: '5 reads', belief: 'One read for each name.', why: 'Each name needs two blocks.' },
+      { text: '9 reads', ok: true, why: 'Ten blocks, and one is in the cache.' },
+      { text: '10 reads', belief: 'Every block is read.', why: 'The root inode is in the cache.' },
+      { text: '8 reads', belief: 'The walk ends at the inode.', why: 'The byte is in the data block.' },
+    ] },
+  { topic: 'Lecture 9 · Locks', hue: 'teal', rule: 'A spinlock holder must not sleep.', redo: 'Write why a spinlock holder must not sleep.',
+    stem: 'Which is true of a spinlock?',
+    options: [
+      { text: 'It sleeps as it waits.', belief: 'Every lock sleeps.', why: 'A spinlock spins.' },
+      { text: 'It spins as it waits.', ok: true, why: 'It tests the lock in a loop.' },
+    ] },
+]"""
+# answer(question, option, sure, check): the clicks of a reader. option null or sure 0 leaves that click out.
+QUIZ_ANSWER = """
+window.events = []; document.addEventListener('va:quiz', e => events.push(e.detail));
+window.answer = (n, k, sure, check = true) => { const c = document.querySelectorAll('#q .qz')[n - 1];
+  if (k != null) c.querySelectorAll('.qz-opt')[k].click(); if (sure) c.querySelectorAll('.qz-scale button')[sure - 1].click(); if (check) c.querySelector('[data-check]').click(); };"""
+QUIZ_SCRIPT = f"window.api = Kit.quiz(document.getElementById('q'), {{ questions: {QUIZ_QS} }});" + QUIZ_ANSWER
+
+
+def quiz_page(browser, width=1200, scheme="light"):
+    return load(browser, '<body><div class="quiz" id="q"></div></body>', width=width, script=QUIZ_SCRIPT, color_scheme=scheme)
+
+
+@pytest.mark.slow
+def test_quiz_draws_a_bordered_card_for_each_question_with_boxed_options(browser):
+    pg = quiz_page(browser)
+    got = pg.evaluate(
+        """(() => { const cards = [...document.querySelectorAll('#q .qz')];
+          const box = el => { const cs = getComputedStyle(el); return { style: cs.borderTopStyle, width: parseFloat(cs.borderTopWidth), radius: cs.borderTopLeftRadius }; };
+          return { heads: cards.map(c => [...c.querySelectorAll('.qz-head > span')].map(s => s.textContent)), hues: cards.map(c => c.dataset.hue), ids: cards.map(c => c.id),
+            card: box(cards[0]), opt: box(cards[0].querySelector('.qz-opt')), letters: cards.map(c => [...c.querySelectorAll('.qz-l')].map(l => l.textContent).join('')),
+            stem: cards[1].querySelector('.qz-stem').textContent, stemTags: cards[1].querySelector('.qz-stem').children.length,
+            check: cards.map(c => c.querySelector('[data-check]').disabled), verdict: getComputedStyle(cards[0].querySelector('.qz-verdict')).display,
+            redo: getComputedStyle(document.querySelector('#q .qz-redo')).display, marks: document.querySelectorAll('#q .qz-opt mark').length,
+            whys: [...document.querySelectorAll('#q .qz-why')].filter(w => getComputedStyle(w).display !== 'none' || w.textContent).length }; })()"""
+    )
+    assert pg.errors == []
+    assert got["heads"] == [["Question 1 · Lecture 15 · TLB", "1 of 3"], ["Question 2 · Lecture 7 · Path walk", "2 of 3"], ["Question 3 · Lecture 9 · Locks", "3 of 3"]], got["heads"]
+    assert got["hues"] == ["violet", "blue", "teal"] and got["ids"] == ["q-q1", "q-q2", "q-q3"], got
+    assert got["card"]["style"] == "solid" and got["card"]["width"] >= 1 and got["card"]["radius"] == "16px", got["card"]
+    assert got["opt"]["style"] == "solid" and got["opt"]["width"] >= 1 and got["opt"]["radius"] == "12px", got["opt"]
+    assert got["letters"] == ["ABC", "ABCD", "AB"], got["letters"]
+    assert got["stem"] == "How many disk reads <b>in total</b>?" and got["stemTags"] == 0  # the text of a question is never markup
+    assert got["check"] == [True, True, True] and got["verdict"] == "none" and got["redo"] == "none", got
+    assert got["marks"] == 0 and got["whys"] == 0, got  # nothing gives the answer away before the check
+
+
+@pytest.mark.slow
+def test_quiz_check_waits_for_an_option_and_a_confidence(browser):
+    pg = quiz_page(browser)
+    look = """n => { const c = document.querySelectorAll('#q .qz')[n - 1]; return { check: c.querySelector('[data-check]').disabled, pressed: [...c.querySelectorAll('.qz-opt')].map(b => b.getAttribute('aria-pressed')),
+      on: c.querySelectorAll('.qz-scale button.is-on').length, sure: [...c.querySelectorAll('.qz-scale button')].map(b => b.getAttribute('aria-pressed')), word: c.querySelector('.qz-sure-word').textContent }; }"""
+    pg.evaluate("answer(1, 2, 0, false)")
+    one = pg.evaluate(look, 1)
+    assert one["check"] and one["pressed"] == ["false", "false", "true"] and one["on"] == 0 and one["word"] == "", one
+    pg.evaluate("answer(1, 0, 3, false)")
+    two = pg.evaluate(look, 1)
+    assert not two["check"] and two["pressed"] == ["true", "false", "false"], two  # a new pick replaces the old one
+    assert two["on"] == 3 and two["sure"] == ["false", "false", "true", "false"] and two["word"] == "fairly sure", two  # the cells fill up to the pick
+    pg.evaluate("answer(2, null, 1, false)")
+    three = pg.evaluate(look, 2)
+    assert three["check"] and three["on"] == 1 and three["word"] == "a guess", three  # a confidence alone is not enough either
+    assert pg.evaluate("api.state()") == [None, None, None]  # nothing is answered before Check
+
+
+@pytest.mark.slow
+def test_quiz_after_the_check_names_the_belief_behind_each_wrong_option(browser):
+    pg = quiz_page(browser)
+    pg.evaluate("answer(1, 0, 4)")
+    got = pg.evaluate(
+        """(() => { const c = document.querySelector('#q .qz'), opts = [...c.querySelectorAll('.qz-opt')];
+          return { done: c.classList.contains('is-done'), locked: opts.every(b => b.disabled), hues: opts.map(b => b.dataset.hue || ''),
+            why: opts.map(b => b.querySelector('.qz-why').textContent.trim()), shown: opts.map(b => getComputedStyle(b.querySelector('.qz-why')).display),
+            icons: opts.map(b => [...b.querySelectorAll('.qz-why svg')].map(s => s.innerHTML).join('|')), marks: opts.map(b => (b.querySelector('mark') || {}).textContent || ''),
+            check: getComputedStyle(c.querySelector('[data-check]')).display, scale: [...c.querySelectorAll('.qz-scale button')].every(b => b.disabled) }; })()"""
+    )
+    assert got["done"] and got["locked"] and got["scale"] and got["check"] == "none", got
+    assert got["hues"] == ["orange", "blue", ""], got["hues"]  # the wrong pick, the true option, and an option that is neither
+    assert got["why"][0].startswith("Your pick. The belief behind it:") and "A TLB hit rules out a fault." in got["why"][0] and "The hit removes the walk only." in got["why"][0], got["why"]
+    assert got["why"][1].startswith("True.") and "The entry copies the bits." in got["why"][1], got["why"]
+    assert got["why"][2].startswith("The belief behind it:") and "The bits are read from the table on each access." in got["why"][2], got["why"]
+    assert all(d != "none" for d in got["shown"]), got["shown"]
+    # a word and an icon say which option is true, so the hue is never the only sign
+    assert all(got["icons"]) and got["icons"][0] == got["icons"][2] != got["icons"][1], got["icons"]
+    assert got["marks"] == ["a hit proves that the page is writable", "the entry carries the permission bits", "the MMU walks the page table again"], got["marks"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "pick,sure,words,hue,listed",
+    [(1, 4, "Right, and you were sure.", "blue", False), (1, 2, "Right, but not sure.", "orange", True), (0, 3, "Wrong, and you were sure.", "orange", True), (0, 1, "Not this one.", "orange", True)],
+)
+def test_quiz_verdict_and_redo_list_follow_the_pick_and_the_confidence(browser, pick, sure, words, hue, listed):
+    pg = quiz_page(browser)
+    pg.evaluate(f"answer(1, {pick}, {sure})")
+    got = pg.evaluate(
+        """pick => { const v = document.querySelector('#q .qz .qz-verdict'), r = document.querySelector('#q .qz-redo');
+          return { text: v.textContent, hue: v.dataset.hue, shown: getComputedStyle(v).display !== 'none', rule: v.querySelector('mark').textContent, redo: getComputedStyle(r).display !== 'none',
+            items: [...r.querySelectorAll('dt')].map(d => d.textContent), tasks: [...r.querySelectorAll('dd')].map(d => d.textContent),
+            pickWhy: document.querySelectorAll('#q .qz .qz-opt')[pick].querySelector('.qz-why').textContent.trim() }; }""",
+        pick,
+    )
+    assert got["shown"] and got["text"].startswith(words) and got["hue"] == hue, got
+    assert got["rule"] == "The TLB removes the table walk, not the checks." and got["text"].endswith("The rule: " + got["rule"]), got
+    assert ("redo list" in got["text"]) == listed and ("top of the redo list" in got["text"]) == (words == "Wrong, and you were sure."), got["text"]
+    assert got["redo"] == listed and got["items"] == (["Question 1"] if listed else []) and got["tasks"] == (["Write what a TLB hit removes."] if listed else []), got
+    assert got["pickWhy"].startswith("Your pick, and true." if pick == 1 else "Your pick. The belief behind it:"), got["pickWhy"]
+
+
+@pytest.mark.slow
+def test_quiz_redo_list_puts_a_miss_the_reader_was_sure_of_first(browser):
+    pg = quiz_page(browser)
+    assert pg.evaluate("api.redo()") == []
+    pg.evaluate("answer(1, 1, 1); answer(3, 0, 2); answer(2, 0, 4);")
+    got = pg.evaluate(
+        "({ items: [...document.querySelectorAll('#q .qz-redo dt')].map(d => d.textContent), kicker: document.querySelector('#q .qz-redo .note-kicker').textContent.trim(),"
+        " hue: document.querySelector('#q .qz-redo').dataset.hue, last: document.querySelector('#q').lastElementChild.classList.contains('qz-redo'), redo: api.redo(), state: api.state() })"
+    )
+    assert got["items"] == ["Question 2", "Question 3", "Question 1"], got["items"]  # sure and wrong, then wrong, then right by a guess
+    assert got["kicker"] == "Your redo list · from a blank page" and got["hue"] == "orange" and got["last"], got
+    assert [(r["n"], r["right"], r["sure"]) for r in got["redo"]] == [(2, False, 4), (3, False, 2), (1, True, 1)], got["redo"]
+    assert got["redo"][0]["redo"] == "Draw the strip and count the reads." and got["redo"][0]["topic"] == "Lecture 7 · Path walk" and got["redo"][0]["rule"] == "Two blocks for each name, minus the cache.", got["redo"][0]
+    assert got["state"] == [{"pick": 1, "sure": 1, "right": True}, {"pick": 0, "sure": 4, "right": False}, {"pick": 0, "sure": 2, "right": False}], got["state"]
+    # each check tells the page once, in the order of the checks
+    assert pg.evaluate("events") == [{"n": 1, "pick": 1, "sure": 1, "right": True}, {"n": 3, "pick": 0, "sure": 2, "right": False}, {"n": 2, "pick": 0, "sure": 4, "right": False}]
+    pg.evaluate("document.querySelector('#q .qz [data-check]').click()")  # a script that clicks the hidden Check again
+    assert pg.evaluate("events.length") == 3 and pg.evaluate("api.redo().length") == 3  # a question is checked once
+
+
+@pytest.mark.slow
+def test_quiz_treats_every_value_of_a_question_as_text(browser):
+    bad = '<img src=x onerror="window.pwned = 1">&amp;</p><script>window.pwned = 1</script>'
+    q = [{"topic": bad, "hue": "blue", "stem": bad, "rule": bad, "redo": bad, "options": [{"text": bad + " a", "mark": bad, "ok": True, "why": bad}, {"text": bad + " b", "mark": "window.pwned", "belief": bad, "why": bad}]}]
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=QUIZ_ANSWER)
+    pg.evaluate("questions => { window.api = Kit.quiz(document.getElementById('q'), { questions }); }", q)  # not inline: the text would end the script tag of this test page
+    count = "document.querySelectorAll('#q img, #q script').length"
+    before = pg.evaluate(count)
+    pg.evaluate("answer(1, 1, 4)")
+    pg.wait_for_timeout(100)
+    got = pg.evaluate(
+        "({ stem: document.querySelector('#q .qz-stem').textContent, head: document.querySelector('#q .qz-head span').textContent, marks: [...document.querySelectorAll('#q .qz-opt mark')].map(m => m.textContent),"
+        " text: [...document.querySelectorAll('#q .qz-t > span:first-child')].map(s => s.textContent), why: [...document.querySelectorAll('#q .qz-why')].map(w => w.textContent.trim()),"
+        " redo: document.querySelector('#q .qz-redo dd').textContent, rule: document.querySelector('#q .qz-verdict mark').textContent, pwned: window.pwned === undefined })"
+    )
+    assert pg.errors == [] and before == 0 and pg.evaluate(count) == 0 and got["pwned"], got
+    assert got["stem"] == bad and got["head"] == "Question 1 · " + bad and got["redo"] == bad and got["rule"] == bad, got
+    assert got["text"] == [bad + " a", bad + " b"] and got["marks"] == [bad, "window.pwned"], got  # the second mark has markup before it and after it
+    assert got["why"] == ["True. " + bad, "Your pick. The belief behind it: " + bad + " " + bad], got["why"]
+
+
+@pytest.mark.slow
+def test_quiz_works_from_the_keyboard_and_a_picked_option_keeps_its_focus_ring(browser):
+    pg = quiz_page(browser)
+    shadow = "getComputedStyle(document.querySelector('#q .qz-opt')).boxShadow"
+    pg.keyboard.press("Tab")
+    pg.keyboard.press("Space")
+    assert pg.evaluate("document.activeElement === document.querySelector('#q .qz-opt') && document.activeElement.getAttribute('aria-pressed')") == "true"
+    focused = pg.evaluate(shadow)
+    pg.keyboard.press("Tab")
+    away = pg.evaluate(shadow)
+    assert "inset" in away and focused != away and len(focused) > len(away), (focused, away)  # the ring is added to the line of a picked option
+    for _ in range(4):  # option C, then the first three cells of the scale
+        pg.keyboard.press("Tab")
+    pg.keyboard.press("Enter")
+    for _ in range(2):  # the last cell, then Check
+        pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.hasAttribute('data-check') && !document.activeElement.disabled")
+    pg.keyboard.press("Enter")
+    assert pg.evaluate("api.state()[0]") == {"pick": 0, "sure": 3, "right": False}
+    labels = pg.evaluate("[...document.querySelectorAll('#q .qz .qz-scale button')].slice(0, 4).map(b => b.getAttribute('aria-label'))")
+    assert labels == ["1 of 4: a guess", "2 of 4: leaning", "3 of 4: fairly sure", "4 of 4: sure"], labels  # a cell has no text, so its label carries the word
+    assert pg.evaluate("document.activeElement.classList.contains('qz-verdict')")  # Check hides itself: the focus goes to the verdict, not to nowhere
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.closest('.qz') === document.querySelectorAll('#q .qz')[1]")  # and the next stop is the next question
+
+
+@pytest.mark.slow
+def test_quiz_marks_a_number_and_keeps_the_text_of_the_option(browser):
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script="Kit.quiz(document.getElementById('q'), { questions: [{ stem: 's', options: [{ text: '9 reads', mark: 9, ok: true, why: 'w' }, { text: 10, mark: 'x', belief: 'b', why: 'w' }] }] });" + QUIZ_ANSWER)
+    pg.evaluate("answer(1, 0, 4)")
+    got = pg.evaluate("[...document.querySelectorAll('#q .qz-t > span:first-child')].map(s => [s.textContent, (s.querySelector('mark') || {}).textContent || ''])")
+    assert got == [["9 reads", "9"], ["10", ""]], got  # a mark that is a number is marked once, and words that are not in the text mark nothing
+
+
+@pytest.mark.slow
+def test_two_quizzes_with_no_id_get_ids_of_their_own(browser):
+    one = "{ questions: [{ stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] }"
+    pg = load(browser, '<body><div class="quiz"></div><div class="quiz"></div></body>', script=f"document.querySelectorAll('.quiz').forEach(r => Kit.quiz(r, {one})); Kit.quiz(document.querySelector('.quiz'), {one});")
+    ids = pg.evaluate("[...document.querySelectorAll('.quiz, .qz')].map(e => e.id)")
+    assert len(ids) == 4 and all(ids) and len(set(ids)) == 4, ids  # two roots and one card each, also after a second call on the first root
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("length,columns", [(24, 2), (25, 1)])
+def test_quiz_short_means_twenty_four_characters_or_fewer(browser, length, columns):
+    text = "x" * length
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=f"Kit.quiz(document.getElementById('q'), {{ questions: [{{ stem: 's', options: [{{ text: '{text}', ok: true, why: 'w' }}, {{ text: 'b', belief: 'x', why: 'w' }}] }}] }});")
+    tops = pg.evaluate("[...document.querySelectorAll('#q .qz-opt')].map(b => Math.round(b.getBoundingClientRect().top))")
+    assert len(set(tops)) == (1 if columns == 2 else 2), tops
+
+
+@pytest.mark.slow
+def test_a_quiz_in_a_docs_page_is_in_the_outline_and_sits_two_by_two_in_wide_mode_only(browser):
+    body = '<div class="docs"><aside class="docs-side"></aside><main class="docs-main"><section class="doc-page" id="p" data-title="Review"><h2>Review</h2><div class="quiz" id="q"></div></section></main></div>'
+    quiz = "Kit.quiz(document.getElementById('q'), { questions: [{ topic: 'Lecture 7 · Path walk', stem: 's', options: [{ text: '5 reads', belief: 'x', why: 'w' }, { text: '9 reads', ok: true, why: 'w' }] }, { topic: 'Locks', stem: 's', options: [{ text: 'a', ok: true, why: 'w' }, { text: 'b', belief: 'x', why: 'w' }] }] });"
+    pg = served(browser, body, width=1440, script=quiz + " window.d = Kit.docs();")
+    assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Review", "Question 1 · Path walk", "Question 2 · Locks"]
+    tops = "[...document.querySelectorAll('#q-q1 .qz-opt')].map(b => Math.round(b.getBoundingClientRect().top))"
+    assert len(set(pg.evaluate(tops))) == 2  # narrow: the column is 780 px, so one option under the other
+    pg.click(".side-width [data-value='wide']")
+    assert len(set(pg.evaluate(tops))) == 1  # wide: the column passes 900 px, so short options sit side by side
+    late = served(browser, body, width=1440, script="window.d = Kit.docs(); " + quiz + " d.refresh();")
+    assert late.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 3  # a quiz built after Kit.docs shows after refresh()
+
+
+@pytest.mark.slow
+def test_quiz_redo_order_agrees_with_a_plain_sort_on_random_answers(browser):
+    # the reference is a sort in Python: a miss before a right answer, among misses the one the reader was more sure of, then the order of the questions
+    rng = random.Random(815)
+    for _ in range(12):
+        n = rng.randint(1, 7)
+        qs = [{"topic": f"T{i}", "stem": "s", "rule": "r", "redo": f"redo {i}", "options": [{"text": "a", "ok": True, "why": "w"}, {"text": "b", "belief": "x", "why": "w"}]} for i in range(1, n + 1)]
+        answers = [(i, rng.randint(0, 1), rng.randint(1, 4)) for i in range(1, n + 1) if rng.random() < 0.85]
+        rng.shuffle(answers)
+        pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=f"window.api = Kit.quiz(document.getElementById('q'), {{ questions: {json.dumps(qs)} }});")
+        for i, k, sure in answers:
+            pg.evaluate("([i, k, sure]) => { const c = document.querySelectorAll('#q .qz')[i - 1]; c.querySelectorAll('.qz-opt')[k].click(); c.querySelectorAll('.qz-scale button')[sure - 1].click(); c.querySelector('[data-check]').click(); }", [i, k, sure])
+        listed = [(i, k, sure) for i, k, sure in answers if k == 1 or sure < 3]
+        want = [i for i, k, sure in sorted(listed, key=lambda a: (-(a[2] if a[1] == 1 else 0), a[0]))]
+        assert pg.evaluate("api.redo().map(r => r.n)") == want, (answers, want)
+        assert pg.evaluate("[...document.querySelectorAll('#q .qz-redo dt')].map(d => d.textContent)") == [f"Question {i}" for i in want]
+        pg.close()
+
+
+@pytest.mark.slow
+def test_quiz_short_options_sit_two_by_two_in_a_wide_column_only(browser):
+    cols = "[...document.querySelectorAll('#q .qz')].map(c => { const tops = [...c.querySelectorAll('.qz-opt')].map(b => Math.round(b.getBoundingClientRect().top)); return new Set(tops).size === tops.length ? 1 : 2; })"
+    assert quiz_page(browser, width=1200).evaluate(cols) == [1, 2, 2]  # sentences keep one column, so each stays easy to compare
+    assert quiz_page(browser, width=390).evaluate(cols) == [1, 1, 1]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_quiz_fits_a_phone_and_its_text_is_readable(browser, scheme):
+    pg = quiz_page(browser, width=390, scheme=scheme)
+    pg.evaluate("answer(1, 0, 4); answer(2, 1, 1); answer(3, 0, 0, false);")
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const solid = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return getComputedStyle(document.documentElement).backgroundColor; };
+          const on = sel => [...document.querySelectorAll(sel)].map(el => +ratio(getComputedStyle(el).color, solid(el)).toFixed(2));
+          return { over: document.documentElement.scrollWidth - innerWidth, verdict: on('#q .qz-verdict'), why: on('#q .qz.is-done .qz-why'), label: on('#q .qz.is-done .qz-why b'),
+            text: on('#q .qz-opt > .qz-t > span:first-child'), letter: on('#q .qz-l'), head: on('#q .qz-head > span'), redo: on('#q .qz-redo dd'), word: on('#q .qz-sure-word'), ends: on('#q .qz-sure > span') }; })()"""
+    )
+    assert got["over"] <= 0, got["over"]
+    for part in ("verdict", "why", "label", "text", "letter", "head", "redo", "word", "ends"):
+        assert got[part] and min(got[part]) >= 4.5, (part, got[part])
+
+
+@pytest.mark.slow
+def test_quiz_hands_its_questions_to_the_render_check_and_runs_twice_without_doubling(browser):
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=QUIZ_SCRIPT + "Kit.quiz(document.getElementById('q'), { questions: [] });")
+    assert pg.evaluate("document.querySelectorAll('#q .qz').length") == 0 and pg.evaluate("document.querySelectorAll('#q .qz-redo').length") == 1  # a second call replaces the first
+    pg = quiz_page(browser)
+    assert pg.evaluate("document.getElementById('q').vaQuiz.questions.length") == 3 and pg.evaluate("document.getElementById('q').vaQuiz.questions[0].options[1].ok") is True
+
+
+LONG_SIDE = '<div class="docs"><aside class="docs-side"></aside><main class="docs-main">{}</main></div>'
+MARKED = """(sel => { const e = document.querySelector(sel), a = e.getBoundingClientRect(), c = document.querySelector('.side-width').getBoundingClientRect(),
+  s = document.querySelector('.docs-side').getBoundingClientRect(); return { text: e.textContent, top: a.top, bottom: a.bottom, control: c.top, side: s.top }; })"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("height", [600, 800])
+def test_the_marked_outline_line_stays_above_the_width_control(browser, height):
+    heads = "".join(f'<h2 id="h{i}">Heading {i}</h2><p style="height: 300px">Text.</p>' for i in range(30))
+    pg = load(browser, LONG_SIDE.format(f'<section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1></div>{heads}<p style="height: 1200px">Room under the last heading, so that it can reach the top.</p></section>'), width=1440, script="Kit.init(); Kit.docs();")
+    pg.set_viewport_size({"width": 1440, "height": height})
+    for i in (8, 21, 29, 3, 14):
+        pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        box = pg.evaluate(MARKED + """('.side-sub-link[aria-current="true"]')""")
+        assert box["text"] == f"Heading {i}"
+        assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
+
+
+@pytest.mark.slow
+def test_the_current_section_link_stays_above_the_width_control(browser):
+    pages = "".join(f'<section class="doc-page" id="s{i}" data-title="Section {i}"><div class="doc-head"><h1>Section {i}</h1></div><p style="height: 900px">Text.</p></section>' for i in range(40))
+    pg = load(browser, LONG_SIDE.format(pages), width=1440, script="Kit.init(); Kit.docs();")
+    for i in (20, 39, 2, 27):
+        pg.evaluate(f"document.getElementById('s{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        box = pg.evaluate(MARKED + """('.side-link[aria-current="page"]')""")
+        assert f"Section {i}" in box["text"]
+        assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
+
+
+SIDE_VIEW = """(() => { const side = document.querySelector('.docs-side'), s = side.getBoundingClientRect(), a = document.querySelector('.side-sub-link[aria-current="true"]'), r = a.getBoundingClientRect();
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return { text: a.textContent, top: s.top, bottom: s.bottom, win: innerHeight, scrolls: side.scrollHeight > side.clientHeight, seen: at === a || a.contains(at) }; })()"""
+LAST_LINK = """(() => { const side = document.querySelector('.docs-side'); side.scrollTop = side.scrollHeight;
+  const a = [...side.querySelectorAll('.side-link')].pop(), r = a.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return at === a || a.contains(at); })()"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width,height", [(1440, 800), (1000, 500), (800, 600), (390, 844)])
+def test_the_sidebar_is_a_scroll_view_inside_the_window_on_the_desktop_and_in_the_drawer(browser, width, height):
+    heads = "".join(f'<h2 id="h{i}">Heading {i}</h2><p style="height: 300px">Text.</p>' for i in range(60))
+    pages = (f'<section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1></div>{heads}<p style="height: 1200px">Room under the last heading.</p></section>'
+             '<section class="doc-page" id="two" data-title="Two"><div class="doc-head"><h1>Two</h1></div><p>Text.</p></section>')
+    pg = load(browser, '<button data-docs-menu id="menu" style="position: fixed; top: 0; right: 0; z-index: 99">Menu</button>' + LONG_SIDE.format(pages), width=width, script="Kit.init(); Kit.docs();")
+    pg.set_viewport_size({"width": width, "height": height})
+    drawer = width < 1000
+    for i in (40, 5, 58):
+        pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        if drawer:
+            pg.evaluate("document.getElementById('menu').click()")
+            pg.wait_for_timeout(50)
+        box = pg.evaluate(SIDE_VIEW)
+        assert box["text"] == f"Heading {i}"
+        assert box["top"] >= 0 and box["bottom"] <= box["win"] + 1 and box["scrolls"], box  # the view fits the window and scrolls inside it
+        assert box["seen"], box  # the marked line is on screen, with nothing over it
+        assert pg.evaluate(LAST_LINK)  # the link of the last section can be reached
+        if drawer:
+            pg.evaluate("document.getElementById('menu').click()")
+
+
+# --- Study parts: words first, and a gap list by risk ----------------------------------------------------------
+
+WORDS_FIRST = """<div class="note" data-hue="blue" id="w">
+  <p class="note-kicker"><span>Words first · the lecture uses these four</span></p>
+  <dl class="halves">
+    <dt>VPN</dt><dd><b>Virtual page number.</b> The high bits of a virtual address. It says which page.</dd>
+    <dt>PPN</dt><dd><b>Physical page number.</b> The number of the frame in RAM that holds the page.</dd>
+    <dt>PTE</dt><dd><b>Page table entry.</b> One row of the page table. It holds the PPN and the bits.</dd>
+    <dt>MMU</dt><dd><b>Memory management unit.</b> The hardware that turns a virtual address into a physical one.</dd>
+  </dl></div>"""
+
+TOPS = "[...document.querySelectorAll('#w dt')].map(e => Math.round(e.getBoundingClientRect().top))"
+
+
+@pytest.mark.slow
+def test_the_terms_of_a_words_first_note_sit_two_by_two_only_in_a_wide_column(browser):
+    wide = load(browser, WORDS_FIRST, width=1440).evaluate(TOPS)
+    assert wide[0] == wide[1] and wide[2] == wide[3] and wide[0] < wide[2]
+    narrow = load(browser, f'<div style="max-width: 780px">{WORDS_FIRST}</div>', width=1440).evaluate(TOPS)
+    assert narrow == sorted(set(narrow)) and len(narrow) == 4  # one term on each line
+    for note, pairs in ((899, 4), (900, 2), (904, 2)):  # the limit is the width of the note itself: 900 px
+        tops = load(browser, f'<div style="width: {note}px">{WORDS_FIRST}</div>', width=1440).evaluate(TOPS)
+        assert len(set(tops)) == pairs, (note, tops)
+    phone = load(browser, WORDS_FIRST, width=390)
+    assert len(set(phone.evaluate(TOPS))) == 4
+    assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.slow
+def test_a_note_without_halves_keeps_one_term_on_each_line_at_any_width(browser):
+    pg = load(browser, WORDS_FIRST.replace(' class="halves"', ""), width=1440)
+    assert len(set(pg.evaluate(TOPS))) == 4
+
+
+GAP_LIST = """<div id="g" data-hue="orange">
+  <p class="group-head"><span class="cells" aria-hidden="true"><i></i><i></i><i class="off"></i></span><b>Medium risk</b><span>2 gaps</span></p>
+  <dl class="rows gaps">
+    <dt><b>Lecture 18 · case studies</b><span>No note yet</span></dt><dd><span>Why one loop is slower than the other.</span></dd>
+    <dt><b>Paging basics</b><span>Lecture 15 assumes it</span></dt><dd><span>VPN and offset, the two-level walk.</span></dd>
+  </dl></div>"""
+
+
+@pytest.mark.slow
+def test_a_gap_list_puts_the_evidence_under_the_name_and_the_risk_in_words(browser):
+    pg = load(browser, GAP_LIST, width=1280)
+    box = pg.evaluate("""(() => { const r = s => document.querySelector(s).getBoundingClientRect();
+      return { dt: r('#g dt').width, name: r('#g dt b').bottom, proof: r('#g dt span').top, dd: r('#g dd').left, dtRight: r('#g dt').right }; })()""")
+    assert box["dt"] == 310 and box["proof"] >= box["name"] and box["dd"] >= box["dtRight"]
+    assert pg.evaluate("document.querySelector('#g .group-head b').textContent") == "Medium risk"  # the level is a word, not only filled cells
+    phone = load(browser, GAP_LIST, width=390)
+    assert phone.evaluate("document.querySelector('#g dd').getBoundingClientRect().top >= document.querySelector('#g dt').getBoundingClientRect().bottom - 1")
+    assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+# --- Kit.strip: a walk as a strip of blocks, read left to right ---------------------------------------------------
+
+STRIP_ROWS = [{"groups": [
+    {"name": "/", "cells": [{"kind": "inode", "title": "Inode of the root", "why": "It says where the data block of the root is."},
+                            {"kind": "data", "title": "Data block of the root", "why": "It lists the names in the root."}]},
+    {"name": "a", "cells": [{"kind": "inode", "title": "Inode of a", "why": "It says where the bytes are."},
+                            {"kind": "data", "title": "Data block of a", "why": "It holds the byte."}]}]},
+    {"note": "The link holds a path, so the walk starts again.", "groups": [
+        {"name": "/", "cells": [{"kind": "inode", "title": "Inode of the root", "why": "It says where the data block of the root is."}]}]}]
+
+
+def strip_page(browser, rows=STRIP_ROWS, cached=("Inode of the root",), width=1200, more=""):
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>', width=width)
+    pg.evaluate("([rows, cached, more]) => { window.api = Kit.strip(document.getElementById('s'), Object.assign({ rows, cached, label: 'Disk reads', each: { n: 10, unit: 'ms' } }, more)); }", [rows, list(cached), json.loads(more or "{}")])
+    return pg
+
+
+STRIP_STATE = "[...document.querySelectorAll('#s .strip-cell')].map(e => [e.dataset.state, e.querySelector('.strip-val').textContent, e.classList.contains('is-now')])"
+
+
+def reference_reads(rows, cached):
+    """The count by hand: a block costs one read the first time, and none when it is in memory."""
+    seen, reads, out = set(cached), 0, []
+    for row in rows:
+        for group in row["groups"]:
+            for cell in group["cells"]:
+                if cell["title"] in seen:
+                    out.append(0)
+                else:
+                    reads += 1
+                    seen.add(cell["title"])
+                    out.append(reads)
+    return out, reads
+
+
+@pytest.mark.slow
+def test_strip_counts_reads_like_a_count_by_hand_on_random_walks(browser):
+    import random
+
+    rng = random.Random(20261215)
+    pg = load(browser, '<body><div id="host"></div></body>')
+    for case in range(120):
+        pool = [f"Block {k}" for k in range(rng.randint(1, 7))]
+        rows = [{"groups": [{"name": f"n{g}", "cells": [{"kind": rng.choice(["inode", "data"]), "title": rng.choice(pool), "why": "Why."} for _ in range(rng.randint(0, 3))]}
+                            for g in range(rng.randint(0, 4))]} for _ in range(rng.randint(0, 3))]
+        cached = rng.sample(pool, rng.randint(0, len(pool))) + (["Not on the way"] if rng.random() < 0.3 else [])
+        got = pg.evaluate("""([rows, cached]) => { const el = document.createElement('div'); el.className = 'strip'; document.getElementById('host').replaceChildren(el);
+          const api = Kit.strip(el, { rows, cached });
+          return { reads: api.reads, each: api.cells.map(c => c.read), shown: [...el.querySelectorAll('.strip-val')].map(v => v.textContent), count: el.querySelector('.strip-count b').textContent }; }""", [rows, cached])
+        want, reads = reference_reads(rows, cached)
+        assert (got["each"], got["reads"]) == (want, reads), (case, rows, cached)
+        assert got["shown"] == [str(n) if n else "cached" for n in want] and got["count"] == str(reads), (case, rows, cached)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_at_rest_shows_the_whole_walk_with_its_count(browser):
+    pg = strip_page(browser)
+    assert pg.evaluate(STRIP_STATE) == [["cache", "cached", False], ["read", "1", False], ["read", "2", False], ["read", "3", False], ["cache", "cached", False]]
+    assert pg.evaluate("document.querySelector('#s .strip-count').textContent.replace(/\\s+/g, ' ').trim()") == "Disk reads 3 about 30 ms"
+    assert pg.evaluate("[...document.querySelectorAll('#s .strip-name')].map(e => e.textContent)") == ["/", "a", "/"]
+    assert pg.evaluate("document.querySelector('#s .strip-note').textContent") == "The link holds a path, so the walk starts again."
+    cap = pg.evaluate("document.querySelector('#s .strip-cap').textContent")
+    assert "5 blocks on the way" in cap and "2 in the cache" in cap and "3 disk reads" in cap and "30 ms" in cap
+    assert pg.evaluate("document.querySelector('#s .strip-cell').getAttribute('aria-label')") == "Inode of the root: in the cache, no read"
+    kinds = pg.evaluate("[...document.querySelectorAll('#s .strip-cell')].map(e => [e.querySelector('.strip-kind').textContent, e.dataset.hue])")
+    assert kinds[0][0] == "inode" and kinds[1][0] == "data" and kinds[0][1] != kinds[1][1] and kinds[0][1] == kinds[2][1]  # a kind keeps one hue, and its name is written
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_says_why_a_block_is_read_or_why_it_costs_nothing(browser):
+    pg = strip_page(browser)
+    pg.evaluate("api.show(1)")
+    assert pg.evaluate(STRIP_STATE)[1] == ["read", "1", True]
+    cap = pg.evaluate("[document.querySelector('#s .strip-cap dt').textContent, document.querySelector('#s .strip-cap dd').textContent]")
+    assert cap[0] == "Read 1" and "Data block of the root." in cap[1] and "It lists the names in the root." in cap[1]
+    pg.evaluate("api.show(0)")
+    assert "in memory from the start" in pg.evaluate("document.querySelector('#s .strip-cap dd').textContent")
+    late = strip_page(browser, cached=())
+    late.evaluate("api.show(4)")
+    assert late.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "In the cache"
+    assert "in memory since read 1" in late.evaluate("document.querySelector('#s .strip-cap dd').textContent")
+    late.evaluate("api.show(null)")
+    assert late.evaluate("document.querySelectorAll('#s .is-now').length") == 0 and "blocks on the way" in late.evaluate("document.querySelector('#s .strip-cap').textContent")
+    for bad in ("api.show(99)", "api.show(-1)", "api.show('x')"):
+        late.evaluate(bad)
+        assert late.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+    assert late.errors == []
+
+
+@pytest.mark.slow
+def test_strip_plays_one_block_at_a_time_and_stops_on_the_whole_walk(browser):
+    pg = strip_page(browser, cached=())
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play"
+    pg.click("#s .strip-play")
+    first = pg.evaluate(STRIP_STATE)
+    assert first[0] == ["read", "1", True] and all(c == ["wait", "", False] for c in first[1:])
+    assert pg.evaluate("document.querySelector('#s .strip-count b').textContent") == "1"
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Stop"
+    pg.wait_for_timeout(800)
+    second = pg.evaluate(STRIP_STATE)
+    assert second[1] == ["read", "2", True] and second[0] == ["read", "1", False] and second[2][0] == "wait"
+    pg.click("#s .strip-play")  # Stop
+    assert pg.evaluate(STRIP_STATE) == [["read", "1", False], ["read", "2", False], ["read", "3", False], ["read", "4", False], ["cache", "cached", False]]
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play"
+    pg.evaluate("api.play()")
+    pg.wait_for_timeout(4200)  # four reads and one cached block: it ends by itself
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play" and pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+    pg.evaluate("api.play(); api.stop()")
+    assert all(c[0] != "wait" for c in pg.evaluate(STRIP_STATE))
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_is_used_with_the_pointer_and_with_the_keyboard(browser):
+    pg = strip_page(browser)
+    assert pg.evaluate("[...document.querySelectorAll('#s .strip-cell')].every(e => e.tagName === 'BUTTON' && e.type === 'button')")
+    pg.hover("#s .strip-cell >> nth=2")
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "Read 2"
+    pg.click("#s .strip-cell >> nth=3")  # a click pins the block
+    pg.mouse.move(5, 700)
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "Read 3"
+    pg.click("#s .strip-cell >> nth=3")  # a second click lets it go
+    pg.mouse.move(5, 700)
+    assert "blocks on the way" in pg.evaluate("document.querySelector('#s .strip-cap').textContent")
+    pg.focus("#s .strip-play")
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.classList.contains('strip-cell') && document.activeElement.classList.contains('is-now')")
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "In the cache"
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_treats_every_value_as_text(browser):
+    bad = '<img src=x onerror="window.pwned=1"><b>x</b>'
+    rows = [{"note": bad, "groups": [{"name": bad, "cells": [{"kind": bad, "title": bad, "why": bad}, {"kind": 7, "title": 8, "why": None}]}]}, {"note": bad, "groups": [{"name": bad, "cells": [{"kind": "k", "title": bad, "why": bad}]}]}]
+    pg = strip_page(browser, rows=rows, cached=(bad,), more=json.dumps({"label": bad, "each": {"n": 10, "unit": bad}}))
+    for k in (0, 1, 2, None):
+        pg.evaluate("k => api.show(k)", k)
+        assert pg.evaluate("document.querySelectorAll('#s img, #s .strip-cap b b, #s .strip-name b, #s .strip-kind b, #s .strip-note b, #s .strip-count img').length") == 0
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("window.pwned") is None and pg.errors == []
+    assert pg.evaluate("document.querySelector('#s .strip-name').textContent") == bad
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [390, 800, 1440])
+def test_strip_fits_its_column_and_wraps_on_a_phone(browser, width):
+    groups = [{"name": n, "cells": [{"kind": "inode", "title": f"Inode of {n}", "why": "Why."}, {"kind": "data", "title": f"Data block of {n}", "why": "Why."}]} for n in ["/", "a", "b", "c", "d.txt"]]
+    pg = strip_page(browser, rows=[{"groups": groups}], width=width)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    box = pg.evaluate("(() => { const s = document.getElementById('s').getBoundingClientRect(); return [...document.querySelectorAll('#s .strip-cell')].every(e => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.width >= 44; }); })()")
+    assert box
+
+
+@pytest.mark.slow
+def test_strip_with_no_rows_draws_an_empty_walk_and_does_not_throw(browser):
+    pg = strip_page(browser, rows=[])
+    pg.evaluate("api.play(); api.stop(); api.show(0)")
+    assert pg.evaluate("document.querySelector('#s .strip-count b').textContent") == "0" and pg.errors == []
+    again = strip_page(browser)
+    again.evaluate("window.api2 = Kit.strip(document.getElementById('s'), { rows: [] })")  # a second call replaces the first strip
+    assert again.evaluate("document.querySelectorAll('#s .strip-play').length") == 1 and again.evaluate("document.querySelectorAll('#s .strip-cell').length") == 0
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [390, 800])
+@pytest.mark.parametrize("blocks", [5, 6, 12])
+def test_strip_wraps_the_blocks_under_one_name(browser, width, blocks):
+    cells = [{"kind": "data", "title": f"Block {k}", "why": "Why."} for k in range(blocks)]
+    pg = strip_page(browser, rows=[{"groups": [{"name": "one long stop", "cells": cells}]}], cached=(), width=width)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    assert pg.evaluate("(() => { const s = document.getElementById('s').getBoundingClientRect(); return [...document.querySelectorAll('#s .strip-cell')].every(e => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.width >= 44; }); })()")
+
+
+STRIP_JUNK = ["null", "undefined", "5", "'abc'", "{}", "{ a: 1 }", "[null]", "[5, 'x', null, {}]", "true", "NaN", "[[1, 2], [3]]"]
+
+
+@pytest.mark.slow
+def test_strip_draws_and_does_not_throw_whatever_the_page_hands_it(browser):
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>')
+    calls = ["Kit.strip(el)", "Kit.strip(el, null)", "Kit.strip(el, 5)", "Kit.strip(el, 'x')"]
+    for junk in STRIP_JUNK:
+        calls += [f"Kit.strip(el, {{ rows: {junk} }})", f"Kit.strip(el, {{ rows: [{{ groups: {junk} }}] }})", f"Kit.strip(el, {{ rows: [{{ groups: [{{ name: {junk}, cells: {junk} }}] }}] }})",
+                  f"Kit.strip(el, {{ rows: [{{ note: {junk}, groups: [{{ cells: [{junk}, {{ kind: {junk}, title: {junk}, why: {junk} }}] }}] }}], cached: {junk}, hues: {junk}, each: {junk}, label: {junk} }})",
+                  f"Kit.strip(el, {{ rows: [{{ groups: [{{ name: 'a', cells: [{{ kind: 'k', title: 't', why: 'w' }}] }}] }}], each: {{ n: {junk}, unit: {junk} }}, hues: {{ k: {junk} }} }})"]
+    for call in calls:  # eval runs only the fixed call strings built above, inside the test page
+        out = pg.evaluate("call => { const el = document.getElementById('s'); try { const api = eval(call); api.show(0); api.play(); api.stop(); return { count: el.querySelector('.strip-count b').textContent, reads: api.reads, text: el.textContent }; } catch (e) { return { error: String(e) }; } }", call)
+        assert "error" not in out, (call, out)
+        assert out["count"] == str(out["reads"]) and "NaN" not in out["text"] and "undefined" not in out["text"], (call, out)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_takes_cached_titles_from_a_list_only_and_a_cost_from_a_number_only(browser):
+    rows = [{"groups": [{"name": "n", "cells": [{"kind": "k", "title": t, "why": "w"} for t in "abcd"]}]}]
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>')
+    reads = "([rows, more]) => Kit.strip(document.getElementById('s'), Object.assign({ rows }, more)).reads"
+    assert pg.evaluate(reads, [rows, {"cached": "abc"}]) == 4  # a string is not a list of titles
+    assert pg.evaluate(reads, [rows, {"cached": ["a", "a", "c"]}]) == 2
+    pg.evaluate("([rows]) => Kit.strip(document.getElementById('s'), { rows, each: { n: 'abc', unit: 'ms' } })", [rows])
+    assert "about" not in pg.evaluate("document.getElementById('s').textContent")
+    pg.evaluate("([rows]) => Kit.strip(document.getElementById('s'), { rows, each: { n: '2.5', unit: 'ms' } })", [rows])
+    assert "about 10 ms" in pg.evaluate("document.querySelector('#s .strip-count').textContent")
+
+
+@pytest.mark.slow
+def test_strip_show_during_play_leaves_no_pin_behind(browser):
+    pg = strip_page(browser, cached=())
+    pg.evaluate("api.play(); api.show(2); api.stop()")
+    assert pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+
+
+# --- Kit.mindmap: a mind map whose lines say why --------------------------------------------------------------------
+
+MAP_NODES = [
+    {"id": "root", "eyebrow": "OS final", "label": "Six lectures, one chain", "note": "A disk access costs about 10 ms.", "mark": "10 ms", "line": "Almost every topic answers one fact."},
+    {"id": "A", "parent": "root", "badge": "A", "label": "Memory hides the disk", "sub": "Lectures 1–2"},
+    {"id": "B", "parent": "root", "badge": "B", "label": "Files live on the disk", "sub": "Lectures 3–4"},
+    {"id": "C", "parent": "root", "badge": "C", "label": "Make the disk fast", "sub": "Lectures 5–6", "hue": "violet"},
+    {"id": "L1", "parent": "A", "num": 1, "name": "Lecture 1", "label": "TLB and demand paging", "line": "The TLB caches translations.", "rows": [{"label": "Problem", "text": "Page tables add memory reads"}, {"label": "Fix", "text": "TLB; demand paging"}]},
+    {"id": "L2", "parent": "A", "num": 2, "label": "Page replacement"},
+    {"id": "L3", "parent": "B", "num": 3, "label": "Intro to file systems"},
+    {"id": "L4", "parent": "B", "num": 4, "label": "Disk allocation"},
+    {"id": "L5", "parent": "C", "num": 5, "label": "Disk scheduling"},
+    {"id": "L6", "parent": "C", "num": 6, "label": "RAID"},
+]
+MAP_LINKS = [
+    {"from": "root", "to": "A", "rel": "problem", "why": "Page tables add memory reads; RAM too small"},
+    {"from": "root", "to": "B", "rel": "problem", "why": "Disk has no names or protection"},
+    {"from": "root", "to": "C", "rel": "problem", "why": "Seeks dominate"},
+    {"from": "L1", "to": "L2", "rel": "leaves", "why": "A victim is needed on every fault"},
+    {"from": "L2", "to": "L3", "rel": "leaves", "why": "Fails when demand is above the frames"},
+    {"from": "L3", "to": "L4", "rel": "leaves", "why": "Choosing blocks for a file"},
+    {"from": "L4", "to": "L5", "rel": "leaves", "why": "A path walk is many 10 ms reads"},
+    {"from": "L5", "to": "L6", "rel": "leaves", "why": "Still one arm, still a seek"},
+    {"from": "A", "to": "B", "rel": "so", "when": "Demand paging made the disk a backing store.", "why": "Files make the disk a store of named bytes."},
+    {"from": "B", "to": "C", "rel": "so", "when": "A file layout fixes where blocks sit.", "why": "The question becomes how to make each access cheaper."},
+]
+MAP_BODY = '<body><div class="mindmap" id="m"></div></body>'
+MAP_MAKE = "([nodes, links, more]) => { window.api = Kit.mindmap(document.getElementById('m'), Object.assign({ nodes, links }, more)); return api.check(); }"
+
+
+def map_page(browser, nodes=MAP_NODES, links=MAP_LINKS, more=None, width=1440, scheme="light"):
+    pg = load(browser, MAP_BODY, width=width, color_scheme=scheme)
+    pg.first_check = pg.evaluate(MAP_MAKE, [nodes, links, more or {}])
+    return pg
+
+
+def clean(check):
+    return check["hits"] == [] and check["out"] == [] and check["resized"] == [] and check["minFont"] >= 15
+
+
+@pytest.mark.slow
+def test_mindmap_places_every_box_apart_in_every_variant(browser):
+    pg = map_page(browser)
+    assert clean(pg.first_check) and pg.first_check["boxes"] == 20, pg.first_check  # 10 nodes and 10 labels
+    for look in ("doodle", "hand", "clean"):
+        for layout in ("right", "both"):
+            for labels in ("full", "word"):
+                for depth in ("all", "groups"):
+                    got = pg.evaluate("o => { api.set(o); return api.check(); }", {"look": look, "layout": layout, "labels": labels, "depth": depth})
+                    assert clean(got), (look, layout, labels, depth, got)
+                    assert got["boxes"] == (20 if depth == "all" else 9), (depth, got["boxes"])
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_keeps_every_box_apart_on_random_maps(browser):
+    import random
+
+    rng = random.Random(1215)
+    words = "page table disk block inode cache journal thread lock seek stripe parity frame fault mount path link bitmap victim clock".split()
+    say = lambda n: " ".join(rng.choice(words) for _ in range(n))
+    pg = load(browser, MAP_BODY, width=1440)
+    runs = 0
+    for case in range(40):
+        nodes = [{"id": "root", "eyebrow": say(rng.randint(1, 3)), "label": say(rng.randint(1, 5)), "note": say(rng.randint(3, 14)) if rng.random() < 0.6 else ""}]
+        links, leaves = [], []
+        for i in range(rng.randint(1, 7)):
+            bid = f"B{i}"
+            nodes.append({"id": bid, "parent": "root", "badge": chr(65 + i), "label": say(rng.randint(1, 6)), "sub": say(rng.randint(1, 3)) if rng.random() < 0.7 else ""})
+            if rng.random() < 0.75:
+                links.append({"from": "root", "to": bid, "rel": "problem", "why": say(rng.randint(1, 14))})
+            if i and rng.random() < 0.8:
+                links.append({"from": f"B{i - 1}", "to": bid, "rel": "so", "when": say(rng.randint(2, 12)) if rng.random() < 0.7 else "", "why": say(rng.randint(2, 16))})
+            for j in range(rng.randint(0, 6)):
+                lid = f"{bid}L{j}"
+                nodes.append({"id": lid, "parent": bid, "num": len(leaves) + 1, "label": say(rng.randint(1, 7))})
+                leaves.append(lid)
+        for k in range(1, len(leaves)):
+            if rng.random() < 0.8:
+                links.append({"from": leaves[k - 1], "to": leaves[k], "rel": "leaves", "why": say(rng.randint(1, 9))})
+        for layout in ("right", "both"):
+            for labels in ("full", "word"):
+                for depth in ("all", "groups"):
+                    got = pg.evaluate(MAP_MAKE, [nodes, links, {"layout": layout, "labels": labels, "depth": depth, "look": "clean"}])
+                    runs += 1
+                    assert clean(got), (case, layout, labels, depth, got["hits"][:4], got["out"][:4], got["resized"][:3], got["minFont"])
+    assert runs == 320 and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_names_each_part_in_words_and_each_line_by_its_stroke(browser):
+    pg = map_page(browser)
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-badge')].map(e => e.textContent)") == ["A", "B", "C"]
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-num')].map(e => e.textContent)") == ["1", "2", "3", "4", "5", "6"]
+    hues = pg.evaluate("[...document.querySelectorAll('#m .mm-branch')].map(e => e.dataset.hue)")
+    assert hues == ["blue", "orange", "violet"] and pg.evaluate("document.querySelector('#m [data-id=L5]').dataset.hue") == "violet"  # a leaf takes the hue of its group
+    assert pg.evaluate("document.querySelectorAll('#m .mm-note mark').length") == 1 and pg.evaluate("document.querySelector('#m .mm-note mark').textContent") == "10 ms"
+    strokes = pg.evaluate("({ tree: document.querySelectorAll('#m .mm-ink .mm-tree').length > 0, dash: getComputedStyle(document.querySelector('#m .mm-ink .mm-dash')).strokeDasharray, solid: getComputedStyle(document.querySelector('#m .mm-ink .mm-solid')).strokeDasharray, heads: document.querySelectorAll('#m .mm-ink .mm-head').length })")
+    assert strokes["tree"] and strokes["dash"] != "none" and strokes["solid"] == "none" and strokes["heads"] == 7  # every chain link ends in an arrow head
+    assert pg.evaluate("document.querySelector('#m .mm-label[data-kind=chain][data-col=branch]').getAttribute('aria-label')") == "Memory hides the disk to Files live on the disk: when Demand paging made the disk a backing store. so Files make the disk a store of named bytes."
+    legend = pg.evaluate("[...document.querySelectorAll('#m .mm-legend b')].map(e => e.textContent)")
+    assert legend == ["problem", "leaves", "when … so"]  # a link with a condition is named with it, as on the sample page
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-node, #m .mm-label')].every(e => e.tagName === 'BUTTON' && e.type === 'button')")
+
+
+@pytest.mark.slow
+def test_mindmap_lights_the_path_of_a_pick_and_says_what_it_is(browser):
+    pg = map_page(browser)
+    assert "The whole map" in pg.evaluate("document.querySelector('#m .mm-detail').textContent")
+    pg.click("#m [data-id=L1]")
+    lit = pg.evaluate("[...document.querySelectorAll('#m .mm-node.is-on')].map(e => e.dataset.id).sort()")
+    assert lit == ["A", "L1", "L2", "root"] and pg.evaluate("document.querySelector('#m .mm-stage').classList.contains('has-focus')")
+    pg.wait_for_timeout(400)  # the dimming fades in
+    assert float(pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L5]')).opacity")) < 0.5 and pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L1]')).opacity") == "1"
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    for part in ("A · Memory hides the disk", "TLB and demand paging", "The TLB caches translations.", "Problem", "Page tables add memory reads", "Fix"):
+        assert part in card, part
+    assert pg.evaluate("document.querySelector('#m .mm-detail').dataset.hue") == "blue" and pg.evaluate("document.querySelector('#m [data-id=L1]').getAttribute('aria-pressed')") == "true"
+    pg.click("#m [data-id=B]")
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    for part in ("Opens with", "Disk has no names or protection", "Comes from A · Memory hides the disk", "Leads to C · Make the disk fast"):
+        assert part in card, part
+    pg.click("#m .mm-label[data-kind=chain][data-col=leaf] >> nth=0")
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    assert "Lecture 1 → 2 · Page replacement" in card and "A victim is needed on every fault" in card
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-node.is-on')].map(e => e.dataset.id).sort()") == ["L1", "L2"]
+    pg.click("#m [data-id=root]")  # the root lights everything
+    assert not pg.evaluate("document.querySelector('#m .mm-stage').classList.contains('has-focus')") and "Almost every topic" in pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    pg.evaluate("api.focus(null)")
+    assert pg.evaluate("api.current") is None and pg.evaluate("document.querySelectorAll('#m .is-focus').length") == 0
+    for bad in ("api.focus({ node: 'nope' })", "api.focus({ link: 99 })", "api.focus('x')", "api.focus({})"):
+        pg.evaluate(bad)
+        assert pg.evaluate("api.current") is None
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_walks_the_chain_with_the_card_and_with_the_keyboard(browser):
+    pg = map_page(browser)
+    now = "api.current && api.current.node"
+    pg.click("#m .mm-walk [data-walk='1']")
+    assert pg.evaluate(now) == "L1"
+    pg.click("#m .mm-walk [data-walk='1']")
+    assert pg.evaluate(now) == "L2"
+    pg.click("#m .mm-walk [data-walk='-1']")
+    assert pg.evaluate(now) == "L1"
+    pg.click("#m .mm-walk [data-walk='-1']")
+    assert pg.evaluate(now) == "L6"  # round the end
+    pg.focus("#m [data-id=L6]")
+    pg.keyboard.press("ArrowRight")
+    assert pg.evaluate(now) == "L1"
+    pg.keyboard.press("ArrowLeft")
+    assert pg.evaluate(now) == "L6"
+    pg.keyboard.press("Escape")
+    assert pg.evaluate("api.current") is None
+    pg.click("#m [data-id=L3]")
+    pg.click("#m .mm-walk [data-walk='0']")  # Show all
+    assert pg.evaluate("api.current") is None
+    pg.evaluate("api.set({ depth: 'groups' }); api.walk(1)")
+    assert pg.evaluate(now) == "A" and pg.evaluate("document.querySelectorAll('#m .mm-leaf').length") == 0
+    pg.evaluate("api.focus({ node: 'B' }); api.set({ depth: 'all' })")
+    assert pg.evaluate(now) == "B"  # a pick that is still on the map stays
+    pg.evaluate("api.focus({ node: 'L4' }); api.set({ depth: 'groups' })")
+    assert pg.evaluate("api.current") is None  # a pick that left the map is dropped
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_word_labels_keep_the_full_text_for_a_screen_reader(browser):
+    pg = map_page(browser, more={"labels": "word"})
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-txt')].every(e => getComputedStyle(e).display === 'none')")
+    assert "A victim is needed on every fault" in pg.evaluate("document.querySelector('#m .mm-label[data-kind=chain][data-col=leaf]').getAttribute('aria-label')")
+    assert pg.evaluate("api.opts") == {"onFocus": None, "look": "doodle", "layout": "right", "labels": "word", "depth": "all"}
+    pg.evaluate("api.set({ look: 'nope', layout: 5, labels: null })")
+    assert pg.evaluate("[api.opts.look, api.opts.layout, api.opts.labels]") == ["doodle", "right", "full"]
+
+
+@pytest.mark.slow
+def test_mindmap_treats_every_value_as_text(browser):
+    bad = '<img src=x onerror="window.pwned=1"><b>x</b>'
+    nodes = [{"id": "r", "eyebrow": bad, "label": bad, "note": bad + " end", "mark": "<b>x</b>", "line": bad},
+             {"id": "g", "parent": "r", "badge": bad, "label": bad, "sub": bad, "hue": bad, "kicker": bad},
+             {"id": bad, "parent": "g", "num": bad, "label": bad, "name": bad, "line": bad, "rows": [{"label": bad, "text": bad}]},
+             {"id": "l2", "parent": "g", "num": 2, "label": "two"}]
+    links = [{"from": "r", "to": "g", "rel": bad, "why": bad, "when": bad}, {"from": bad, "to": "l2", "rel": bad, "why": bad, "when": bad}]
+    pg = map_page(browser, nodes=nodes, links=links, more={"legend": {"tree": bad, "dash": bad}})
+    for sel in ("{ node: 'r' }", "{ node: 'g' }", "{ link: 0 }", "{ link: 1 }", "null"):
+        pg.evaluate(f"api.focus({sel})")
+        assert pg.evaluate("document.querySelectorAll('#m img, #m .mm-node b, #m .mm-label .mm-txt b, #m .mm-detail dd b, #m .mm-detail h3 b, #m .mm-legend img').length") == 0, sel
+    pg.evaluate("([id]) => api.focus({ node: id })", [bad])
+    assert pg.evaluate("document.querySelectorAll('#m img').length") == 0 and pg.evaluate("api.current.node") == bad
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("window.pwned") is None and pg.errors == []
+    assert pg.evaluate("document.querySelector('#m .mm-note mark').textContent") == "<b>x</b>"  # the marked words are text too
+    assert pg.evaluate("document.querySelector('#m .mm-branch').dataset.hue") == "blue"  # a hue that is not a hue falls back
+
+
+MAP_JUNK = ["null", "undefined", "5", "'abc'", "{}", "[null]", "[5, 'x', null, {}]", "NaN", "[[1], [2]]"]
+
+
+@pytest.mark.slow
+def test_mindmap_draws_and_does_not_throw_whatever_the_page_hands_it(browser):
+    pg = load(browser, MAP_BODY, width=1200)
+    calls = ["Kit.mindmap(el)", "Kit.mindmap(el, null)", "Kit.mindmap(el, 5)", "Kit.mindmap(el, { nodes: [{ id: 'a', parent: 'a' }] })",
+             "Kit.mindmap(el, { nodes: [{ id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }] })", "Kit.mindmap(el, { nodes: [{ id: 'r' }, { id: 'r' }, { id: 'g', parent: 'r' }], links: [{ from: 'r', to: 'g' }, { from: 'r', to: 'g' }, { from: 'g', to: 'g' }, { from: 'g', to: 'nope' }] })"]
+    for junk in MAP_JUNK:
+        calls += [f"Kit.mindmap(el, {{ nodes: {junk}, links: {junk} }})", f"Kit.mindmap(el, {{ nodes: [{{ id: 'r', label: {junk}, note: {junk}, mark: {junk}, rows: {junk} }}, {{ id: 'g', parent: 'r', badge: {junk}, sub: {junk}, hue: {junk} }}, {{ id: 'l', parent: 'g', num: {junk}, rows: [{junk}] }}], links: [{junk}, {{ from: 'r', to: 'g', rel: {junk}, why: {junk}, when: {junk} }}], look: {junk}, layout: {junk}, labels: {junk}, depth: {junk}, legend: {junk}, walk: {junk}, onFocus: {junk} }})"]
+    for call in calls:  # eval runs only the fixed call strings built above, inside the test page
+        out = pg.evaluate("call => { const el = document.getElementById('m'); try { const api = eval(call); api.walk(1); api.walk(-1); api.focus({ node: 'r' }); api.focus({ link: 0 }); api.set({ layout: 'both', depth: 'groups' }); api.focus(null); const c = api.check(); return { hits: c.hits.length, out: c.out.length, text: el.textContent }; } catch (e) { return { error: String(e) }; } }", call)
+        assert "error" not in out, (call, out)
+        assert out["hits"] == 0 and out["out"] == 0 and "undefined" not in out["text"] and "NaN" not in out["text"], (call, out)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_leaves_out_what_has_no_place_and_says_so(browser):
+    nodes = MAP_NODES + [{"id": "deep", "parent": "L1", "label": "Too deep"}, {"id": "lost", "parent": "nowhere", "label": "No parent on the map"}]
+    links = MAP_LINKS + [{"from": "L1", "to": "L6", "why": "not neighbours"}, {"from": "A", "to": "L3", "why": "a group to a leaf"}, {"from": "A", "to": "C", "why": "not neighbours"}, {"from": "L2", "to": "L1", "why": "a second link for one pair"}]
+    pg = map_page(browser, nodes=nodes, links=links)
+    assert clean(pg.first_check) and pg.first_check["boxes"] == 20
+    assert pg.evaluate("api.dropped") == ["node deep", "node lost", "link 10 (L1 to L6)", "link 11 (A to L3)", "link 12 (A to C)", "link 13 (L2 to L1)"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width,scheme", [(390, "dark"), (800, "light"), (1440, "dark")])
+def test_mindmap_scrolls_inside_its_own_box_and_never_the_page(browser, width, scheme):
+    pg = map_page(browser, width=width, scheme=scheme)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    assert clean(pg.evaluate("api.check()"))
+    box = pg.evaluate("(() => { const s = document.querySelector('#m .mm-scroll'), d = document.querySelector('#m .mm-detail').getBoundingClientRect(); return { scrolls: s.scrollWidth > s.clientWidth, detailRight: d.right, detailLeft: d.left }; })()")
+    assert box["scrolls"] == (width < 1440) and box["detailLeft"] >= 0 and box["detailRight"] <= width
+    pg.click("#m [data-id=L6]")
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_text_keeps_its_contrast_in_both_themes(browser):
+    for scheme in ("light", "dark"):
+        pg = map_page(browser, scheme=scheme)
+        low = pg.evaluate("""(() => {
+          const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+          const probe = document.createElement('span'); document.body.appendChild(probe);
+          const solid = v => { probe.style.color = v; return getComputedStyle(probe).color; };
+          let worst = 99;
+          for (const b of document.querySelectorAll('#m .mm-node')) {
+            const cs = getComputedStyle(b), bg = lum(solid(cs.getPropertyValue('--f').trim() || 'white'));
+            for (const e of b.querySelectorAll('span:not(.mm-badge)')) { const fg = lum(getComputedStyle(e).color), r = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05); worst = Math.min(worst, r); }
+          }
+          return worst; })()""")
+        assert low >= 4.5, (scheme, low)
+
+
+@pytest.mark.slow
+def test_a_second_mindmap_call_replaces_the_first_with_one_set_of_listeners(browser):
+    pg = map_page(browser)
+    pg.evaluate("window.n = 0; Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: 'R' }, { id: 'g', parent: 'r', label: 'G' }], onFocus: () => { window.n++; } })")
+    pg.click("#m [data-id=g]")
+    assert pg.evaluate("window.n") == 1 and pg.evaluate("document.querySelectorAll('#m .mm-stage').length") == 1 and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_is_placed_again_when_a_font_arrives_after_a_switch_of_look(browser):
+    import base64
+
+    font = base64.b64encode((ASSETS / "katex" / "fonts" / "KaTeX_Typewriter-Regular.woff2").read_bytes()).decode()
+    pg = map_page(browser)
+    pg.evaluate("document.getElementById('m').style.setProperty('--font-hand', 'LateHand, sans-serif'); api.set({ look: 'hand' })")
+    assert clean(pg.evaluate("api.check()"))
+    pg.evaluate("async font => { const f = new FontFace('LateHand', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.fonts.check('15px LateHand')")
+    got = pg.evaluate("api.check()")
+    assert clean(got), (got["resized"][:3], got["hits"][:3])
+
+
+CARD_CONTRAST = """(() => {
+  const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const card = document.querySelector('#m .mm-detail'), bg = lum(getComputedStyle(card).backgroundColor);
+  let worst = 99, where = '';
+  for (const e of card.querySelectorAll('.mm-kicker, h3, p, dt, dd')) { if (!e.textContent.trim()) continue; const fg = lum(getComputedStyle(e).color), r = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05); if (r < worst) { worst = r; where = e.className || e.tagName; } }
+  return [worst, where]; })()"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_mindmap_card_text_keeps_its_contrast_for_every_kind_of_pick(browser, scheme):
+    nodes = [dict(MAP_NODES[0], rows=[{"label": "Root fact", "text": "A disk access costs about 10 ms."}])] + MAP_NODES[1:]
+    pg = map_page(browser, nodes=nodes, scheme=scheme)
+    for pick in ("null", "{ node: 'root' }", "{ node: 'A' }", "{ node: 'B' }", "{ node: 'C' }", "{ node: 'L1' }", "{ link: 0 }", "{ link: 3 }", "{ link: 8 }"):
+        pg.evaluate(f"api.focus({pick})")
+        worst, where = pg.evaluate(CARD_CONTRAST)
+        assert worst >= 4.5, (scheme, pick, where, worst)
+
+
+@pytest.mark.slow
+def test_mindmap_marks_several_phrases_and_names_a_conditional_link_in_the_legend(browser):
+    nodes = [dict(MAP_NODES[0], note="A disk access costs about 10 ms. A memory access costs about 100 ns.", mark=["100 ns", "10 ms", "not there", 5])] + MAP_NODES[1:]
+    pg = map_page(browser, nodes=nodes)
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-note mark')].map(e => e.textContent)") == ["10 ms", "100 ns"]
+    assert pg.evaluate("document.querySelector('#m .mm-note').textContent") == "A disk access costs about 10 ms. A memory access costs about 100 ns."
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-legend b')].map(e => e.textContent)") == ["problem", "leaves", "when … so"]
+    assert clean(pg.evaluate("api.check()"))
+
+
+@pytest.mark.slow
+def test_mindmap_tells_the_page_when_a_change_of_options_drops_the_pick(browser):
+    pg = map_page(browser)
+    pg.evaluate("([nodes, links]) => { window.seen = []; window.api = Kit.mindmap(document.getElementById('m'), { nodes, links, onFocus: s => window.seen.push(s ? (s.node != null ? s.node : s.link) : null) }); }", [MAP_NODES, MAP_LINKS])
+    pg.evaluate("api.focus({ node: 'L4' }); api.set({ depth: 'groups' })")
+    assert pg.evaluate("window.seen") == ["L4", None]
+    pg.evaluate("window.seen = []; api.focus({ node: 'B' }); api.set({ depth: 'all' })")
+    assert pg.evaluate("window.seen") == ["B", "B"]
+
+
+@pytest.mark.slow
+def test_mindmap_lists_every_node_it_cannot_place_and_places_an_odd_id(browser):
+    pg = load(browser, MAP_BODY, width=1200)
+    cycle = pg.evaluate("Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }], links: [{ from: 'a', to: 'b' }] }).dropped")
+    assert cycle == ["node a", "node b", "link 0 (a to b)"]
+    odd = pg.evaluate("""(() => { const api = Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: 'R' }, { id: '__proto__', parent: 'r', label: 'G' }, { id: 'constructor', parent: '__proto__', label: 'L' }],
+      links: [{ from: 'r', to: '__proto__', why: 'w' }] }); const c = api.check(), g = document.querySelector('#m .mm-branch').getBoundingClientRect(), r = document.querySelector('#m .mm-root').getBoundingClientRect();
+      return { boxes: c.boxes, hits: c.hits.length, apart: g.left > r.right, dropped: api.dropped }; })()""")
+    assert odd == {"boxes": 4, "hits": 0, "apart": True, "dropped": []}
+    weird = pg.evaluate("(() => { try { Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: Object.create(null), note: { toString() { throw new Error('no'); } } }] }); return 'ok'; } catch (e) { return String(e); } })()")
+    assert weird == "ok" and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_keeps_its_scroll_and_the_focused_box_when_a_font_places_it_again(browser):
+    import base64
+
+    font = base64.b64encode((ASSETS / "katex" / "fonts" / "KaTeX_Typewriter-Regular.woff2").read_bytes()).decode()
+    pg = map_page(browser, width=600)
+    pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft = 300; document.querySelector('#m [data-id=L6]').focus({ preventScroll: true }); window.ink = document.querySelector('#m .mm-ink')")
+    pg.evaluate("async font => { const f = new FontFace('Elsewhere', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.querySelector('#m .mm-ink') !== window.ink")  # the map was placed again
+    assert pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft") == 300
+    assert pg.evaluate("document.activeElement.dataset.id") == "L6"
+    pg.evaluate("document.querySelector('#m .mm-label').focus({ preventScroll: true }); window.link = document.activeElement.dataset.link")
+    pg.evaluate("async font => { const f = new FontFace('Elsewhere2', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.activeElement.classList.contains('mm-label') && document.activeElement.dataset.link === window.link") and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_card_buttons_keep_keyboard_focus_while_the_reader_walks(browser):
+    pg = map_page(browser)
+    now = "api.current && api.current.node"
+    pg.focus("#m .mm-walk [data-walk='1']")
+    for want in ("L1", "L2", "L3"):
+        pg.keyboard.press("Enter")
+        assert pg.evaluate(now) == want
+        assert pg.evaluate("document.activeElement.dataset.walk") == "1"  # the card is drawn again, and Next has focus again
+    pg.focus("#m .mm-walk [data-walk='-1']")
+    pg.keyboard.press("Enter")
+    assert pg.evaluate(now) == "L2" and pg.evaluate("document.activeElement.dataset.walk") == "-1"
+    pg.focus("#m .mm-walk [data-walk='0']")
+    pg.keyboard.press("Enter")  # Show all: its button goes away, so focus lands on the button that starts the walk
+    assert pg.evaluate("api.current") is None and pg.evaluate("document.activeElement.dataset.walk") == "1"
+    pg.click("#m [data-id=L4]")
+    assert pg.evaluate("document.activeElement.dataset.id") == "L4" and pg.errors == []  # a click on the map does not move focus into the card
