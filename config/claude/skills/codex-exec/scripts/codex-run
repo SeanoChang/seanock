@@ -3,9 +3,12 @@
 # the event log stops growing for --idle seconds or the run passes --max seconds.
 #
 # usage: codex-run --log <file> [--idle 300] [--max 1800]
-#                  [--role <name>]
+#                  [--role <name>] [--reply builder|review]
 #                  [--worktree <new-dir> [--repo <dir>] [--allow <pattern>]...]
 #                  -- <codex exec args...>
+#        codex-run --log <file> --resume <thread-id> --worktree <dir-of-that-run>
+#                  [--idle S] [--max S] [--role <name>] [--reply builder|review]
+#                  [--allow <pattern>]... -- <codex args...> <the next instruction>
 #
 #   --role      run as the Codex agent of that name (builder, verifier,
 #               adversary): its instructions, model and effort come from
@@ -25,6 +28,24 @@
 #               new file and a removed file. A cache file, a file that git
 #               ignores and a file the run committed count like any other.
 #
+#   --reply     the form of the answer: `builder` for the five parts of a
+#               builder's report, `review` for a verdict and a list of
+#               findings. It gives Codex the JSON schema of that name, which
+#               is next to this script's folder. Read the answer from the
+#               file of -o.
+#   --resume    send one more instruction to the thread of an earlier run,
+#               in the worktree of that run (--worktree, which must exist).
+#               The id is on the line `codex-run: thread <id>` of that run,
+#               which must have been made without --ephemeral. Codex works in
+#               the folder that its own record of the thread names, wherever
+#               it is started. So the run starts only when that record, under
+#               the Codex home, names this worktree for the thread and for
+#               each of its turns, each with a sandbox. The thread keeps its
+#               sandbox: leave -s out. The files are compared for this round
+#               alone, and --allow is read against them.
+#
+# After a run, the line `codex-run: thread <id>` gives the id of its thread.
+#
 # exit: Codex's own exit code; 124 when the watchdog killed it (with
 #       --worktree the files are still compared and listed); 3 when Codex
 #       ended well but changed a file outside --allow, changed the worktree's
@@ -33,10 +54,11 @@
 #       2 on bad usage.
 set -u
 
-idle=300 max=1800 log="" role="" worktree="" repo="" allow=()
+idle=300 max=1800 log="" role="" worktree="" repo="" allow=() resume="" reply=""
 poll="${CODEX_RUN_POLL:-5}"
 usage() {
-  echo "usage: codex-run --log <file> [--idle S] [--max S] [--role NAME] [--worktree DIR [--repo DIR] [--allow PATTERN]...] -- <codex exec args...>" >&2
+  echo "usage: codex-run --log <file> [--idle S] [--max S] [--role NAME] [--reply builder|review] [--worktree DIR [--repo DIR] [--allow PATTERN]...] -- <codex exec args...>" >&2
+  echo "       codex-run --log <file> --resume THREAD-ID --worktree DIR-OF-THAT-RUN [--allow PATTERN]... -- <codex args...> <instruction>" >&2
   exit 2
 }
 fail() { echo "codex-run: $1" >&2; exit 2; }
@@ -52,7 +74,7 @@ shown() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --log|--idle|--max|--role|--worktree|--repo|--allow)
+    --log|--idle|--max|--role|--worktree|--repo|--allow|--resume|--reply)
       [ $# -ge 2 ] || usage
       # An empty value is what a variable that was never set gives. Taking it
       # as "not given" would run Codex with no worktree, in the caller's folder.
@@ -65,6 +87,8 @@ while [ $# -gt 0 ]; do
         --worktree) worktree="$2" ;;
         --repo)     repo="$2" ;;
         --allow)    allow+=("$2") ;;
+        --resume)   resume="$2" ;;
+        --reply)    reply="$2" ;;
       esac
       shift 2 ;;
     --) shift; break ;;
@@ -74,6 +98,31 @@ done
 if [ -z "$log" ] || [ $# -eq 0 ]; then usage; fi
 if [ -z "$worktree" ] && { [ -n "$repo" ] || [ ${#allow[@]} -gt 0 ]; }; then
   fail "--repo and --allow need --worktree"
+fi
+if [ -n "$resume" ]; then
+  [ -n "$worktree" ] || fail "--resume needs --worktree, the folder of the run that made the thread"
+  [ -z "$repo" ] || fail "--resume makes no worktree, so it takes no --repo"
+  # Codex also takes a thread name here, and --last for the newest thread of
+  # any folder. Only an id names one thread. The digits are written out: in
+  # some locales a range such as a-f also takes capitals.
+  hex='[0123456789abcdef]'
+  [[ "$resume" =~ ^$hex{8}-$hex{4}-$hex{4}-$hex{4}-$hex{12}$ ]] || fail "--resume takes a thread id (8-4-4-4-12 small hex digits), as on the line 'codex-run: thread <id>'"
+fi
+schema=""
+if [ -n "$reply" ]; then
+  case "$reply" in
+    builder) schema="reply.schema.json" ;;
+    review)  schema="findings.schema.json" ;;
+    *)       fail "--reply takes builder or review, not '$(shown "$reply")'" ;;
+  esac
+  skill=$(cd "$(dirname "$0")/.." && pwd -P) || fail "cannot read the folder of this script"
+  schema="$skill/$schema"
+  [ -f "$schema" ] || fail "no schema file for --reply $reply: $schema"
+  for arg in "$@"; do
+    case "$arg" in
+      --output-schema|--output-schema=*) fail "--reply gives Codex the schema; leave --output-schema out of the codex args" ;;
+    esac
+  done
 fi
 # Before a log or a worktree is made: a run that cannot start leaves nothing.
 if ! command -v codex >/dev/null 2>&1; then
@@ -107,6 +156,7 @@ for arg in "$@"; do
 done
 
 extra=()
+[ -z "$schema" ] || extra+=("--output-schema" "$schema")
 
 if [ -n "$role" ]; then
   # grep in the C locale: in other locales a bash range such as a-z also takes capitals.
@@ -245,7 +295,88 @@ else:
 PY
 
 before=""
-if [ -n "$worktree" ]; then
+if [ -n "$resume" ]; then
+  [ "$has_cd" -eq 0 ] || fail "a resumed thread works in the folder of its record; leave -C and --cd out of the codex args. A word that starts with one dash and holds a capital C is read as -C: write the value of an option as a word of its own (-o C.md, not -oC.md)"
+  command -v python3 >/dev/null || fail "--resume needs python3 on PATH"
+  # The folder must be the top of a worktree that `git worktree add` made:
+  # its .git is a file that names the git folder. The lead's own tree has a
+  # .git folder. This is read from the disk and not asked of git, as the run
+  # of before could write everything git reads in this folder.
+  #
+  # Then Codex's own record of the thread. It is under the Codex home, which
+  # a run in the sandbox cannot write (seen on 0.177.4). Its first line names
+  # the thread and its folder; each turn names its folder and its sandbox.
+  # Anything that cannot be read as that is a refusal: with the id of a
+  # thread of another folder, Codex would change files there, and the
+  # compare below would read this folder and find nothing.
+  worktree=$(python3 -I - "$worktree" "$resume" "${CODEX_HOME:-$HOME/.codex}" <<'PY'
+import json, os, stat, sys
+
+def no(why):
+    sys.stderr.write("codex-run: " + why + "\n")
+    sys.exit(3)
+
+given, thread, home = sys.argv[1:4]
+top = os.path.realpath(given)
+if not os.path.isdir(top):
+    no(f"--resume needs the worktree of the earlier run, and this is no folder: {given!r}")
+try:
+    entry = os.lstat(os.path.join(top, ".git"))
+    with open(os.path.join(top, ".git"), "rb") as fh:
+        linked = stat.S_ISREG(entry.st_mode) and fh.read(8) == b"gitdir: "
+except OSError:
+    linked = False
+if not linked:
+    no(f"--resume runs only at the top of a linked worktree (one that --worktree made), never in a repository's own tree: {top!r}")
+
+records = []
+for folder, _, names in os.walk(os.path.join(home, "sessions")):
+    records += [os.path.join(folder, name) for name in names
+                if name.startswith("rollout-") and name.endswith("-" + thread + ".jsonl")]
+bad = f"the thread {thread} is not shown as a sandboxed thread of the worktree {top}: "
+if len(records) != 1:
+    no(bad + f"{len(records)} session records under {home!r} have its id (a run made with --ephemeral leaves none)")
+turns, first = 0, True
+try:
+    with open(records[0], encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                no(bad + "a line of its record is no object")
+            payload = row.get("payload")
+            if first:
+                first = False
+                if row.get("type") != "session_meta" or not isinstance(payload, dict) or payload.get("id") != thread:
+                    no(bad + "the first line of its record does not name it")
+            elif row.get("type") != "turn_context":
+                continue
+            if not isinstance(payload, dict):
+                no(bad + "a turn of its record cannot be read")
+            cwd = payload.get("cwd")
+            if not isinstance(cwd, str) or not cwd or os.path.realpath(cwd) != top:
+                no(bad + f"its record names the folder {cwd!r}")
+            if row.get("type") == "turn_context":
+                turns += 1
+                policy = payload.get("sandbox_policy")
+                kind = policy.get("type") if isinstance(policy, dict) else None
+                if kind not in ("workspace-write", "read-only"):
+                    no(bad + f"a turn of it ran with the sandbox {kind!r}")
+except (OSError, ValueError) as err:
+    no(bad + f"its record cannot be read ({type(err).__name__})")
+if turns == 0:
+    no(bad + "its record holds no turn")
+print(top)
+PY
+  )
+  case $? in
+    0) ;;
+    3) exit 2 ;;
+    *) fail "cannot check the worktree and the thread of --resume" ;;
+  esac
+  before=$(python3 -I -c "$files_py" before "$worktree") || fail "cannot read the files of the worktree $worktree"
+elif [ -n "$worktree" ]; then
   [ "$has_cd" -eq 0 ] || fail "--worktree sets the folder; leave -C and --cd out of the codex args. A word that starts with one dash and holds a capital C is read as -C: write the value of an option as a word of its own (-o C.md, not -oC.md)"
   command -v python3 >/dev/null || fail "--worktree needs python3 on PATH"
   if [ -e "$worktree" ] || [ -L "$worktree" ]; then
@@ -284,7 +415,16 @@ fi
 # New session so the group id equals the pid and one kill reaches every child.
 # When exec fails, perl goes on to the next statement. Without the exit there,
 # the starter would end with 0 and the run would look clean.
-perl -MPOSIX=setsid -e 'setsid; exec @ARGV; print STDERR "codex-run: cannot start codex: $!\n"; exit 127' codex exec --json ${extra[@]+"${extra[@]}"} "$@" >> "$log" 2>&1 < /dev/null &
+starter='setsid; exec @ARGV; print STDERR "codex-run: cannot start codex: $!\n"; exit 127'
+if [ -n "$resume" ]; then
+  # `codex exec resume` has no folder option. The id is its first word that
+  # is no option, and the instruction, the last of the codex args, the next.
+  # The inner exec keeps one process, so $! is the pid that perl turns into
+  # the group of the run.
+  ( cd "$worktree" && exec perl -MPOSIX=setsid -e "$starter" codex exec resume --json ${extra[@]+"${extra[@]}"} "$resume" "$@" ) >> "$log" 2>&1 < /dev/null &
+else
+  perl -MPOSIX=setsid -e "$starter" codex exec --json ${extra[@]+"${extra[@]}"} "$@" >> "$log" 2>&1 < /dev/null &
+fi
 pid=$!
 
 start=$(date +%s) last_size=0 last_change=$start reason=""
@@ -328,6 +468,39 @@ else
     sleep "$poll"
     kill -KILL -- "-$pid" 2>/dev/null
   fi
+fi
+
+# What the log says of the thread: whether one started, and its id. The id is
+# for the lead to copy into --resume, so it is printed only when the event is
+# of the right kind and the id has the form of one. The log is a file that
+# the run can write; --resume checks the id against Codex's own record.
+thread_seen=$(python3 -I - "$log" <<'PY'
+import json, re, sys
+started, found = 0, ""
+try:
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as fh:
+        for n, line in enumerate(fh):
+            if n >= 200:
+                break
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "thread.started":
+                started = 1
+                value = event.get("thread_id")
+                if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", value):
+                    found = value
+                break
+except OSError:
+    pass
+print(started, found)
+PY
+) || thread_seen="1 "
+thread_id="${thread_seen#* }"
+[ -z "$thread_id" ] || echo "codex-run: thread $thread_id" >&2
+if [ -n "$role" ] && [ "${thread_seen%% *}" = "0" ] && [ "$code" -ne 0 ] && [ "$code" -ne 124 ] && [ "$code" -ne 127 ]; then
+  echo "codex-run: Codex ended before a thread started. See the end of $log. This script gives Codex the role's effort and instructions as -c values, a form Codex calls deprecated: if the log names -c or a config key, see 'the role's settings go to Codex as -c values' in docs/known-limits.md of the harness." >&2
 fi
 
 if [ -n "$worktree" ]; then

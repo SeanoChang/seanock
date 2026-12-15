@@ -3812,3 +3812,75 @@ user's words of 2026-12-15: "for any sol use cases use gpt 6.3 astra".
 - **A map built while its element is hidden.** The boxes are measured, so
   call `set({})` when the element shows.
 - **No mutation run was done for this change.**
+
+## A fix round and a reply schema for Codex (`codex-run --resume`, `--reply`, 0.29.0, 2026-12-15)
+
+`codex-run --resume <thread id> --worktree <dir>` sends one more instruction
+to the thread of an earlier run. `--reply builder|review` gives Codex the
+JSON schema of the answer. After each run the script prints the id of the
+thread.
+
+### By design
+
+- **A round starts only when Codex's own record shows the thread in that
+  worktree.** A resumed thread works in the folder of its record, wherever it
+  is started (seen on codex-cli 0.177.4). With the id of a thread of another
+  folder, files there would change and the file check would read the wrong
+  folder. So the script reads the record under the Codex home: the first
+  line must name the thread and the worktree, and each turn must name the
+  worktree and the sandbox `workspace-write` or `read-only`. Anything else,
+  also a record it cannot read, ends with 2 and starts nothing.
+- **The record's form is Codex's own, and it can change.** When a new Codex
+  writes its records in another form, `--resume` refuses every thread. The
+  repair is in the reader of the script; the live test shows the break.
+- **Only an id is taken.** Codex also takes a thread name and `--last`. The
+  script takes the 36 characters of an id and nothing else.
+- **Only a linked worktree is taken.** The folder must have a `.git` file
+  that starts with `gitdir: `, as `git worktree add` makes it. A repository's
+  own tree has a `.git` folder and is refused. The script does not ask git:
+  the earlier run could write everything that git reads in that folder.
+- **The file check covers the round, not the sum.** The files are recorded
+  at the start of the round. A file that the first run changed outside the
+  allowed ones was reported then, with exit 3.
+- **The role is given again on each round.** A resumed round takes no effort
+  from its thread.
+- **`--reply` does not read the answer.** Codex holds the model to the
+  schema. The script does not parse the file of `-o`.
+- **The builder example of the skill has no `--ephemeral` now.** A fix round
+  needs the thread on disk. Each such run leaves one session record under
+  `~/.codex/sessions`, and Codex's own lists show it.
+- **The role's settings go to Codex as -c values.** Codex has called `-c`
+  deprecated since 0.175 and still takes the two keys of this script
+  (`model_reasoning_effort`, `developer_instructions`). The other way is a
+  profile, a file `~/.codex/<role>.config.toml` for each role, which needs a
+  change to the installer. The user chose on 2026-12-15 to leave it. Two
+  things show the day Codex refuses a key: the script prints where to look
+  when a run with a role ends before its thread starts, and
+  `test_live_a_role_a_reply_and_a_resumed_round` fails.
+
+### Pre-existing, not fixed
+
+- **The sandbox does not close the temp folders.** Codex's record of a turn
+  shows `exclude_slash_tmp: false`, and a run in `workspace-write` wrote a
+  file into a sibling folder under `/private/tmp`. The scratchpad of a Claude
+  session is under `/private/tmp`, and so are the worktrees and the logs of
+  `codex-run`. A run can write another run's worktree, and its own log. The
+  file check reads the run's own worktree only. The header of the script
+  has said since 0.14 that a run can write `/tmp`; the reach of it was not
+  written down. A fix would set the sandbox to leave the temp folders out,
+  or keep the worktrees elsewhere.
+- **The thread id is read from the log, which the run can write.** The line
+  is printed only for an id of the right form, and `--resume` checks the id
+  against Codex's record. A run could still print the id of another thread
+  of its own worktree.
+
+### Not covered
+
+- **The live test is not in CI.** It needs the real Codex and a signed-in
+  plan: `CODEX_LIVE=1 python3 -m pytest tests/test_codex_run.py -k live`.
+  It ran on 2026-12-15 on codex-cli 0.177.4 and passed.
+- **A fix round after a run that the watchdog killed.** Not run.
+- **Two rounds on one thread at one time.** Not run.
+- **`--reply review` with the real Codex.** The live test uses
+  `--reply builder`. An earlier run of that day gave valid JSON for a schema
+  of the builder's kind.

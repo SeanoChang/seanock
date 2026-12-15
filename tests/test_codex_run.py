@@ -20,6 +20,15 @@ What this holds:
     spelling, also against a model of how Codex reads its arguments on random
     lists; a role adds no model beside the caller's, in any spelling.
 
+  - --resume sends one more instruction to the thread of an earlier run, in
+    the worktree of that run. It starts nothing unless Codex's own record of
+    the thread names that worktree and a sandbox, also on random records
+    against a rule written a second time; the files of the round are checked
+    like those of a first run;
+  - the thread id of a run is printed for the lead, and only when it has the
+    form of one;
+  - --reply adds the schema of the answer for a role.
+
 What it does not hold: that the real Codex accepts these arguments (the skill
 records live runs for that), and that Codex stays inside the worktree. The
 allow list is checked after the run, on the worktree only. A new folder with
@@ -52,7 +61,16 @@ with open(os.environ["FAKE_CODEX_ARGS"], "w") as fh:
     json.dump(argv, fh)
 do = os.environ.get("FAKE_CODEX_DO", "ok")
 work = argv[argv.index("-C") + 1] if "-C" in argv else os.getcwd()
-print('{"type":"thread.started"}', flush=True)
+with open(os.environ["FAKE_CODEX_ARGS"] + ".cwd", "w") as fh:
+    fh.write(os.getcwd())
+says = os.environ.get("FAKE_CODEX_SAYS")          # the first lines of the log, as given
+thread = os.environ.get("FAKE_CODEX_THREAD")
+if says is not None:
+    print(says, flush=True)
+elif thread:
+    print(json.dumps({"type": "thread.started", "thread_id": thread}), flush=True)
+else:
+    print('{"type":"thread.started"}', flush=True)
 for step in do.split(";"):
     kind, _, arg = step.partition(":")
     if kind == "exit":
@@ -100,13 +118,16 @@ def box(tmp_path):
     args_file = tmp_path / "args.json"
     child_file = tmp_path / "child.pid"
 
-    def run(*argv, do="ok", agents=None, cwd=None, poll="0.2", path=None):
-        env = dict(os.environ, PATH=path or f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_CODEX_ARGS=str(args_file),
+    def run(*argv, do="ok", agents=None, cwd=None, poll="0.2", path=None, env=None):
+        mine = {name: value for name, value in os.environ.items() if not name.startswith("FAKE_CODEX_")}
+        env = dict(mine, PATH=path or f"{bindir}{os.pathsep}{os.environ['PATH']}", FAKE_CODEX_ARGS=str(args_file),
                    FAKE_CODEX_DO=do, FAKE_CODEX_CHILD=str(child_file), CODEX_RUN_POLL=poll,
-                   CODEX_AGENTS_DIR=str(agents or tmp_path / "no-agents"))
+                   CODEX_AGENTS_DIR=str(agents or tmp_path / "no-agents"), CODEX_HOME=str(tmp_path / "home"), **(env or {}))
         return subprocess.run([str(RUN), *argv], capture_output=True, text=True, env=env, cwd=cwd or tmp_path, timeout=60)
 
     run.args = lambda: json.loads(args_file.read_text()) if args_file.exists() else None
+    run.cwd = lambda: Path(str(args_file) + ".cwd").read_text()
+    run.home = tmp_path / "home"
     run.child = lambda: int(child_file.read_text())
     run.log = str(tmp_path / "events.jsonl")
     run.tmp = tmp_path
@@ -862,3 +883,411 @@ def test_the_child_of_a_killed_run_is_dead_before_the_files_are_compared(box, le
 def test_a_killed_run_with_no_worktree_compares_nothing(box):
     done = box("--log", box.log, "--idle", "1", "--", "prompt", do="hang")
     assert done.returncode == 124 and "file(s) changed" not in done.stderr
+
+
+# ── --resume ─────────────────────────────────────────────────────────────────
+
+THREAD = "01a27b64-5b35-7963-b311-b1e638ea5a14"
+OTHER_THREAD = "0f000000-0000-7000-8000-00000000000f"
+
+
+def session(home, thread, cwd, sandbox="workspace-write", lines=None, name=None):
+    """A session record as codex 0.177.4 writes it under its home. The first
+    line names the thread and its folder. Each turn names its folder and its
+    sandbox. `lines` gives the whole content instead."""
+    day = home / "sessions" / "2026" / "12" / "15"
+    day.mkdir(parents=True, exist_ok=True)
+    if lines is None:
+        lines = [{"type": "session_meta", "payload": {"id": thread, "cwd": str(cwd)}},
+                 {"type": "event_msg", "payload": {"type": "task_started"}},
+                 {"type": "turn_context", "payload": {"cwd": str(cwd), "sandbox_policy": {"type": sandbox}}}]
+    path = day / (name or f"rollout-2026-12-15T15-28-24-{thread}.jsonl")
+    path.write_text("".join((line if isinstance(line, str) else json.dumps(line)) + "\n" for line in lines), encoding="utf-8")
+    return path
+
+
+def first_run(box, lead, do="write:src/a.py"):
+    """A first run in a new worktree, and Codex's record of its thread."""
+    done, wt = worktree_run(box, lead, do)
+    assert done.returncode == 0, done.stderr
+    session(box.home, THREAD, wt.resolve())
+    Path(str(box.tmp / "args.json")).unlink()
+    return wt
+
+
+def resume(box, wt, *allow, thread=THREAD, do="ok", extra=(), codex_args=("the fix",), agents=None, env=None):
+    argv = ["--log", box.log, "--resume", thread, "--worktree", str(wt)]
+    for pattern in allow:
+        argv += ["--allow", pattern]
+    return box(*argv, *extra, "--", *codex_args, do=do, agents=agents, env=env)
+
+
+def test_a_resumed_run_goes_to_the_same_thread_in_the_same_worktree(box, lead):
+    """Codex takes the thread id as the first word that is no option, and the
+    next one as the instruction. It has no folder option here: it works in
+    the folder its record names, and codex-run starts it there too."""
+    wt = first_run(box, lead)
+    trees = git(lead, "worktree", "list")
+    done = resume(box, wt, codex_args=("-o", "out.md", "the fix"))
+    assert done.returncode == 0, done.stderr
+    assert box.args() == ["exec", "resume", "--json", THREAD, "-o", "out.md", "the fix"]
+    assert Path(box.cwd()) == wt.resolve()
+    assert git(lead, "worktree", "list") == trees, "a resumed run makes no worktree"
+    assert git(lead, "status", "--porcelain") == "" and (lead / "src" / "a.py").read_text() == "a = 1\n"
+    assert f"worktree {wt.resolve()}, 0 file(s) changed" in done.stderr
+
+
+def test_a_resumed_run_has_the_files_of_its_own_round_checked(box, lead):
+    """The first run changed src/a.py. The round changes two other files, one
+    of them outside the allowed ones. Only the round's files are counted."""
+    wt = first_run(box, lead)
+    done = resume(box, wt, "src/*", do="write:src/b.py;write:docs/x.md")
+    assert done.returncode == 3, done.stderr
+    assert "2 file(s) changed" in done.stderr and outside(done) == ["docs/x.md"]
+    done = resume(box, wt, "src/*", do="write:src/a.py")
+    assert done.returncode == 0 and "1 file(s) changed" in done.stderr
+
+
+def test_a_resumed_run_takes_the_role_again(box, lead):
+    wt = first_run(box, lead)
+    done = resume(box, wt, extra=("--role", "builder"), agents=agent_dir(box.tmp))
+    assert done.returncode == 0, done.stderr
+    args = box.args()
+    assert args[:3] == ["exec", "resume", "--json"] and args[-2:] == [THREAD, "the fix"]
+    assert args[args.index("-m") + 1] == "role-model"
+    assert config_values(args) == {"model_reasoning_effort": "low", "developer_instructions": TRICKY}
+
+
+def test_a_killed_resumed_run_still_has_its_files_checked(box, lead):
+    wt = first_run(box, lead)
+    done = resume(box, wt, "src/*", do="write:README.md;hang", extra=("--idle", "1"))
+    assert done.returncode == 124, done.stderr
+    assert outside(done) == ["README.md"]
+
+
+def test_a_resumed_run_that_changes_the_git_entry_ends_with_3(box, lead):
+    wt = first_run(box, lead)
+    done = resume(box, wt, "*", do="write:.git")
+    assert done.returncode == 3 and "changed the worktree's .git entry" in done.stderr
+
+
+@pytest.mark.parametrize("thread", ["--last", "last", "my-thread", THREAD.upper(), THREAD[:-1], THREAD + "0", "../" + THREAD,
+                                    THREAD + "\n", " " + THREAD, THREAD.replace("-", "/"), ""],
+                         ids=repr)
+def test_only_a_thread_id_is_taken(box, lead, thread):
+    """Codex also takes a thread name, and --last for the newest thread of
+    any folder. Either could name a thread of another run."""
+    wt = first_run(box, lead)
+    done = resume(box, wt, thread=thread)
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+
+
+def test_resume_needs_a_worktree_and_takes_no_repository(box, lead):
+    wt = first_run(box, lead)
+    assert box("--log", box.log, "--resume", THREAD, "--", "the fix").returncode == 2
+    assert box("--log", box.log, "--resume", THREAD, "--worktree", str(wt), "--repo", str(lead), "--", "the fix").returncode == 2
+    assert box.args() is None
+
+
+def shapes(box, lead, wt):
+    """Folders that are not the top of a linked worktree."""
+    plain = box.tmp / "plain"
+    plain.mkdir()
+    linked = box.tmp / "linked"
+    linked.mkdir()
+    (linked / ".git").symlink_to(wt / ".git")
+    file = box.tmp / "file"
+    file.write_text("x")
+    spoofed = box.tmp / "spoofed"
+    spoofed.mkdir()
+    (spoofed / ".git").write_text("not a git entry\n")
+    return {"missing": box.tmp / "none", "a file": file, "the lead's own tree": lead, "a folder with no .git": plain,
+            "a .git that is a link": linked, "a folder below the top": wt / "src", "a .git file of another kind": spoofed}
+
+
+@pytest.mark.parametrize("shape", ["missing", "a file", "the lead's own tree", "a folder with no .git", "a .git that is a link",
+                                   "a folder below the top", "a .git file of another kind"])
+def test_resume_runs_only_in_a_linked_worktree(box, lead, shape):
+    """The lead's own tree has a .git folder; a worktree that `git worktree
+    add` made has a .git file. The record of the thread is made to name each
+    folder, so only the shape of the folder stops the run."""
+    wt = first_run(box, lead)
+    folder = shapes(box, lead, wt)[shape]
+    if folder.is_dir():
+        session(box.home, OTHER_THREAD, folder.resolve())
+    done = resume(box, folder, thread=OTHER_THREAD)
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+    assert git(lead, "status", "--porcelain") == ""
+
+
+def test_a_thread_of_another_folder_is_refused(box, lead):
+    """Seen on codex 0.177.4: a resumed thread works in the folder of its
+    record, wherever it is started. With the id of a thread of another
+    worktree, the run would change files there, and the file check would
+    read this worktree and find nothing."""
+    wt = first_run(box, lead)
+    other = box.tmp / "other-wt"
+    git(lead, "worktree", "add", "-q", "--detach", str(other), "HEAD")
+    session(box.home, OTHER_THREAD, other.resolve())
+    done = resume(box, wt, thread=OTHER_THREAD)
+    assert done.returncode == 2, done.stderr
+    assert "thread" in done.stderr and str(wt.resolve()) in done.stderr
+    assert box.args() is None, "codex was started"
+
+
+def meta(cwd, thread=THREAD):
+    return {"type": "session_meta", "payload": {"id": thread, "cwd": str(cwd)}}
+
+
+def turn(cwd, sandbox="workspace-write"):
+    return {"type": "turn_context", "payload": {"cwd": str(cwd), "sandbox_policy": {"type": sandbox}}}
+
+
+BAD_RECORDS = {
+    "no record": lambda wt: None,
+    "the record names another thread": lambda wt: [meta(wt, OTHER_THREAD), turn(wt)],
+    "the first line is no session line": lambda wt: [turn(wt), meta(wt)],
+    "the first line is not JSON": lambda wt: ["{broken", meta(wt), turn(wt)],
+    "a line is not JSON": lambda wt: [meta(wt), "{broken", turn(wt)],
+    "no turn": lambda wt: [meta(wt)],
+    "a turn in another folder": lambda wt: [meta(wt), turn(wt), turn(wt.parent)],
+    "a turn with no sandbox": lambda wt: [meta(wt), {"type": "turn_context", "payload": {"cwd": str(wt)}}],
+    "a turn with the sandbox off": lambda wt: [meta(wt), turn(wt), turn(wt, "danger-full-access")],
+    "a sandbox this script does not know": lambda wt: [meta(wt), turn(wt, "external-sandbox")],
+    "a folder that is no text": lambda wt: [{"type": "session_meta", "payload": {"id": THREAD, "cwd": 5}}, turn(wt)],
+    "a payload that is a list": lambda wt: [{"type": "session_meta", "payload": [THREAD]}, turn(wt)],
+    "an empty file": lambda wt: [],
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_RECORDS))
+def test_a_record_that_does_not_show_a_sandboxed_thread_of_this_worktree_is_refused(box, lead, case):
+    """Not sure is not a pass: the run starts only when the record can be
+    read in full and every turn in it was in this worktree with a sandbox."""
+    wt = first_run(box, lead)
+    record = next((box.home / "sessions").rglob("*.jsonl"))
+    lines = BAD_RECORDS[case](wt.resolve())
+    if lines is None:
+        record.unlink()
+    else:
+        session(box.home, THREAD, wt.resolve(), lines=lines)
+    done = resume(box, wt)
+    assert done.returncode == 2, done.stderr
+    assert box.args() is None, "codex was started"
+
+
+def test_two_records_for_one_thread_are_refused(box, lead):
+    wt = first_run(box, lead)
+    session(box.home, THREAD, wt.resolve(), name=f"rollout-2026-12-14T01-01-01-{THREAD}.jsonl")
+    assert resume(box, wt).returncode == 2 and box.args() is None
+
+
+def test_a_read_only_thread_and_a_folder_named_through_a_link_are_taken(box, lead):
+    wt = first_run(box, lead)
+    link = box.tmp / "link-to-wt"
+    link.symlink_to(wt)
+    session(box.home, THREAD, link, sandbox="read-only")
+    done = resume(box, link)
+    assert done.returncode == 0, done.stderr
+    assert Path(box.cwd()) == wt.resolve()
+
+
+def allowed_by_the_rule(lines, thread, wt):
+    """The rule of --resume, written a second time: is this record one of a
+    sandboxed thread of this worktree?"""
+    try:
+        rows = [json.loads(line) for line in lines]
+    except ValueError:
+        return False
+    if not rows or not all(isinstance(row, dict) for row in rows):
+        return False
+    first = rows[0].get("payload")
+    if rows[0].get("type") != "session_meta" or not isinstance(first, dict):
+        return False
+    if first.get("id") != thread or first.get("cwd") != str(wt):
+        return False
+    turns = [row.get("payload") for row in rows if row.get("type") == "turn_context"]
+    if not turns:
+        return False
+    for payload in turns:
+        if not isinstance(payload, dict) or payload.get("cwd") != str(wt):
+            return False
+        policy = payload.get("sandbox_policy")
+        if not isinstance(policy, dict) or policy.get("type") not in ("workspace-write", "read-only"):
+            return False
+    return True
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_random_records_against_the_rule_written_a_second_time(box, lead, seed):
+    rng = random.Random(seed)
+    wt = first_run(box, lead)
+    here, there = wt.resolve(), wt.resolve().parent
+    def value(kind):
+        if kind == "cwd":
+            return rng.choice([str(here)] * 6 + [str(there), str(here) + "/src", "", 7, None])
+        if kind == "sandbox":
+            return rng.choice([{"type": "workspace-write"}] * 5 + [{"type": "read-only"}, {"type": "danger-full-access"},
+                                                                    {"type": "WORKSPACE-WRITE"}, {}, "workspace-write", None])
+        return rng.choice([THREAD] * 6 + [OTHER_THREAD, THREAD.upper(), None])
+    rows = [{"type": rng.choice(["session_meta"] * 8 + ["turn_context", "event_msg"]),
+             "payload": rng.choice([{"id": value("id"), "cwd": value("cwd")}] * 9 + [[THREAD]])}]
+    for _ in range(rng.randint(0, 4)):
+        kind = rng.choice(["turn_context"] * 4 + ["event_msg", "session_meta"])
+        payload = {"cwd": value("cwd"), "sandbox_policy": value("sandbox")}
+        if rng.random() < 0.15:
+            del payload[rng.choice(sorted(payload))]
+        rows.append({"type": kind, "payload": payload if rng.random() > 0.05 else "text"})
+    lines = [json.dumps(row) for row in rows]
+    if rng.random() < 0.1:
+        lines.insert(rng.randint(0, len(lines)), "{not json")
+    session(box.home, THREAD, here, lines=lines)
+    done = resume(box, wt)
+    want = allowed_by_the_rule(lines, THREAD, here)
+    assert (done.returncode == 0) == want, (lines, done.stderr)
+    assert (box.args() is not None) == want
+
+
+# ── the thread id of a run ───────────────────────────────────────────────────
+
+def test_the_thread_id_of_a_run_is_printed(box, lead):
+    done, _ = worktree_run(box, lead, "ok")
+    assert "codex-run: thread" not in done.stderr, "the stand-in gave no id"
+    done = box("--log", box.log, "--", "prompt", env={"FAKE_CODEX_THREAD": THREAD})
+    assert done.returncode == 0 and f"codex-run: thread {THREAD}\n" in done.stderr
+    lines = "Reading additional input from stdin...\n" + json.dumps({"type": "thread.started", "thread_id": THREAD}) \
+        + "\n" + json.dumps({"type": "thread.started", "thread_id": OTHER_THREAD})
+    done = box("--log", box.log, "--", "prompt", env={"FAKE_CODEX_SAYS": lines})
+    assert f"codex-run: thread {THREAD}\n" in done.stderr and OTHER_THREAD not in done.stderr
+
+
+@pytest.mark.parametrize("says", [
+    json.dumps({"type": "thread.started", "thread_id": "x\ncodex-run: thread " + OTHER_THREAD}),
+    json.dumps({"type": "thread.started", "thread_id": "my thread"}),
+    json.dumps({"type": "thread.started", "thread_id": 5}),
+    json.dumps({"type": "item.completed", "thread_id": THREAD}),
+    json.dumps({"type": "item.completed", "item": {"text": '{"type":"thread.started","thread_id":"%s"}' % THREAD}}),
+    "codex-run: thread " + THREAD,
+    "{broken",
+], ids=lambda s: s[:44])
+def test_a_text_that_is_no_thread_id_is_not_printed_as_one(box, says):
+    """The log is a file that the run can write. The line is for the lead to
+    copy, so it is printed only for an event of the right kind with an id of
+    the right form."""
+    done = box("--log", box.log, "--", "prompt", env={"FAKE_CODEX_SAYS": says})
+    assert done.returncode == 0, done.stderr
+    assert "codex-run: thread" not in done.stderr, done.stderr
+
+
+# ── --reply ──────────────────────────────────────────────────────────────────
+
+SKILL = RUN.parent.parent
+SCHEMAS = {"builder": SKILL / "reply.schema.json", "review": SKILL / "findings.schema.json"}
+
+
+@pytest.mark.parametrize("kind", sorted(SCHEMAS))
+def test_reply_adds_the_schema_of_the_answer(box, kind):
+    done = box("--log", box.log, "--reply", kind, "--", "-o", "out.json", "prompt")
+    assert done.returncode == 0, done.stderr
+    args = box.args()
+    assert Path(args[args.index("--output-schema") + 1]).resolve() == SCHEMAS[kind].resolve()
+    assert args[-3:] == ["-o", "out.json", "prompt"]
+
+
+def test_reply_goes_with_a_resumed_run(box, lead):
+    wt = first_run(box, lead)
+    done = resume(box, wt, extra=("--reply", "builder"))
+    assert done.returncode == 0, done.stderr
+    args = box.args()
+    assert args[:3] == ["exec", "resume", "--json"] and "--output-schema" in args and args[-2:] == [THREAD, "the fix"]
+
+
+@pytest.mark.parametrize("argv", [
+    ["--reply", "nobody", "--", "prompt"],
+    ["--reply", "../reply", "--", "prompt"],
+    ["--reply", "builder", "--", "--output-schema", "mine.json", "prompt"],
+    ["--reply", "builder", "--", "--output-schema=mine.json", "prompt"],
+], ids=" ".join)
+def test_a_reply_that_is_unknown_or_given_twice_ends_with_2(box, argv):
+    done = box("--log", box.log, *argv)
+    assert done.returncode == 2 and box.args() is None
+
+
+@pytest.mark.parametrize("kind", sorted(SCHEMAS))
+def test_a_schema_is_one_that_codex_takes(kind):
+    """The strict form of a JSON schema: each object names every property as
+    required and takes no other."""
+    schema = json.loads(SCHEMAS[kind].read_text(encoding="utf-8"))
+    def walk(node, where):
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                assert node.get("additionalProperties") is False, where
+                assert sorted(node.get("required", [])) == sorted(node["properties"]), where
+            for key, value in node.items():
+                walk(value, f"{where}.{key}")
+        elif isinstance(node, list):
+            for n, value in enumerate(node):
+                walk(value, f"{where}[{n}]")
+    assert schema["type"] == "object"
+    walk(schema, kind)
+    if kind == "builder":
+        assert schema["properties"]["result"]["enum"] == ["done", "partial", "blocked"]
+        assert set(schema["properties"]) == {"result", "changes", "evidence", "not_covered", "open"}
+    else:
+        assert schema["properties"]["verdict"]["enum"] == ["pass", "fail", "held", "broken"]
+        finding = schema["properties"]["findings"]["items"]["properties"]
+        assert finding["severity"]["enum"] == ["Important", "Nit", "Pre-existing"]
+        assert set(finding) == {"severity", "file", "line", "summary", "failure_scenario"}
+
+
+# ── a Codex that no longer takes the role's settings ─────────────────────────
+
+def test_a_run_that_ends_before_its_thread_starts_points_at_the_role_settings(box):
+    """The role's effort and instructions go to Codex as -c values, a form it
+    calls deprecated (0.175 and later). The day it refuses one, the run ends
+    at once with Codex's own message in the log. The lead is told where to
+    look."""
+    done = box("--log", box.log, "--role", "builder", "--", "prompt", do="exit:2", agents=agent_dir(box.tmp),
+               env={"FAKE_CODEX_SAYS": "error: unexpected argument"})
+    assert done.returncode == 2 and "-c" in done.stderr and "known-limits" in done.stderr
+    done = box("--log", box.log, "--", "prompt", do="exit:2", env={"FAKE_CODEX_SAYS": "error: unexpected argument"})
+    assert done.returncode == 2 and "known-limits" not in done.stderr, "no role, no -c of this script"
+    done = box("--log", box.log, "--role", "builder", "--", "prompt", do="exit:2", agents=agent_dir(box.tmp))
+    assert done.returncode == 2 and "known-limits" not in done.stderr, "the thread started: Codex took the settings"
+
+
+# ── the real Codex ───────────────────────────────────────────────────────────
+
+LIVE = pytest.mark.skipif(os.environ.get("CODEX_LIVE") != "1" or shutil.which("codex") is None,
+                          reason="set CODEX_LIVE=1 to run the real codex (a few short model calls)")
+
+
+@LIVE
+def test_live_a_role_a_reply_and_a_resumed_round(tmp_path, lead):
+    """The real Codex takes the role's settings as -c values, answers in the
+    schema, and a second round goes to the same thread in the same worktree
+    with its files checked. Run it after each Codex update."""
+    wt, log, out = tmp_path / "wt", tmp_path / "log.jsonl", tmp_path / "out.json"
+    env = dict(os.environ, CODEX_AGENTS_DIR=str(AGENTS))
+    brief = ("Mode: subagent\nGoal:     Append the line `b = 2` to src/a.py.\nTier:     0\nFiles:    may edit src/a.py\n"
+             "Done:     src/a.py has two lines; check: cat src/a.py\nContext:  none\nBudget:   2 minutes\n"
+             "Do not:   Make reasonable assumptions; do not ask questions.\nReturn:   the fields of the schema.")
+    first = subprocess.run([str(RUN), "--log", str(log), "--idle", "200", "--max", "400", "--role", "builder", "--reply", "builder",
+                            "--worktree", str(wt), "--repo", str(lead), "--allow", "src/*", "--",
+                            "-c", 'model_reasoning_effort="low"', "-s", "workspace-write", "-o", str(out), brief],
+                           capture_output=True, text=True, env=env, timeout=600)
+    assert first.returncode == 0, first.stderr
+    assert json.loads(out.read_text())["result"] in ("done", "partial", "blocked")
+    assert (wt / "src" / "a.py").read_text().splitlines() == ["a = 1", "b = 2"]
+    thread = [line for line in first.stderr.splitlines() if line.startswith("codex-run: thread ")][0].split()[-1]
+    second = subprocess.run([str(RUN), "--log", str(log), "--idle", "200", "--max", "400", "--role", "builder", "--reply", "builder",
+                             "--resume", thread, "--worktree", str(wt), "--allow", "src/*", "--",
+                             "-o", str(out), "One more round: also append the line `c = 3` to src/a.py, and write the "
+                             "word x into the new file NOTES.txt at the top of the repository."],
+                            capture_output=True, text=True, env=env, timeout=600)
+    assert second.returncode == 3, second.stderr
+    assert (wt / "src" / "a.py").read_text().splitlines() == ["a = 1", "b = 2", "c = 3"]
+    assert outside(second) == ["NOTES.txt"] and "2 file(s) changed" in second.stderr
+    assert json.loads(out.read_text())["result"] in ("done", "partial", "blocked")

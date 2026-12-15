@@ -6,6 +6,33 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.29.0 (2026-12-15)
+
+Added:
+
+- `codex-run --resume <thread id> --worktree <dir>`: a fix round. It sends
+  one more instruction to the thread of an earlier run, in the worktree of
+  that run, with the file check and `--allow` for the round. It starts only
+  when Codex's own record shows the thread in that worktree with a sandbox.
+- `codex-run --reply builder|review`: Codex answers in a JSON schema.
+  `reply.schema.json` holds the five parts of a builder's report,
+  `findings.schema.json` a verdict and a list of findings.
+- After each run `codex-run` prints `codex-run: thread <id>`.
+- When a run with a role ends before its thread starts, `codex-run` says
+  where to look: the role's settings go to Codex in a form it calls
+  deprecated.
+- A live test of the real Codex, run with `CODEX_LIVE=1`.
+
+Changed:
+
+- `codex-exec`: the builder example asks for the JSON reply and no longer
+  passes `--ephemeral`. A failed check is followed by one fix round on the
+  same thread, then the task goes back to Claude.
+
+Why: a second run after a failed check started from nothing and read the
+code again. A resumed round kept the context and took 30 seconds in the run
+of 2026-12-15, but `codex-run` could not check its files.
+
 ## 0.28.0 (2026-12-15)
 
 Added:
