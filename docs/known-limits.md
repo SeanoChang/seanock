@@ -3556,3 +3556,106 @@ Not tested:
 - **Widths above 1728 px.** The one-column test measures every block at
   1121, 1440 and 1728 px in both modes.
 - **Browsers other than Chromium, and a screen reader.**
+
+## Pull request text check (`.github/scripts/pr_text_check.py`, 0.24.0, 2026-12-15)
+
+The workflow `.github/workflows/pr-text.yml` reads the title, the description
+and the commit messages of each pull request. It fails when a line is an
+agent's footer or trailer. The repo also has a `.claude/settings.json` with
+the `attribution` key, for a session that does not read the user's settings.
+
+### By design
+
+- **A hit fails the job.** The review checks print their hits for a reviewer
+  to judge. This check blocks, because no such line belongs in a pull
+  request: there is no case to judge.
+- **The forms are wide.** Each co-author trailer is a hit, also one that
+  names a person. Each line with the words "generated with" is a hit, also
+  one about a tool. Reword such a line. The patterns for the two trailers
+  and for the "requested by" line need the start of the line, so a sentence
+  that names one of them is not a hit. The other patterns match anywhere in
+  a line, also inside code marks.
+- **The script of the base branch runs**, as with the review checks. A pull
+  request that changes the script is read by the script as it was. The pull
+  request that adds the script is read by its own copy. This holds for the
+  script only: a pull request that changes the workflow file runs its own
+  version of that file (found by the verifier).
+- **No rule file at the repo root.** The rule "No AI attribution" stays in
+  `config/claude/CLAUDE.md` only (decision 0009). A cloud session in this
+  repo does not load that file. It gets the settings key from
+  `.claude/settings.json`, and the check reads what the session wrote.
+- **No concurrency group.** In a group, a run that waits is cancelled when a
+  newer run joins, and the merge-gate hook reads a cancelled check as a check
+  that is not green. Each run goes to its end, in seconds.
+- **Every run stays on the head commit, and the merge gate reads them all**
+  (seen on the pull request that added the workflow: four runs of the check
+  in the list for one commit). So a run that ended last cannot hide a red
+  one. It also means that a red run stays red after the text was fixed.
+  Start it again with `gh run rerun <id>`: the step reads the title and the
+  description from the API, as they are at that time. A new commit also
+  gives a new list, but a new commit needs a new review.
+- **The text of a hit is printed with the runner's commands stopped.** The
+  runner reads `##[name]` as a command anywhere in a line, so a prefix on
+  each line is not enough (found by the verifier). The script prints `##[`
+  in an escaped form, and on GitHub it prints the hits between a
+  `stop-commands` line with a random token and the line that ends it.
+
+- **A commit that names an encoding other than UTF-8 is not read, and the
+  run ends with 2.** The header of a commit can name an encoding, and git
+  then converts the whole commit, the header too, before it shows the
+  message. The adversary broke two readings of such a commit: `git log`
+  prints nothing for some names, and with UTF-7 a header line turns into a
+  message of its own. No reading of the bytes is sure to be the text that
+  git and a host show, so the check reads UTF-8 only. To pass, write the
+  commit again without the `encoding` header (`git commit --amend` with
+  `i18n.commitEncoding` unset). The names `utf-8` and `utf8` are read.
+- **The base branch is named by its full ref**, `refs/remotes/origin/<base>`.
+  git reads the short name as a tag first, so a tag `origin/dev` could empty
+  the range or bring its own script (found by the adversary).
+
+### Minor, not fixed
+
+- **A description of more than about 43,000 CJK characters can never pass**
+  (the adversary). The step hands the text to the script in a variable, and
+  Linux allows 131,072 bytes for one. The step then fails, so it fails safe.
+- **A range of thousands of commits is slow** (the adversary): one git
+  process for each commit, 57 seconds for 3,000 on a Mac. The job stops
+  after 5 minutes, red.
+- **A footer that is reworded on purpose is not found** (the adversary):
+  a space before the colon of a trailer, two spaces in "generated with", an
+  HTML comment or a character entity inside the words. The check is for the
+  lines that agents add by default.
+
+### Pre-existing, not fixed
+
+- **The review checks name the base branch by its short name**
+  (`.github/scripts/review_checks_ci.sh`, `base="origin/$GITHUB_BASE_REF"`).
+  It is the cause of the tag finding above, in the script that was there
+  before. A tag `origin/dev` can give that step the scripts of another
+  commit. Only someone who can push a tag to the repo can do it.
+- **The review checks print text of the pull request to the runner log with
+  no stop** (`.github/scripts/review_checks_ci.sh`, the `cat` of the output;
+  found by the verifier of this change). The comment check escapes control
+  characters and not `##[`, so a comment line in a pull request can give a
+  runner command in the `ci` job. The same pull request already decides the
+  code that this job runs, so the gain for it is small. The fix is the one
+  of this script: the escape, or the stop.
+
+### Not covered
+
+- **The author of a commit.** A commit that a cloud session makes has the
+  agent's name and address as its author (seen on three pull requests,
+  2026-12-15). The check reads messages only. Whether a squash merge adds a
+  co-author trailer for such an author was not tested.
+- **Comments, reviews and issues.** Only the title, the description and the
+  commit messages are read.
+- **A pull request in another repo.** Each repo needs its own copy of the
+  workflow and of the script.
+- **A push straight to `dev` or `main`.** The workflow runs for pull
+  requests only.
+- **The lines of a project thread have no documented switch.** The Claude
+  Code docs name no setting for the marker comment and the "requested by"
+  line, and they do not say that a project thread reads the `attribution`
+  key of a repo. On 2026-12-15 a session put its footer back on a pull
+  request within the hour after it was removed by hand. The check stops such
+  a pull request; the key may not stop the lines.

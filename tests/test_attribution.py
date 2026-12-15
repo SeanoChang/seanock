@@ -21,7 +21,10 @@ ATTRIBUTION_LIVE_MODEL picks the model (default: haiku).
 What the live test does not cover: a session in the cloud or under Remote
 Control, where Claude Code also adds a session link (`sessionUrl`), and a
 commit made by Codex, which reads the rule in AGENTS.md and not this key.
+The key does not reach a cloud session at all. What stops its lines is the
+check of each pull request's text: see tests/test_pr_text_check.py.
 """
+import importlib.util
 import json
 import os
 import re
@@ -35,20 +38,14 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "config" / "claude" / "settings.json.tmpl"
 RULES = ROOT / "config" / "claude" / "CLAUDE.md"
 
-# Each pattern is one form of attribution that Claude Code is known to add.
-ATTRIBUTION = [
-    re.compile(r"^\s*Co-Authored-By:", re.I | re.M),
-    re.compile(r"Generated with", re.I),
-    re.compile(r"^\s*Claude-Session:", re.I | re.M),
-    re.compile(r"claude\.ai/code", re.I),
-    re.compile(r"claude\.com/claude-code", re.I),
-    re.compile(r"noreply@anthropic\.com", re.I),
-]
-
-
-def attribution_lines(text):
-    """The lines of `text` that hold a known form of attribution."""
-    return [line for line in text.splitlines() if any(p.search(line) for p in ATTRIBUTION)]
+# The forms of attribution are written once, in the script that checks the
+# text of each pull request. This test reads them from there.
+CHECK = ROOT / ".github" / "scripts" / "pr_text_check.py"
+_spec = importlib.util.spec_from_file_location("pr_text_check", CHECK)
+_check = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_check)
+ATTRIBUTION = _check.ATTRIBUTION
+attribution_lines = _check.attribution_lines
 
 
 def strict_json(text):
