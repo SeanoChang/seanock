@@ -30,13 +30,25 @@
   --accent-btn: #B4532F;
   --on-accent: #FFFFFF;
 
-  /* Colour families: blue, orange, purple, gray only (Sean is red–green colour-blind).
+  /* Status colours: blue, orange, purple and gray (Sean is red–green colour-blind).
      Status: always an icon and a word, never colour alone. */
   --ok: #2F68A8;   --ok-soft: #E6EEF8;   /* blue */
   --warn: #9A4F12; --warn-soft: #F8EDDF; /* orange */
   --bad: #7E3870;  --bad-soft: #F4E6F1;  /* purple */
   --info: #5F5E59; --info-soft: #EFEFED; /* gray */
   --syn-str: #1D6F69; /* code strings: teal; quotes mark them too, so teal never has to differ from blue alone */
+
+  /* topic hues: one for each topic or kind of block (data-hue). Each has a fill, a line and an ink.
+     A hue never carries meaning alone: a label or an icon goes with it. Text in the ink of a hue, and
+     body text, pass 4.5:1 on the fill and on the page in light and dark (tests/test_kit.py).
+     These are not data colours: charts keep --s1 to --s6. */
+  --hue-blue-fill: #DCE9F8;   --hue-blue-line: #2F68A8;   --hue-blue-ink: #173F6E;
+  --hue-orange-fill: #FBE3D3; --hue-orange-line: #B5522A; --hue-orange-ink: #7A3414;
+  --hue-teal-fill: #D7F0E8;   --hue-teal-line: #17755C;   --hue-teal-ink: #0D5743;
+  --hue-yellow-fill: #FAEBB0; --hue-yellow-line: #8A6808; --hue-yellow-ink: #5C4500;
+  --hue-slate-fill: #E2E7EC;  --hue-slate-line: #55677A;  --hue-slate-ink: #33414F;
+  --hue-violet-fill: #E9E5FA; --hue-violet-line: #5B4BB5; --hue-violet-ink: #3A2E86;
+  --marker: #FFE27A;          /* the highlighter band under key words (mark) */
 
   /* data series, validated with dataviz/validate_palette.js on these surfaces.
      s1–s4 pass ALL pairs (lines, scatter) in light and dark; worst CVD ΔE 11.2.
@@ -101,6 +113,9 @@
     --ok: #78ABE6; --ok-soft: #1C2A3B; --warn: #E39B5E; --warn-soft: #33261A;
     --bad: #CF8FC4; --bad-soft: #33212F; --info: #A5A49E; --info-soft: #262626; --syn-str: #6CC4B9;
     --s1: #4E8DD4; --s2: #D86E48; --s3: #9E4766; --s4: #A9A7A1; --s5: #3466A8; --s6: #C2825C; --s-base: #A9A7A1;
+    --hue-blue-fill: #1A2534; --hue-blue-line: #7FB0EA; --hue-blue-ink: #CFE2F8; --hue-orange-fill: #322119; --hue-orange-line: #EE9468; --hue-orange-ink: #F8D3BF;
+    --hue-teal-fill: #162D28; --hue-teal-line: #5CC4A8; --hue-teal-ink: #B5E8D8; --hue-yellow-fill: #2D2712; --hue-yellow-line: #E3BF4D; --hue-yellow-ink: #F4E3A6;
+    --hue-slate-fill: #21252A; --hue-slate-line: #9FB1C4; --hue-slate-ink: #D7E0E9; --hue-violet-fill: #211E33; --hue-violet-line: #A99BF0; --hue-violet-ink: #DAD3FA; --marker: #6B5A12;
     --d-sky: #24313F; --d-clay: #3D2A22; --d-oat: #302C25; --d-gray: #2A2A2A; --d-cactus: #2A2A2A; --d-fig: #3A2730; --d-heather: #2C2A3D; --d-stroke: #C6C5BF;
     --shadow: 0 1px 2px rgba(0,0,0,.3);
     --shadow-pop: 0 4px 12px rgba(0,0,0,.35), 0 18px 48px -12px rgba(0,0,0,.7);
@@ -115,6 +130,9 @@
   --ok: #78ABE6; --ok-soft: #1C2A3B; --warn: #E39B5E; --warn-soft: #33261A;
   --bad: #CF8FC4; --bad-soft: #33212F; --info: #A5A49E; --info-soft: #262626; --syn-str: #6CC4B9;
   --s1: #4E8DD4; --s2: #D86E48; --s3: #9E4766; --s4: #A9A7A1; --s5: #3466A8; --s6: #C2825C; --s-base: #A9A7A1;
+  --hue-blue-fill: #1A2534; --hue-blue-line: #7FB0EA; --hue-blue-ink: #CFE2F8; --hue-orange-fill: #322119; --hue-orange-line: #EE9468; --hue-orange-ink: #F8D3BF;
+  --hue-teal-fill: #162D28; --hue-teal-line: #5CC4A8; --hue-teal-ink: #B5E8D8; --hue-yellow-fill: #2D2712; --hue-yellow-line: #E3BF4D; --hue-yellow-ink: #F4E3A6;
+  --hue-slate-fill: #21252A; --hue-slate-line: #9FB1C4; --hue-slate-ink: #D7E0E9; --hue-violet-fill: #211E33; --hue-violet-line: #A99BF0; --hue-violet-ink: #DAD3FA; --marker: #6B5A12;
   --d-sky: #24313F; --d-clay: #3D2A22; --d-oat: #302C25; --d-gray: #2A2A2A; --d-cactus: #2A2A2A; --d-fig: #3A2730; --d-heather: #2C2A3D; --d-stroke: #C6C5BF;
   --shadow: 0 1px 2px rgba(0,0,0,.3);
   --shadow-pop: 0 4px 12px rgba(0,0,0,.35), 0 18px 48px -12px rgba(0,0,0,.7);
@@ -398,22 +416,105 @@ svg [data-from], svg [data-only], svg [data-until] { transition: opacity 240ms v
 .callout > .ic, .callout > [data-icon] { grid-column: 1; grid-row: 1 / span 4; margin-top: 4px; color: var(--ink-3); line-height: 0; }
 .callout-title { font-weight: 600; color: var(--ink); }
 .callout > :not(.ic):not([data-icon]) { grid-column: 2; }
-.callout.key { background: var(--accent-soft); border-color: transparent; }
-.callout.key > .ic, .callout.key > [data-icon] { color: var(--accent-ink); }
-.callout.info { background: var(--info-soft); border-color: transparent; }
-.callout.info > .ic, .callout.info > [data-icon] { color: var(--info); }
-.callout.warn { background: var(--warn-soft); border-color: transparent; }
-.callout.warn > .ic, .callout.warn > [data-icon] { color: var(--warn); }
+.callout.key { --f: var(--accent-soft); --l: var(--accent); --i: var(--accent-ink); }
+.callout.info { --f: var(--hue-slate-fill); --l: var(--hue-slate-line); --i: var(--hue-slate-ink); }
+.callout.warn { --f: var(--hue-orange-fill); --l: var(--hue-orange-line); --i: var(--hue-orange-ink); }
+/* a toned callout is a note: a fill and a full outline, so that a warning does not read as a footnote */
+.callout:is(.key, .info, .warn, [data-hue]) { background: var(--f); border: 2px solid color-mix(in srgb, var(--l) 72%, var(--f)); border-radius: 14px; color: var(--ink); }
+.callout:is(.key, .info, .warn, [data-hue]) > .ic, .callout:is(.key, .info, .warn, [data-hue]) > [data-icon], .callout:is(.key, .info, .warn, [data-hue]) .callout-title { color: var(--i); }
 
-/* tables, docs style */
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); max-width: 100%; }
-.table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
-.table th { text-align: left; font: 600 var(--t-sm)/1.35 var(--font-sans); color: var(--ink); padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-3); white-space: nowrap; }
-.table td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); line-height: 1.5; }
-.table tr:last-child td { border-bottom: 0; }
+/* ── topic hues, and the blocks that take one ─────────────────────────── */
+/* data-hue sets three variables for everything inside it: --f fill, --l line, --i ink.
+   A block reads them with a neutral fallback, so a block with no hue is neutral. "none" takes a hue away. */
+[data-hue="blue"]   { --f: var(--hue-blue-fill);   --l: var(--hue-blue-line);   --i: var(--hue-blue-ink); }
+[data-hue="orange"] { --f: var(--hue-orange-fill); --l: var(--hue-orange-line); --i: var(--hue-orange-ink); }
+[data-hue="teal"]   { --f: var(--hue-teal-fill);   --l: var(--hue-teal-line);   --i: var(--hue-teal-ink); }
+[data-hue="yellow"] { --f: var(--hue-yellow-fill); --l: var(--hue-yellow-line); --i: var(--hue-yellow-ink); }
+[data-hue="slate"]  { --f: var(--hue-slate-fill);  --l: var(--hue-slate-line);  --i: var(--hue-slate-ink); }
+[data-hue="violet"] { --f: var(--hue-violet-fill); --l: var(--hue-violet-line); --i: var(--hue-violet-ink); }
+[data-hue="none"]   { --f: initial; --l: initial; --i: initial; }
+
+/* an API route in inline code, such as GET /v1/orders: the method takes a hue of its own, because the method is
+   what the reader looks for. The word still names the method. Kit.init wraps it. */
+code .verb { font-weight: 700; color: var(--hue-slate-line); }
+code .verb[data-verb="GET"] { color: var(--hue-blue-line); }
+code .verb[data-verb="POST"] { color: var(--hue-teal-line); }
+code .verb[data-verb="PUT"] { color: var(--hue-yellow-line); }
+code .verb[data-verb="PATCH"] { color: var(--hue-violet-line); }
+code .verb[data-verb="DELETE"] { color: var(--hue-orange-line); }
+
+/* the marker: a highlighter band under the few words that carry the point */
+mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: var(--ink); font-weight: 600; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* a note: a tinted block with a full outline, for what must not be missed (traps, the words to know, an answer).
+   A kicker names it. A dl inside it is a list of ruled rows. */
+.note { --rule: color-mix(in srgb, var(--l, var(--ink-3)) 45%, transparent); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 20px 16px; background: var(--f, var(--surface)); border: 2px solid color-mix(in srgb, var(--l, var(--line-strong)) 72%, var(--f, var(--surface))); border-radius: 14px; font: 400 var(--t-base)/1.55 var(--font-sans); color: var(--ink); min-width: 0; }
+.note-kicker { margin: 0; display: flex; align-items: center; gap: 7px; font: 600 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.note h3 { margin: 0; font: 700 1.25rem/1.3 var(--font-sans); color: var(--ink); }
+.note p { margin: 0; }
+.note dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+.note dt, .note dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--rule); }
+.note dt { padding-right: 22px; font: 600 15px/1.6 var(--font-sans); color: var(--i, var(--ink)); }
+.note dd { font-size: var(--t-base); line-height: 1.5; }
+
+/* ruled rows: a label column and what belongs to it. For a problem / parts / cost opener, a list of terms,
+   a list of gaps: wherever a row of text cards or a table of prose would go. --lab sets the label width. */
+.rows { --rule: color-mix(in srgb, var(--l, var(--ink-3)) 40%, transparent); margin: 0; display: grid; grid-template-columns: var(--lab, 128px) minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+.rows > dt, .rows > dd { margin: 0; padding: 14px 0 15px; border-top: 1px solid var(--rule); }
+.rows > dt { padding-right: 18px; font: 700 15px/1.75 var(--font-sans); color: var(--i, var(--ink)); }
+.rows > dd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font: 400 var(--t-read)/1.55 var(--font-sans); color: var(--ink); }
+.rows .q { font-weight: 700; font-size: var(--t-lg); line-height: 1.4; }
+.rows .like { color: var(--ink-2); }
+.rows .like b { margin-right: 6px; font-weight: 700; color: var(--i, var(--ink)); }
+/* terms: the label is a name with one quiet line under it */
+.rows.terms { --lab: 250px; }
+.rows.terms > dt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; padding-right: 26px; }
+.rows.terms > dt b { justify-self: start; font: 700 var(--t-read)/1.45 var(--font-sans); color: var(--i, var(--ink)); }
+.rows.terms > dt span { font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
+@media (max-width: 560px) {
+  .rows { grid-template-columns: minmax(0, 1fr); } .rows > dt { padding-bottom: 0; } .rows > dd { border-top: 0; padding-top: 2px; }
+  .note dl { grid-template-columns: minmax(0, 1fr); } .note dt { padding-bottom: 0; } .note dd { border-top: 0; padding-top: 2px; }
+}
+
+/* a level meter: filled cells say how much (a risk level, a count). The words beside it say the same.
+   A group head is a meter, a name and a count over a group of rows. */
+.cells { display: inline-flex; gap: 3px; vertical-align: middle; }
+.cells i { box-sizing: border-box; width: 16px; height: 16px; border-radius: 3px; background: var(--l, var(--ink-3)); }
+.cells i.off { background: transparent; border: 2px solid var(--l, var(--ink-3)); }
+.group-head { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.group-head b { font: 700 var(--t-lg)/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.group-head > span:last-child { font: 400 var(--t-base)/1.3 var(--font-sans); color: var(--ink-2); }
+
+/* tables: kept as tables, in one bordered box. There is one rule, under the heads. Every second row has a band,
+   and so has the row the reader points at. The first cell of a row is its key. A tbody with data-hue is a group
+   in that hue, and tr.grp is its head. .dense is for many columns of data. .stack makes each row a block on a
+   phone (Kit.init copies each head into its cells); without it a table scrolls inside its box. */
+.table-wrap { overflow-x: auto; padding: 14px 10px 10px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); max-width: 100%; }
+.table { width: 100%; border-collapse: collapse; font: 400 var(--t-read)/1.5 var(--font-sans); color: var(--ink); }
+.table th, .table td { text-align: left; vertical-align: top; padding: 13px 22px 14px 14px; }
+.table thead th { padding-top: 0; padding-bottom: 12px; border-bottom: 2px solid var(--l, var(--line-strong)); font: 700 15px/1.4 var(--font-sans); color: var(--i, var(--ink)); white-space: nowrap; }
+.table tbody > tr > :first-child { border-radius: 10px 0 0 10px; font-weight: 700; color: var(--i, var(--ink)); }
+.table tbody > tr > :last-child { border-radius: 0 10px 10px 0; }
+.table tbody > tr > :only-child { border-radius: 10px; }
+.table tbody > tr:not(.grp):nth-of-type(even) > * { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+.table tbody > tr:not(.grp):hover > * { background: var(--f, var(--surface-2)); }
+.table tr.grp > * { padding-top: 26px; padding-bottom: 8px; }
+.table tbody:first-of-type > tr.grp:first-child > * { padding-top: 14px; }
+.table small { display: block; margin-top: 3px; font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
+.table td.quiet { color: var(--ink-2); font-weight: 400; }
 .table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.table tbody tr:hover td { background: var(--surface-2); }
-.table td:first-child { color: var(--ink); font-weight: 600; }
+.table.dense { font-size: var(--t-sm); }
+.table.dense th, .table.dense td { padding: 9px 16px 10px 12px; }
+.table.dense thead th { padding-top: 0; font-size: var(--t-sm); }
+@media (max-width: 560px) {
+  .table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table.stack, .table.stack tbody, .table.stack tr, .table.stack th, .table.stack td { display: block; }
+  .table.stack tbody > tr { padding: 10px 0 11px; border-radius: 10px; }
+  .table.stack tbody > tr > * { padding: 3px 12px; border-radius: 0; background: none; }
+  .table.stack tbody > tr:not(.grp):nth-of-type(even) { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+  .table.stack tbody > tr:not(.grp):nth-of-type(even) > *, .table.stack tbody > tr:not(.grp):hover > * { background: none; }
+  .table.stack td[data-label]::before { content: attr(data-label); display: block; font: 700 15px/1.5 var(--font-sans); color: var(--i, var(--ink-2)); }
+}
 
 /* stat tile */
 .stat { display: grid; gap: 4px; min-width: 0; }
@@ -765,7 +866,7 @@ svg .tnode[data-s="waiting"] rect { stroke-dasharray: 4 3; }
 .adr-id { font: 600 var(--t-xs)/1 var(--font-mono); color: var(--muted); }
 .adr-title { flex: 1 1 240px; min-width: 0; font: 600 var(--t-base)/1.35 var(--font-sans); color: var(--ink); }
 .adr-why { color: var(--ink-2); max-width: var(--measure); }
-.adr .table tr.is-chosen td { background: var(--surface-2); }
+.adr .table tbody > tr.is-chosen > * { background: var(--surface-2); }
 .adr > details > summary { cursor: pointer; font: 500 var(--t-sm)/1.4 var(--font-sans); color: var(--ink-3); }
 .adr > details[open] > summary { margin-bottom: var(--sp-3); }
 

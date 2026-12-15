@@ -6,6 +6,44 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.21.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: six topic hues (blue, orange, teal, yellow, slate,
+  violet). `data-hue` on a section, a block or a `tbody` gives everything
+  inside a fill, a line and an ink. A block with no hue is neutral. Text in
+  the ink of a hue passes 4.5:1 on its fill and on the page, in light and
+  dark; a test holds that.
+- `visual-artifacts`: the marker. `mark` is a highlighter band under bold
+  text, for the few words that carry the point.
+- `visual-artifacts`: `.note`, a tinted block with a full outline, for
+  traps, the words to know and an answer.
+- `visual-artifacts`: the method of an API route in inline code takes its
+  own colour (GET blue, POST teal, PUT yellow, PATCH violet, DELETE
+  orange). `Kit.init` wraps it; code in a block is not touched.
+- `visual-artifacts`: `.rows` and `.rows.terms`, ruled rows with a label
+  column, for an opener (problem, parts, cost), a list of terms and a list
+  of gaps. `.cells` and `.group-head` draw a level meter over a group.
+
+Changed:
+
+- `visual-artifacts`: a table sits in one bordered box with one rule, under
+  its heads. Every second row has a band, and so has the row under the
+  pointer. The text is 17 px, up from 14 px. `tr.grp` heads a group,
+  `td.quiet` is a quiet column, `.dense` keeps the small size for many
+  columns of data, and `.stack` turns each row into a labelled block on a
+  phone.
+- `visual-artifacts`: the toned callouts (`.key`, `.info`, `.warn`) have a
+  fill and a full outline, as a note has.
+- `SKILL.md` names the two colour sets (data series and topic hues), has a
+  "Blocks" section with the markup of each block, and lists five more forms
+  under "Do not repeat".
+- The source is a sample page that Sean judged part by part on 2026-12-14
+  and 2026-12-15. He found the old pages hard to study from: too little
+  colour, prose in small table cells, three text cards in a row, and a trap
+  list that read as a footnote.
+
 ## 0.20.0 (2026-12-09)
 
 Changed:

@@ -1858,7 +1858,32 @@
   }
 
   /** Wire up everything declarative on the page: icons, copy buttons, glossary terms, checks, math, code and call trees. */
-  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
+  /** A .table.stack turns each row into a block on a phone. Each cell after the first then needs the name of its
+      column, so copy the head of the column into data-label. A cell that spans columns, or has a label, is left. */
+  function stackLabels(root = document) {
+    $$('table.stack', root).forEach(t => {
+      const heads = $$('thead th', t).map(h => h.textContent.trim());
+      $$('tbody > tr', t).forEach(tr => [...tr.children].forEach((c, k) => { if (k && heads[k] && c.colSpan === 1 && !c.dataset.label) c.dataset.label = heads[k]; }));
+    });
+  }
+
+  /** An API route in inline code, such as GET /v1/orders, or a method alone: wrap the method, so that it takes its
+      own colour (claude.css). Code in a block is left to the syntax colours. A second run changes nothing. */
+  const VERBS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+  function routes(root = document) {
+    $$('code', root).forEach(c => {
+      if (c.children.length || c.closest('pre, .codeblock, .trace')) return;
+      const text = c.textContent, verb = VERBS.find(v => text.startsWith(v));
+      if (!verb) return;
+      const rest = text.slice(verb.length), target = rest.trimStart();
+      const isRoute = rest === '' || (rest !== target && (target.startsWith('/') || target.startsWith('http:') || target.startsWith('https:')));
+      if (!isRoute) return;
+      const b = document.createElement('b'); b.className = 'verb'; b.dataset.verb = verb; b.textContent = verb;
+      c.textContent = rest; c.prepend(b);
+    });
+  }
+
+  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); stackLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
   global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, init };
 })(window);
