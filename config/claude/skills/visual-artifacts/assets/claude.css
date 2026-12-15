@@ -1177,7 +1177,6 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 
 /* code player (Kit.trace): full code left, running line lit, the example's state right; stacked when narrow */
 .trace { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); min-width: 0; }
-.doc-page:has(.trace) { max-width: var(--wide); }
 .trace-bar { position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--header-h) + 6px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .trace-bar input[type="range"] { flex: 1 1 140px; min-width: 100px; width: auto; }
 .trace-bar .step-count { font: 500 var(--t-xs)/1 var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: center; }

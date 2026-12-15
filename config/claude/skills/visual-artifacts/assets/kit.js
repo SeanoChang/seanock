@@ -557,10 +557,15 @@
       });
       link.insertAdjacentElement('afterend', box);
     }
+    function keepInSide(a) {  // the sticky width control covers the foot of the sidebar: the view ends above it
+      const r = a.getBoundingClientRect(), sr = side.getBoundingClientRect(), foot = $('.side-width', side);
+      const bottom = sr.bottom - (foot && foot.offsetParent ? foot.getBoundingClientRect().height : 0);
+      if (r.top < sr.top || r.bottom > bottom) side.scrollTop += r.top < sr.top ? r.top - sr.top - 8 : r.bottom - bottom + 8;
+    }
     function setCurrent(p) {
       if (side) $$('.side-link', side).forEach(a => a.setAttribute('aria-current', a.dataset.page === p.id ? 'page' : 'false'));
       const link = side && $('.side-link[aria-current="page"]', side);
-      if (link && !paged) { const r = link.getBoundingClientRect(), sr = side.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom) link.scrollIntoView({ block: 'nearest' }); }
+      if (link && !paged) keepInSide(link);
       current = p; buildOutline(p);
       if (onShow) onShow(p);
     }
@@ -582,8 +587,7 @@
       let cur = outline[0];
       outline.forEach(it => { if (it.el.getBoundingClientRect().top - off <= 1) cur = it; });
       outline.forEach(it => it.a.setAttribute('aria-current', String(it === cur)));
-      const r = cur.a.getBoundingClientRect(), sr = side.getBoundingClientRect();  // keep the marked line in the sidebar's view
-      if (r.top < sr.top || r.bottom > sr.bottom) side.scrollTop += r.top < sr.top ? r.top - sr.top - 8 : r.bottom - sr.bottom + 8;
+      keepInSide(cur.a);
     }
     addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
     addEventListener('resize', () => requestAnimationFrame(spy));

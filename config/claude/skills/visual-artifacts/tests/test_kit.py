@@ -294,7 +294,7 @@ EVERY_BLOCK = """
 <div class="docs"><aside class="docs-side"></aside><main class="docs-main">
   <section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1><p class="lede">A lede that is long enough to wrap when the column is narrow, so that its width can be measured against the column.</p></div>
     <p class="takeaway">A takeaway.</p><p>A paragraph of running text that is long enough to reach the right edge of any column that this test gives it, in the narrow mode and in the wide mode.</p>
-    <div class="callout key"><span class="callout-title">Key</span><p>Text.</p></div><div class="note" data-hue="blue"><p>Note.</p></div>
+    <div class="callout key"><span class="callout-title">Key</span><p>Text.</p></div><div class="note" data-hue="blue"><p>Note.</p></div><div class="trace"><p>A trace: a section that holds one keeps the width of the column.</p></div>
     <dl class="rows"><dt>Label</dt><dd><span>Text.</span></dd></dl>
     <div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table></div>
     <figure class="fig"><div class="fig-head"><div><h3 class="fig-title">A figure</h3></div></div><div class="fig-body">x</div></figure>
@@ -2588,3 +2588,34 @@ def test_quiz_hands_its_questions_to_the_render_check_and_runs_twice_without_dou
     assert pg.evaluate("document.querySelectorAll('#q .qz').length") == 0 and pg.evaluate("document.querySelectorAll('#q .qz-redo').length") == 1  # a second call replaces the first
     pg = quiz_page(browser)
     assert pg.evaluate("document.getElementById('q').vaQuiz.questions.length") == 3 and pg.evaluate("document.getElementById('q').vaQuiz.questions[0].options[1].ok") is True
+
+
+LONG_SIDE = '<div class="docs"><aside class="docs-side"></aside><main class="docs-main">{}</main></div>'
+MARKED = """(sel => { const e = document.querySelector(sel), a = e.getBoundingClientRect(), c = document.querySelector('.side-width').getBoundingClientRect(),
+  s = document.querySelector('.docs-side').getBoundingClientRect(); return { text: e.textContent, top: a.top, bottom: a.bottom, control: c.top, side: s.top }; })"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("height", [600, 800])
+def test_the_marked_outline_line_stays_above_the_width_control(browser, height):
+    heads = "".join(f'<h2 id="h{i}">Heading {i}</h2><p style="height: 300px">Text.</p>' for i in range(30))
+    pg = load(browser, LONG_SIDE.format(f'<section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1></div>{heads}<p style="height: 1200px">Room under the last heading, so that it can reach the top.</p></section>'), width=1440, script="Kit.init(); Kit.docs();")
+    pg.set_viewport_size({"width": 1440, "height": height})
+    for i in (8, 21, 29, 3, 14):
+        pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        box = pg.evaluate(MARKED + """('.side-sub-link[aria-current="true"]')""")
+        assert box["text"] == f"Heading {i}"
+        assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
+
+
+@pytest.mark.slow
+def test_the_current_section_link_stays_above_the_width_control(browser):
+    pages = "".join(f'<section class="doc-page" id="s{i}" data-title="Section {i}"><div class="doc-head"><h1>Section {i}</h1></div><p style="height: 900px">Text.</p></section>' for i in range(40))
+    pg = load(browser, LONG_SIDE.format(pages), width=1440, script="Kit.init(); Kit.docs();")
+    for i in (20, 39, 2, 27):
+        pg.evaluate(f"document.getElementById('s{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        box = pg.evaluate(MARKED + """('.side-link[aria-current="page"]')""")
+        assert f"Section {i}" in box["text"]
+        assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box

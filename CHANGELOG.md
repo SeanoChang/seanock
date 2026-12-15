@@ -25,6 +25,8 @@ Changed:
   `lecture`, `steps`, `map`) and `data-hue` its colour; the current link
   takes the fill of that hue. `docs()` also returns `refresh()`.
 - The guide, learn and plan templates no longer hold `aside.docs-rail`.
+- A section that holds a `.trace` no longer has a width of its own; it
+  follows the column like every other section.
 - `SKILL.md`, `references/learn.md` and `references/guide.md`: the outline
   as the one exception to "No staircases", the current link in the hue of
   its section, and the rule "One column, two widths".

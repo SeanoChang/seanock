@@ -3529,6 +3529,12 @@ Not tested:
 - **`aside.docs-rail` in an older page stays in the page**, emptied and
   hidden. `render_check.py` still skips it.
 
+### Minor, not fixed (found in the review of 0.23.0)
+
+- **A switch of width keeps the scroll position, not the reader's place.** The
+  text reflows under a fixed `scrollY`, so deep in a long section another
+  heading is on screen after the switch. A switch back restores it.
+
 ### Pre-existing, not fixed (found in the review of 0.22.0)
 
 - **A long word with no break scrolls a 390 px page sideways.** The
