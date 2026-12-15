@@ -361,9 +361,19 @@ them.
   `!=` stays `!=`. Headings use regular weight; hierarchy comes from size and
   space.
 - **No staircases.** Lists, ladders and nav items share one left edge. Depth is
-  shown by order and labels, never by indenting each item further.
-- **Current item = grey pill** (`--pill`), as in the docs sidebar and segmented
-  controls. Clay is not a selection colour.
+  shown by order and labels, never by indenting each item further. One
+  exception: the outline that `Kit.docs` puts under the current sidebar link
+  is indented, two depths at most, because it is the outline of that section.
+- **Current item = grey pill** (`--pill`), as in segmented controls. In the
+  docs sidebar the current link takes the fill of its section's hue
+  (`data-hue`), and the grey pill when the section has none. Clay is not a
+  selection colour.
+- **One column, two widths.** A docs page is one column: every block in a
+  section has the same width, and a block may split in two inside itself.
+  Narrow is 780 px, centred. Wide is the whole room beside the sidebar. The
+  reader picks with Narrow / Wide at the foot of the sidebar, and the choice
+  is kept. Do not give a block in a `.doc-page` a `max-width` of its own:
+  it would stay narrow in wide mode.
 - **One accent per view.** Clay marks the focal thing inside a figure: the
   current step, the line the story is about, the one key action. If two things
   wear clay, neither stands out.
@@ -607,7 +617,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `plan()` | Plan pages: task states from dependencies (icon + word), the task graph, Current / Proposed map, task ↔ block ↔ file selection said in words, "Brief" and "Copy all tasks" as agent-ready markdown (each Key change as a fenced block with its pins), claim numbers and the claim list, the change size, each task's Key change (copies of the claim code it names, then its own), a Code button on each file row that has code on the page (opens a copy linked to its claim or task) and Open all code; under review, numbered decisions, "N to answer", comments, struck calls and the Respond reply; returns `{select, brief, briefAll, response}` |
 | `code(fig)` (run by `init`) | `figure.codeblock`: line numbers (old and new in a diff), + and − signs, syntax colour (keywords purple, function names blue, constants and numbers orange, strings teal, comments gray; the language from `language-*` on the code or the file's extension, `language-pseudo` for pseudocode), highlighted lines, each pin's note (number, icon, word) in a row under its line |
 | `calls(fig)` (run by `init`) | `figure.calls`: a call tree from html-plan's text notation; each mark a sign and a word, with a legend |
-| `docs({onShow, mode, gate})` | docs layout for Guide and Learn: one continuous page, sidebar that follows the section in view and shows done / locked, "In this section" rail, deep links; `gate: 'auto'` locks later steps until the current check is answered (`mode: 'paged'` only for reference docs) |
+| `docs({onShow, mode, gate})` | docs layout for Guide and Learn: one continuous page, sidebar that follows the section in view and shows done / locked, the outline of the section on screen under its link (its `h2`, `h3`, figure and "Go deeper" titles and any `[data-toc]` label, two depths), deep links. The page is one column: 780 px centred, or the whole room in wide mode (Narrow / Wide at the foot of the sidebar, kept across visits). On a `.doc-page`, `data-kind` (`questions`, `table`, `plan`, `words`, `gaps`, `lecture`, `steps`, `map`) sets the icon of its sidebar link and `data-hue` its colour. `gate: 'auto'` locks later steps until the current check is answered (`mode: 'paged'` only for reference docs). Returns `{show, refresh, pages, mode, current}`; call `refresh()` after a script adds headings |
 | `trace(el, {code, lang, interval, steps})` | code player. `el` is `<div class="trace">`. `lang` colours the code (`'python'`, `'go'`, ...); with no `lang` it is coloured as pseudocode, and `lang: 'text'` keeps it plain. `steps: [{line: 12 or '3-4,7', op, note, changes: [{name, from, to}], state}]`; `state` is trusted HTML. Compute states by running the code's logic in the page. A wrong line throws |
 | `stageMap(el, {groups: [{group, stages}], current})` | one stage's place in a pipeline: count, every stage by group, neighbours |
 | `depth()` | retired: hides old Skim/Read/Deep tabs. Never call it in a new page |
@@ -618,7 +628,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `pane.open(items, i, {onSelect})` / `pane.close()` | the side pane for expanded views: `items: [{key, eyebrow, title, html, after(body)}]`; ← → step, Esc closes, a `#link` inside closes and scrolls |
 | `paneCard({fig, lede, in, out, numbers, fails, link})` | the standard deep-dive for one part of a system, as HTML for a pane item |
 | `openQuestions(root, {topic})` | `.openq` blocks (h3, `.decide-q`, textarea, `details.rubric-d`); one floating bar once every box has text: Copy all for Claude, and Grade all here via `sample`; returns `{prompt, sync}` |
-| `quiz(root, {questions})` | review questions on cards, in an empty `div.quiz`: boxed options, a confidence scale of four cells, Check, then the belief behind each wrong option, a verdict with the rule, and a redo list (a sure miss first). A question is `{topic, hue, stem, rule, redo, options: [{text, mark, ok, belief, why}]}`; every value is plain text, and one option has `ok: true`. Returns `{redo(), state()}`; each check fires `va:quiz` |
+| `quiz(root, {questions})` | review questions on cards, in an empty `div.quiz`: boxed options, a confidence scale of four cells, Check, then the belief behind each wrong option, a verdict with the rule, and a redo list (a sure miss first). A question is `{topic, hue, stem, rule, redo, options: [{text, mark, ok, belief, why}]}`; every value is plain text, and one option has `ok: true`. Returns `{redo(), state()}`; each check fires `va:quiz`. Each card carries a `data-toc` label, so in a docs page the outline lists the questions; in wide mode short options sit two by two |
 | `loop(step)` | rAF loop that pauses in hidden tabs |
 | `css('--s1')`, `onTheme(cb)`, `isDark()` | read tokens; repaint canvas/WebGL on theme change |
 | `toast(msg, {tone, action})`, `status(tone, label)` | feedback with icon + word |

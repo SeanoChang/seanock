@@ -6,6 +6,43 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.23.0 (2026-12-15)
+
+Changed:
+
+- `visual-artifacts`: a docs page (`Kit.docs`) is one column. Every block in
+  a section has the same width: 780 px centred in narrow mode, the whole room
+  beside the sidebar in wide mode. The reader switches with Narrow / Wide at
+  the foot of the sidebar, and the choice is kept (`va-width`). A block has
+  no width of its own, because `.doc-page` sets `--measure`, `--wide` and
+  `--measure-math` to `none`.
+- The contents bar. The outline of the section on screen (its `h2`, `h3`,
+  figure and "Go deeper" titles and any `[data-toc]` label) opens under its
+  sidebar link, indented, two depths at most, and the heading on screen is
+  marked. The right "In this section" rail is removed; `aside.docs-rail` in
+  an older page is emptied and hidden. On a `.doc-page`, `data-kind` sets
+  the icon of its link (`questions`, `table`, `plan`, `words`, `gaps`,
+  `lecture`, `steps`, `map`) and `data-hue` its colour; the current link
+  takes the fill of that hue. `docs()` also returns `refresh()`.
+- The guide, learn and plan templates no longer hold `aside.docs-rail`.
+- A section that holds a `.trace` no longer has a width of its own; it
+  follows the column like every other section.
+- The sidebar is a scroll view inside the window in both of its forms. The
+  phone drawer now has the height of the window and scrolls (it took the
+  height of its content, which the outline can make longer than the
+  window), and it opens with the marked line on screen.
+- `SKILL.md`, `references/learn.md` and `references/guide.md`: the outline
+  as the one exception to "No staircases", the current link in the hue of
+  its section, and the rule "One column, two widths".
+
+Fixed:
+
+- `Kit.quiz`: a root with no id gets one, so two quizzes on a page do not
+  share ids; a `mark` that is not a string no longer throws; focus moves to
+  the verdict after Check; each card has a `data-toc` label, so the outline
+  of a docs page lists the questions. In wide mode short options sit two by
+  two.
+
 ## 0.22.0 (2026-12-15)
 
 Added:
