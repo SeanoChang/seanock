@@ -3455,6 +3455,13 @@ Not tested:
   does not exist takes the hue of the block around it, or is that neutral
   note when no block around it has a hue.
 
+- **In a `.fold` table at phone width, a chosen row on an even row loses its
+  tint to the band.** It keeps its bar. This needs a decision record whose
+  options table has the class `.fold`; no template has one. From the
+  re-check of 0.21.0.
+- **A `.fold` table whose head row is in `tbody` gets no labels.** The kit
+  reads the names of the columns from `thead` only. From the same re-check.
+
 ### Pre-existing, not fixed
 
 - **`.callout.key` also takes the rules of `.key`, the legend key of a
@@ -3469,3 +3476,41 @@ Not tested:
   colour can differ in WebKit and Firefox.
 - **`.table` in the pages that a template does not show**: a table that kit
   code builds, and a table inside an `.app` page.
+
+## Review questions (`Kit.quiz`, 0.22.0, 2026-12-15)
+
+### By design
+
+- **A reload clears the answers and the redo list.** `Kit.quiz` keeps no
+  state. `Kit.docs` restores the picks of `.decide` questions, not of a quiz.
+  A page that needs the list later can take it from `redo()` and `state()`,
+  or from the `va:quiz` event.
+- **An answer cannot be changed after Check, and a question has no second
+  try.** The redo list sends the reader to a blank page instead.
+- **"Fairly sure" is the line.** A right answer at "a guess" or "leaning"
+  goes to the redo list. The four words of the scale come from the sample
+  page; Sean asked for a scale, and has not yet judged these four steps.
+- **Options are buttons with `aria-pressed`, not radio buttons.** Tab stops
+  at each option and at each cell of the scale; the arrow keys do nothing.
+- **Options sit two by two only when every option of the question has 24
+  characters or fewer** and the column is 900 px or wider. The limit of 24
+  is from the sample page.
+
+### Minor, not fixed
+
+- **The quiz lints run only in the browser pass of `render_check.py`.** The
+  questions are data in the page's script, so `--static-only` reports no
+  `option-no-belief` and no `quiz-answer`. The static pass still reports a
+  quiz on a guide or quick page (`format-question`).
+- **The lints compare lengths, not wording.** `options-uneven` fires when the
+  true option is more than 1.35 times as long as every other one. No check
+  holds the rule that the options share one sentence frame.
+- **A question with no options draws a card whose Check never unlocks.** The
+  render check reports it as `quiz-answer`.
+
+### Not tested
+
+- **Browsers other than Chromium.** The card uses a container query and
+  `color-mix()`.
+- **A screen reader.** The tests read the roles, labels and pressed states
+  from the DOM; no test runs assistive software.

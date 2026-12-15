@@ -387,6 +387,40 @@ _FRAME_CONTROL = re.compile(r"""<[a-z][^>]*(?:class=["'][^"']*\bstepper-ctl\b|\s
 _RENDER_CODES = {"format-question", "format-collapsed", "quick-long"}  # what a page's script can add after load
 
 
+def _check_quiz(quizzes: list) -> list[Issue]:
+    """Kit.quiz questions, as the page hands them over (_QUIZ_DATA): a question that can be guessed tests nothing.
+    Each wrong option names the wrong belief that leads to it, one option is true, and neither the length nor
+    the position of the true option gives it away."""
+    out: list[Issue] = []
+    positions = []
+    for questions in quizzes:
+        for n, question in enumerate(questions, 1):
+            name = f"question {n} ('{question['stem'][:48]}')"
+            opts = question["options"]
+            true = [k for k, o in enumerate(opts) if o["ok"]]
+            if len(true) != 1:
+                out.append(Issue("error", "quiz-answer", f"{name} has {len(true)} true options; mark exactly one option with ok: true"))
+                continue
+            if not opts[true[0]]["why"]:
+                out.append(Issue("error", "quiz-answer", f"{name}: the true option does not say why it is true; give it a why"))
+            for k, o in enumerate(opts):
+                if not o["ok"] and not (o["belief"] and o["why"]):
+                    out.append(Issue("error", "option-no-belief", f"{name}, option {chr(65 + k)}: a wrong option names the wrong belief that leads to it (belief) and says why that fails (why)"))
+            positions.append(true[0])
+            others = [o["len"] for o in opts if not o["ok"]]
+            if len(opts) >= 3 and opts[true[0]]["len"] > 1.35 * max(others):
+                out.append(Issue("warn", "options-uneven", f"the true option of {name} is much longer than every other option; write the options in one sentence frame and of like length"))
+    if len(positions) >= 4:
+        top = max(positions.count(k) for k in set(positions))
+        if top / len(positions) >= 0.6:
+            out.append(Issue("warn", "answer-position", f"{top} of {len(positions)} quiz questions put the true option in the same position; vary it"))
+    return out
+
+
+_QUIZ_DATA = """() => [...document.querySelectorAll('.quiz')].filter(r => r.vaQuiz).map(r => r.vaQuiz.questions.map(q => ({ stem: String(q.stem || ''),
+  options: (q.options || []).map(o => ({ len: String(o.text || '').length, ok: !!o.ok, belief: !!String(o.belief || '').trim(), why: !!String(o.why || '').trim() })) })))"""
+
+
 def _meta(markup: str, name: str) -> str | None:
     for tag in re.findall(r"<meta\b[^>]*>", re.sub(r"<!--.*?-->", "", markup, flags=re.S), re.I):
         attrs = {k.lower(): v1 or v2 or v3 for k, v1, v2, v3 in re.findall(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", tag)}
@@ -485,8 +519,8 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
                 break
         return out
     prompt = _PROMPTS.search(visible)
-    if (_tags_with(visible, "decide") or _tags_with(visible, "after-decide") or _tags_with(visible, "openq")
-            or re.search(r"""<details[^>]*class=["'][^"']*\bcheck\b|\bdata-gate\b""", visible) or re.search(r"\bKit\.openQuestions\s*\(", scripts) or prompt):
+    if (_tags_with(visible, "decide") or _tags_with(visible, "after-decide") or _tags_with(visible, "openq") or _tags_with(visible, "quiz") or _tags_with(visible, "qz")
+            or re.search(r"""<details[^>]*class=["'][^"']*\bcheck\b|\bdata-gate\b""", visible) or re.search(r"\bKit\.(openQuestions|quiz)\s*\(", scripts) or prompt):
         what = f"'{prompt.group(1) or prompt.group(2)}'" if prompt else "a question, gate or open question"
         out.append(Issue("error", "format-question", f"a {name} page only tells, and it holds {what}; move drills to a learn page"))
     if _MAYBE_PROMPT.search(_reader_text(visible)):
@@ -957,6 +991,7 @@ def render(path, out_dir=None, widths=(390, 1000, 1440), schemes=("light", "dark
     html = path.read_text(encoding="utf-8")
     report = Report()
     lint_rendered = False
+    quiz_linted = False
     fmt_name, fmt_size = _page_format(re.sub(r"<(style|script)[^>]*>.*?</\1>", "", html, flags=re.I | re.S))
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -1003,6 +1038,10 @@ def render(path, out_dir=None, widths=(390, 1000, 1440), schemes=("light", "dark
                         probe = page.evaluate(_PROBE)
                         if probe["overflow"] > 1:
                             note("error", "h-overflow", f"page scrolls sideways by {probe['overflow']}px; widest: {', '.join(probe['off']) or 'n/a'}")
+                        if not quiz_linted:  # the questions are data, the same in every run
+                            quiz_linted = True
+                            for issue in _check_quiz(page.evaluate(_QUIZ_DATA)):
+                                note(issue.level, issue.code, issue.message)
                         if fmt_name in ("guide", "quick"):
                             for hidden in page.evaluate(_HIDDEN_TEXT)[:3]:
                                 note("error", "format-hidden", f"a {fmt_name} page keeps its content open, and this text is hidden: '{hidden}'")

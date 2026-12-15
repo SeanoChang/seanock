@@ -485,6 +485,49 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 .group-head b { font: 700 var(--t-lg)/1.3 var(--font-sans); color: var(--i, var(--ink)); }
 .group-head > span:last-child { font: 400 var(--t-base)/1.3 var(--font-sans); color: var(--ink-2); }
 
+/* questions that are hard to guess (Kit.quiz). One bordered card for each question, in the hue of its topic, and
+   one box for each option. The reader picks an option and says how sure they are on a scale of four cells, then
+   checks. After the check each option says what it is with an icon and words: the true one in blue, a wrong pick
+   in orange, and under every wrong option the belief that leads to it. The redo list at the end is a .note.
+   .quiz is a container: in a column of 900 px or more, short options sit two by two. */
+.quiz { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; container-type: inline-size; }
+.qz { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: 18px 20px 20px; background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--l, var(--line-strong)) 55%, var(--line)); border-radius: 16px; }
+.qz-head { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font: 600 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); }
+.qz-head > span:last-child { font-weight: 400; color: var(--ink-2); }
+.qz-stem { margin: 0; font: 700 var(--t-xl)/1.4 var(--font-sans); color: var(--ink); }
+.qz-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@container (min-width: 900px) { .qz-opts.is-short { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.qz-opt { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; width: 100%; padding: 12px 16px 13px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: transparent; text-align: left; font: 400 var(--t-read)/1.5 var(--font-sans); color: var(--ink); cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.qz-opt:hover:not(:disabled) { border-color: var(--l, var(--ink-3)); background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+.qz-opt:disabled { cursor: default; color: var(--ink); }
+.qz-l { font-weight: 700; color: var(--i, var(--ink)); }
+.qz-t { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.qz-opt[aria-pressed="true"], .qz.is-done .qz-opt[data-hue] { border-color: var(--l, var(--ink-3)); background: var(--f, var(--surface-2)); box-shadow: inset 0 0 0 1px var(--l, var(--ink-3)); }
+.qz-opt[aria-pressed="true"]:focus-visible { box-shadow: var(--ring), inset 0 0 0 1px var(--l, var(--ink-3)); }
+.qz.is-done .qz-opt:not([data-hue]) { border-color: var(--line); }
+.qz-why { display: none; font-size: var(--t-base); color: var(--ink-2); }
+.qz.is-done .qz-why { display: block; }
+.qz-why b { margin-right: 2px; color: var(--i, var(--ink)); }
+.qz-why svg { vertical-align: -2px; margin-right: 5px; }
+.qz-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
+.qz-bar > span { font: 400 var(--t-base)/1.3 var(--font-sans); color: var(--ink-2); }
+.qz-bar [data-check] { margin-left: auto; }
+/* how sure: four cells that fill up to the pick, a word at each end, and the word of the pick */
+.qz-sure { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.qz-scale { display: inline-flex; gap: 4px; }
+.qz-scale button { width: 34px; height: 26px; padding: 0; border: 1.5px solid var(--l, var(--ink-3)); border-radius: 6px; background: transparent; cursor: pointer; }
+.qz-scale button.is-on { background: var(--l, var(--ink-3)); }
+.qz-scale button:disabled { cursor: default; }
+.qz-sure-word { min-width: 96px; font-weight: 700; color: var(--i, var(--ink)); }
+.qz-verdict { margin: 0; padding: 12px 16px 13px; background: var(--f, var(--surface-2)); border: 1.5px solid color-mix(in srgb, var(--l, var(--line-strong)) 60%, var(--f, var(--surface-2))); border-radius: 12px; font: 400 var(--t-read)/1.55 var(--font-sans); color: var(--ink); }
+.qz-verdict:empty { display: none; }
+@media (max-width: 560px) {
+  .qz { padding: 16px 14px 18px; }
+  .qz-opt { grid-template-columns: 28px minmax(0, 1fr); padding: 11px 12px 12px; }
+  .qz-sure-word { min-width: 0; }
+  .qz-scale button { width: 30px; }
+}
+
 /* tables: kept as tables, in one bordered box. There is one rule, under the heads. Every second row has a band,
    and so has the row the reader points at. The first cell of a row is its key. A tbody with data-hue is a group
    in that hue, and tr.grp is its head. .dense is for many columns of data. .fold makes each row a block on a

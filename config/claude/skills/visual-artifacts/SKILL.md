@@ -181,6 +181,25 @@ Sean's teaching style, carried into every learning page:
   - numbers in the stem make the reader compute ("0.4 s queue against 1.5 s
     of prefill"), not recall;
   - the answer's position varies across the page (`answer-position`).
+- **Review questions are hard to guess** (`Kit.quiz`): a set of
+  multiple-choice questions for review or exam practice, one card for each.
+  The reader picks an option and says how sure they are, on four cells from
+  "a guess" to "sure". A miss goes to a redo list, and so does a right answer
+  below "fairly sure"; the miss the reader was most sure of comes first.
+  Write each question so that only a reader who studied can tell the options
+  apart:
+  - every wrong option is a named wrong belief (`belief`), with the reason
+    that it fails (`why`). A wrong option with no belief is an error
+    (`option-no-belief`);
+  - the options of a question share one sentence frame and differ in one
+    detail: the outcome and its reason ("cannot fault, because …" against
+    "can still fault, because …"), or neighbouring counts (8, 9 and 10
+    reads). `mark` holds the words that differ, and the page marks them after
+    the check;
+  - the options have like length, and the true option changes position
+    (`options-uneven`, `answer-position`);
+  - `rule` is the one sentence that settles the question, and `redo` is the
+    task that he writes from a blank page when the question is on the list.
 - **Open questions close every learning page** (`Kit.openQuestions`): two or
   three free-answer questions, each with a 5-point rubric in
   `details.rubric-d`. One question asks for a design change, one for a
@@ -256,6 +275,7 @@ compared or explored, do not summarize it in text.
 | options against criteria, or the same facts about several things | a table, with the chosen row marked | `.table` |
 | a problem, its parts and what it costs; a list of terms; a list of gaps | ruled rows: a label column, and the text beside it | `.rows`, `.rows.terms` |
 | what must not be missed: traps, the words to know, an answer | a note: a tinted block with a full outline | `.note` |
+| a set of review or exam questions | a card for each question, boxed options, a confidence scale, and a redo list of what to write again | `Kit.quiz` (Learn only) |
 | code that is not a running example (an API, a config), or code beside a state machine in Learn | `figure.codeblock`, never a plain `<pre>` (`code-plain`); tie it to the figure it implements | `Kit.code`, `Kit.scenarios` |
 | a part of a system with more to say than fits | a side pane with its own diagram, In / Out, key numbers and failure modes | `Kit.pane`, `Kit.paneCard` |
 
@@ -522,7 +542,11 @@ fallback.
    words with no figure, chart, table, image or derivation (`no-visual`; open-question
    sections are exempt), a check whose answer is much longer than every other
    option (`options-uneven`), and most checks putting the answer in one position
-   (`answer-position`). `alert()`, `confirm()` and `prompt()` in script code are
+   (`answer-position`). The questions of a `Kit.quiz` are read from the
+   rendered page: a wrong option with no `belief` or no `why`
+   (`option-no-belief`, an error), a question without exactly one true option
+   or whose true option has no `why` (`quiz-answer`, an error), and the same
+   two warnings for length and position. `alert()`, `confirm()` and `prompt()` in script code are
    errors (`dead-api`); the same text inside a string, regex or comment only
    warns (`dead-api-text`), so read that warning instead of ignoring it. On Plan pages it errors when a task touches a block
    that is not on the map, or depends on a task that does not exist
@@ -594,6 +618,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `pane.open(items, i, {onSelect})` / `pane.close()` | the side pane for expanded views: `items: [{key, eyebrow, title, html, after(body)}]`; ← → step, Esc closes, a `#link` inside closes and scrolls |
 | `paneCard({fig, lede, in, out, numbers, fails, link})` | the standard deep-dive for one part of a system, as HTML for a pane item |
 | `openQuestions(root, {topic})` | `.openq` blocks (h3, `.decide-q`, textarea, `details.rubric-d`); one floating bar once every box has text: Copy all for Claude, and Grade all here via `sample`; returns `{prompt, sync}` |
+| `quiz(root, {questions})` | review questions on cards, in an empty `div.quiz`: boxed options, a confidence scale of four cells, Check, then the belief behind each wrong option, a verdict with the rule, and a redo list (a sure miss first). A question is `{topic, hue, stem, rule, redo, options: [{text, mark, ok, belief, why}]}`; every value is plain text, and one option has `ok: true`. Returns `{redo(), state()}`; each check fires `va:quiz` |
 | `loop(step)` | rAF loop that pauses in hidden tabs |
 | `css('--s1')`, `onTheme(cb)`, `isDark()` | read tokens; repaint canvas/WebGL on theme change |
 | `toast(msg, {tone, action})`, `status(tone, label)` | feedback with icon + word |
@@ -659,6 +684,12 @@ These made the earlier HTML pages fail for Sean:
   steps together (the PS4 guide, 2026-10-26);
 - check questions whose answer is the longest or most careful option, with
   silly distractors;
+- multiple-choice options that he can rule out without knowing the topic:
+  "MCs are a bit too easy to guess, need the options to be really hard to
+  tell apart unless studied thorough" (2026-12-14). Each wrong option is a
+  real wrong belief, in the sentence frame of the true one;
+- an option with no box around it, and a "Sure / Guessing" pair of buttons
+  for confidence: he asked for borders and for a scale (2026-12-15);
 - a row of three text cards: "i don't even want to take a look" (OS Final
   Review, 2026-12-14);
 - a table of prose in small text, sorted by lecture number when he needs the

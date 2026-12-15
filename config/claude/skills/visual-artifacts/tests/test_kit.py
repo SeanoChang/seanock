@@ -1,6 +1,7 @@
 """Behaviour tests for assets/kit.js and assets/claude.css, run in real headless Chromium."""
 
 import html
+import json
 import pathlib
 import random
 
@@ -2169,3 +2170,240 @@ def test_the_method_of_an_api_route_takes_its_own_colour_and_stays_readable(brow
     assert got["bare"]["verb"] == "POST" and got["bare"]["colour"] == got["post"]["colour"]
     for i in ("shell", "sql", "word", "block"):
         assert got[i]["verbs"] == 0, (i, got[i])
+
+
+# ── Kit.quiz: questions that are hard to guess ──
+QUIZ_QS = """[
+  { topic: 'Lecture 15 · TLB', hue: 'violet', rule: 'The TLB removes the table walk, not the checks.', redo: 'Write what a TLB hit removes.',
+    stem: 'A process writes to an address, and the TLB holds a valid entry. Which statement is true?',
+    options: [
+      { text: 'The write cannot fault, because a hit proves that the page is writable.', mark: 'a hit proves that the page is writable', belief: 'A TLB hit rules out a fault.', why: 'The hit removes the walk only.' },
+      { text: 'The write can still fault, because the entry carries the permission bits.', mark: 'the entry carries the permission bits', ok: true, why: 'The entry copies the bits.' },
+      { text: 'The write can still fault, because the MMU walks the page table again.', mark: 'the MMU walks the page table again', belief: 'The bits are read from the table on each access.', why: 'On a hit there is no walk.' },
+    ] },
+  { topic: 'Lecture 7 · Path walk', hue: 'blue', rule: 'Two blocks for each name, minus the cache.', redo: 'Draw the strip and count the reads.',
+    stem: 'How many disk reads <b>in total</b>?',
+    options: [
+      { text: '5 reads', belief: 'One read for each name.', why: 'Each name needs two blocks.' },
+      { text: '9 reads', ok: true, why: 'Ten blocks, and one is in the cache.' },
+      { text: '10 reads', belief: 'Every block is read.', why: 'The root inode is in the cache.' },
+      { text: '8 reads', belief: 'The walk ends at the inode.', why: 'The byte is in the data block.' },
+    ] },
+  { topic: 'Lecture 9 · Locks', hue: 'teal', rule: 'A spinlock holder must not sleep.', redo: 'Write why a spinlock holder must not sleep.',
+    stem: 'Which is true of a spinlock?',
+    options: [
+      { text: 'It sleeps as it waits.', belief: 'Every lock sleeps.', why: 'A spinlock spins.' },
+      { text: 'It spins as it waits.', ok: true, why: 'It tests the lock in a loop.' },
+    ] },
+]"""
+# answer(question, option, sure, check): the clicks of a reader. option null or sure 0 leaves that click out.
+QUIZ_ANSWER = """
+window.events = []; document.addEventListener('va:quiz', e => events.push(e.detail));
+window.answer = (n, k, sure, check = true) => { const c = document.querySelectorAll('#q .qz')[n - 1];
+  if (k != null) c.querySelectorAll('.qz-opt')[k].click(); if (sure) c.querySelectorAll('.qz-scale button')[sure - 1].click(); if (check) c.querySelector('[data-check]').click(); };"""
+QUIZ_SCRIPT = f"window.api = Kit.quiz(document.getElementById('q'), {{ questions: {QUIZ_QS} }});" + QUIZ_ANSWER
+
+
+def quiz_page(browser, width=1200, scheme="light"):
+    return load(browser, '<body><div class="quiz" id="q"></div></body>', width=width, script=QUIZ_SCRIPT, color_scheme=scheme)
+
+
+@pytest.mark.slow
+def test_quiz_draws_a_bordered_card_for_each_question_with_boxed_options(browser):
+    pg = quiz_page(browser)
+    got = pg.evaluate(
+        """(() => { const cards = [...document.querySelectorAll('#q .qz')];
+          const box = el => { const cs = getComputedStyle(el); return { style: cs.borderTopStyle, width: parseFloat(cs.borderTopWidth), radius: cs.borderTopLeftRadius }; };
+          return { heads: cards.map(c => [...c.querySelectorAll('.qz-head > span')].map(s => s.textContent)), hues: cards.map(c => c.dataset.hue), ids: cards.map(c => c.id),
+            card: box(cards[0]), opt: box(cards[0].querySelector('.qz-opt')), letters: cards.map(c => [...c.querySelectorAll('.qz-l')].map(l => l.textContent).join('')),
+            stem: cards[1].querySelector('.qz-stem').textContent, stemTags: cards[1].querySelector('.qz-stem').children.length,
+            check: cards.map(c => c.querySelector('[data-check]').disabled), verdict: getComputedStyle(cards[0].querySelector('.qz-verdict')).display,
+            redo: getComputedStyle(document.querySelector('#q .qz-redo')).display, marks: document.querySelectorAll('#q .qz-opt mark').length,
+            whys: [...document.querySelectorAll('#q .qz-why')].filter(w => getComputedStyle(w).display !== 'none' || w.textContent).length }; })()"""
+    )
+    assert pg.errors == []
+    assert got["heads"] == [["Question 1 · Lecture 15 · TLB", "1 of 3"], ["Question 2 · Lecture 7 · Path walk", "2 of 3"], ["Question 3 · Lecture 9 · Locks", "3 of 3"]], got["heads"]
+    assert got["hues"] == ["violet", "blue", "teal"] and got["ids"] == ["q-q1", "q-q2", "q-q3"], got
+    assert got["card"]["style"] == "solid" and got["card"]["width"] >= 1 and got["card"]["radius"] == "16px", got["card"]
+    assert got["opt"]["style"] == "solid" and got["opt"]["width"] >= 1 and got["opt"]["radius"] == "12px", got["opt"]
+    assert got["letters"] == ["ABC", "ABCD", "AB"], got["letters"]
+    assert got["stem"] == "How many disk reads <b>in total</b>?" and got["stemTags"] == 0  # the text of a question is never markup
+    assert got["check"] == [True, True, True] and got["verdict"] == "none" and got["redo"] == "none", got
+    assert got["marks"] == 0 and got["whys"] == 0, got  # nothing gives the answer away before the check
+
+
+@pytest.mark.slow
+def test_quiz_check_waits_for_an_option_and_a_confidence(browser):
+    pg = quiz_page(browser)
+    look = """n => { const c = document.querySelectorAll('#q .qz')[n - 1]; return { check: c.querySelector('[data-check]').disabled, pressed: [...c.querySelectorAll('.qz-opt')].map(b => b.getAttribute('aria-pressed')),
+      on: c.querySelectorAll('.qz-scale button.is-on').length, sure: [...c.querySelectorAll('.qz-scale button')].map(b => b.getAttribute('aria-pressed')), word: c.querySelector('.qz-sure-word').textContent }; }"""
+    pg.evaluate("answer(1, 2, 0, false)")
+    one = pg.evaluate(look, 1)
+    assert one["check"] and one["pressed"] == ["false", "false", "true"] and one["on"] == 0 and one["word"] == "", one
+    pg.evaluate("answer(1, 0, 3, false)")
+    two = pg.evaluate(look, 1)
+    assert not two["check"] and two["pressed"] == ["true", "false", "false"], two  # a new pick replaces the old one
+    assert two["on"] == 3 and two["sure"] == ["false", "false", "true", "false"] and two["word"] == "fairly sure", two  # the cells fill up to the pick
+    pg.evaluate("answer(2, null, 1, false)")
+    three = pg.evaluate(look, 2)
+    assert three["check"] and three["on"] == 1 and three["word"] == "a guess", three  # a confidence alone is not enough either
+    assert pg.evaluate("api.state()") == [None, None, None]  # nothing is answered before Check
+
+
+@pytest.mark.slow
+def test_quiz_after_the_check_names_the_belief_behind_each_wrong_option(browser):
+    pg = quiz_page(browser)
+    pg.evaluate("answer(1, 0, 4)")
+    got = pg.evaluate(
+        """(() => { const c = document.querySelector('#q .qz'), opts = [...c.querySelectorAll('.qz-opt')];
+          return { done: c.classList.contains('is-done'), locked: opts.every(b => b.disabled), hues: opts.map(b => b.dataset.hue || ''),
+            why: opts.map(b => b.querySelector('.qz-why').textContent.trim()), shown: opts.map(b => getComputedStyle(b.querySelector('.qz-why')).display),
+            icons: opts.map(b => [...b.querySelectorAll('.qz-why svg')].map(s => s.innerHTML).join('|')), marks: opts.map(b => (b.querySelector('mark') || {}).textContent || ''),
+            check: getComputedStyle(c.querySelector('[data-check]')).display, scale: [...c.querySelectorAll('.qz-scale button')].every(b => b.disabled) }; })()"""
+    )
+    assert got["done"] and got["locked"] and got["scale"] and got["check"] == "none", got
+    assert got["hues"] == ["orange", "blue", ""], got["hues"]  # the wrong pick, the true option, and an option that is neither
+    assert got["why"][0].startswith("Your pick. The belief behind it:") and "A TLB hit rules out a fault." in got["why"][0] and "The hit removes the walk only." in got["why"][0], got["why"]
+    assert got["why"][1].startswith("True.") and "The entry copies the bits." in got["why"][1], got["why"]
+    assert got["why"][2].startswith("The belief behind it:") and "The bits are read from the table on each access." in got["why"][2], got["why"]
+    assert all(d != "none" for d in got["shown"]), got["shown"]
+    # a word and an icon say which option is true, so the hue is never the only sign
+    assert all(got["icons"]) and got["icons"][0] == got["icons"][2] != got["icons"][1], got["icons"]
+    assert got["marks"] == ["a hit proves that the page is writable", "the entry carries the permission bits", "the MMU walks the page table again"], got["marks"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "pick,sure,words,hue,listed",
+    [(1, 4, "Right, and you were sure.", "blue", False), (1, 2, "Right, but not sure.", "orange", True), (0, 3, "Wrong, and you were sure.", "orange", True), (0, 1, "Not this one.", "orange", True)],
+)
+def test_quiz_verdict_and_redo_list_follow_the_pick_and_the_confidence(browser, pick, sure, words, hue, listed):
+    pg = quiz_page(browser)
+    pg.evaluate(f"answer(1, {pick}, {sure})")
+    got = pg.evaluate(
+        """pick => { const v = document.querySelector('#q .qz .qz-verdict'), r = document.querySelector('#q .qz-redo');
+          return { text: v.textContent, hue: v.dataset.hue, shown: getComputedStyle(v).display !== 'none', rule: v.querySelector('mark').textContent, redo: getComputedStyle(r).display !== 'none',
+            items: [...r.querySelectorAll('dt')].map(d => d.textContent), tasks: [...r.querySelectorAll('dd')].map(d => d.textContent),
+            pickWhy: document.querySelectorAll('#q .qz .qz-opt')[pick].querySelector('.qz-why').textContent.trim() }; }""",
+        pick,
+    )
+    assert got["shown"] and got["text"].startswith(words) and got["hue"] == hue, got
+    assert got["rule"] == "The TLB removes the table walk, not the checks." and got["text"].endswith("The rule: " + got["rule"]), got
+    assert ("redo list" in got["text"]) == listed and ("top of the redo list" in got["text"]) == (words == "Wrong, and you were sure."), got["text"]
+    assert got["redo"] == listed and got["items"] == (["Question 1"] if listed else []) and got["tasks"] == (["Write what a TLB hit removes."] if listed else []), got
+    assert got["pickWhy"].startswith("Your pick, and true." if pick == 1 else "Your pick. The belief behind it:"), got["pickWhy"]
+
+
+@pytest.mark.slow
+def test_quiz_redo_list_puts_a_miss_the_reader_was_sure_of_first(browser):
+    pg = quiz_page(browser)
+    assert pg.evaluate("api.redo()") == []
+    pg.evaluate("answer(1, 1, 1); answer(3, 0, 2); answer(2, 0, 4);")
+    got = pg.evaluate(
+        "({ items: [...document.querySelectorAll('#q .qz-redo dt')].map(d => d.textContent), kicker: document.querySelector('#q .qz-redo .note-kicker').textContent.trim(),"
+        " hue: document.querySelector('#q .qz-redo').dataset.hue, last: document.querySelector('#q').lastElementChild.classList.contains('qz-redo'), redo: api.redo(), state: api.state() })"
+    )
+    assert got["items"] == ["Question 2", "Question 3", "Question 1"], got["items"]  # sure and wrong, then wrong, then right by a guess
+    assert got["kicker"] == "Your redo list · from a blank page" and got["hue"] == "orange" and got["last"], got
+    assert [(r["n"], r["right"], r["sure"]) for r in got["redo"]] == [(2, False, 4), (3, False, 2), (1, True, 1)], got["redo"]
+    assert got["redo"][0]["redo"] == "Draw the strip and count the reads." and got["redo"][0]["topic"] == "Lecture 7 · Path walk" and got["redo"][0]["rule"] == "Two blocks for each name, minus the cache.", got["redo"][0]
+    assert got["state"] == [{"pick": 1, "sure": 1, "right": True}, {"pick": 0, "sure": 4, "right": False}, {"pick": 0, "sure": 2, "right": False}], got["state"]
+    # each check tells the page once, in the order of the checks
+    assert pg.evaluate("events") == [{"n": 1, "pick": 1, "sure": 1, "right": True}, {"n": 3, "pick": 0, "sure": 2, "right": False}, {"n": 2, "pick": 0, "sure": 4, "right": False}]
+    pg.evaluate("document.querySelector('#q .qz [data-check]').click()")  # a script that clicks the hidden Check again
+    assert pg.evaluate("events.length") == 3 and pg.evaluate("api.redo().length") == 3  # a question is checked once
+
+
+@pytest.mark.slow
+def test_quiz_treats_every_value_of_a_question_as_text(browser):
+    bad = '<img src=x onerror="window.pwned = 1">&amp;</p><script>window.pwned = 1</script>'
+    q = [{"topic": bad, "hue": "blue", "stem": bad, "rule": bad, "redo": bad, "options": [{"text": bad + " a", "mark": bad, "ok": True, "why": bad}, {"text": bad + " b", "mark": "<img", "belief": bad, "why": bad}]}]
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=QUIZ_ANSWER)
+    pg.evaluate("questions => { window.api = Kit.quiz(document.getElementById('q'), { questions }); }", q)  # not inline: the text would end the script tag of this test page
+    count = "document.querySelectorAll('#q img, #q script').length"
+    before = pg.evaluate(count)
+    pg.evaluate("answer(1, 1, 4)")
+    pg.wait_for_timeout(100)
+    got = pg.evaluate(
+        "({ stem: document.querySelector('#q .qz-stem').textContent, head: document.querySelector('#q .qz-head span').textContent, marks: [...document.querySelectorAll('#q .qz-opt mark')].map(m => m.textContent),"
+        " text: [...document.querySelectorAll('#q .qz-t > span:first-child')].map(s => s.textContent), why: [...document.querySelectorAll('#q .qz-why')].map(w => w.textContent.trim()),"
+        " redo: document.querySelector('#q .qz-redo dd').textContent, rule: document.querySelector('#q .qz-verdict mark').textContent, pwned: window.pwned === undefined })"
+    )
+    assert pg.errors == [] and before == 0 and pg.evaluate(count) == 0 and got["pwned"], got
+    assert got["stem"] == bad and got["head"] == "Question 1 · " + bad and got["redo"] == bad and got["rule"] == bad, got
+    assert got["text"] == [bad + " a", bad + " b"] and got["marks"] == [bad, "<img"], got
+    assert got["why"] == ["True. " + bad, "Your pick. The belief behind it: " + bad + " " + bad], got["why"]
+
+
+@pytest.mark.slow
+def test_quiz_works_from_the_keyboard_and_a_picked_option_keeps_its_focus_ring(browser):
+    pg = quiz_page(browser)
+    shadow = "getComputedStyle(document.querySelector('#q .qz-opt')).boxShadow"
+    pg.keyboard.press("Tab")
+    pg.keyboard.press("Space")
+    assert pg.evaluate("document.activeElement === document.querySelector('#q .qz-opt') && document.activeElement.getAttribute('aria-pressed')") == "true"
+    focused = pg.evaluate(shadow)
+    pg.keyboard.press("Tab")
+    away = pg.evaluate(shadow)
+    assert "inset" in away and focused != away and len(focused) > len(away), (focused, away)  # the ring is added to the line of a picked option
+    for _ in range(4):  # option C, then the first three cells of the scale
+        pg.keyboard.press("Tab")
+    pg.keyboard.press("Enter")
+    for _ in range(2):  # the last cell, then Check
+        pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.hasAttribute('data-check') && !document.activeElement.disabled")
+    pg.keyboard.press("Enter")
+    assert pg.evaluate("api.state()[0]") == {"pick": 0, "sure": 3, "right": False}
+    labels = pg.evaluate("[...document.querySelectorAll('#q .qz .qz-scale button')].slice(0, 4).map(b => b.getAttribute('aria-label'))")
+    assert labels == ["1 of 4: a guess", "2 of 4: leaning", "3 of 4: fairly sure", "4 of 4: sure"], labels  # a cell has no text, so its label carries the word
+
+
+@pytest.mark.slow
+def test_quiz_redo_order_agrees_with_a_plain_sort_on_random_answers(browser):
+    # the reference is a sort in Python: a miss before a right answer, among misses the one the reader was more sure of, then the order of the questions
+    rng = random.Random(815)
+    for _ in range(12):
+        n = rng.randint(1, 7)
+        qs = [{"topic": f"T{i}", "stem": "s", "rule": "r", "redo": f"redo {i}", "options": [{"text": "a", "ok": True, "why": "w"}, {"text": "b", "belief": "x", "why": "w"}]} for i in range(1, n + 1)]
+        answers = [(i, rng.randint(0, 1), rng.randint(1, 4)) for i in range(1, n + 1) if rng.random() < 0.85]
+        rng.shuffle(answers)
+        pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=f"window.api = Kit.quiz(document.getElementById('q'), {{ questions: {json.dumps(qs)} }});")
+        for i, k, sure in answers:
+            pg.evaluate("([i, k, sure]) => { const c = document.querySelectorAll('#q .qz')[i - 1]; c.querySelectorAll('.qz-opt')[k].click(); c.querySelectorAll('.qz-scale button')[sure - 1].click(); c.querySelector('[data-check]').click(); }", [i, k, sure])
+        listed = [(i, k, sure) for i, k, sure in answers if k == 1 or sure < 3]
+        want = [i for i, k, sure in sorted(listed, key=lambda a: (-(a[2] if a[1] == 1 else 0), a[0]))]
+        assert pg.evaluate("api.redo().map(r => r.n)") == want, (answers, want)
+        assert pg.evaluate("[...document.querySelectorAll('#q .qz-redo dt')].map(d => d.textContent)") == [f"Question {i}" for i in want]
+        pg.close()
+
+
+@pytest.mark.slow
+def test_quiz_short_options_sit_two_by_two_in_a_wide_column_only(browser):
+    cols = "[...document.querySelectorAll('#q .qz')].map(c => { const tops = [...c.querySelectorAll('.qz-opt')].map(b => Math.round(b.getBoundingClientRect().top)); return new Set(tops).size === tops.length ? 1 : 2; })"
+    assert quiz_page(browser, width=1200).evaluate(cols) == [1, 2, 2]  # sentences keep one column, so each stays easy to compare
+    assert quiz_page(browser, width=390).evaluate(cols) == [1, 1, 1]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_quiz_fits_a_phone_and_its_text_is_readable(browser, scheme):
+    pg = quiz_page(browser, width=390, scheme=scheme)
+    pg.evaluate("answer(1, 0, 4); answer(2, 1, 1); answer(3, 0, 0, false);")
+    got = pg.evaluate(
+        "(() => {" + CONTRAST + """
+          const solid = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; } return getComputedStyle(document.documentElement).backgroundColor; };
+          const on = sel => [...document.querySelectorAll(sel)].map(el => +ratio(getComputedStyle(el).color, solid(el)).toFixed(2));
+          return { over: document.documentElement.scrollWidth - innerWidth, verdict: on('#q .qz-verdict'), why: on('#q .qz.is-done .qz-why'), label: on('#q .qz.is-done .qz-why b'),
+            text: on('#q .qz-opt > .qz-t > span:first-child'), letter: on('#q .qz-l'), head: on('#q .qz-head > span'), redo: on('#q .qz-redo dd'), word: on('#q .qz-sure-word'), ends: on('#q .qz-sure > span') }; })()"""
+    )
+    assert got["over"] <= 0, got["over"]
+    for part in ("verdict", "why", "label", "text", "letter", "head", "redo", "word", "ends"):
+        assert got[part] and min(got[part]) >= 4.5, (part, got[part])
+
+
+@pytest.mark.slow
+def test_quiz_hands_its_questions_to_the_render_check_and_runs_twice_without_doubling(browser):
+    pg = load(browser, '<body><div class="quiz" id="q"></div></body>', script=QUIZ_SCRIPT + "Kit.quiz(document.getElementById('q'), { questions: [] });")
+    assert pg.evaluate("document.querySelectorAll('#q .qz').length") == 0 and pg.evaluate("document.querySelectorAll('#q .qz-redo').length") == 1  # a second call replaces the first
+    pg = quiz_page(browser)
+    assert pg.evaluate("document.getElementById('q').vaQuiz.questions.length") == 3 and pg.evaluate("document.getElementById('q').vaQuiz.questions[0].options[1].ok") is True
