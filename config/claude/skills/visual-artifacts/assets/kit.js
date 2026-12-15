@@ -1858,12 +1858,40 @@
   }
 
   /** Wire up everything declarative on the page: icons, copy buttons, glossary terms, checks, math, code and call trees. */
-  /** A .table.stack turns each row into a block on a phone. Each cell after the first then needs the name of its
-      column, so copy the head of the column into data-label. A cell that spans columns, or has a label, is left. */
-  function stackLabels(root = document) {
-    $$('table.stack', root).forEach(t => {
-      const heads = $$('thead th', t).map(h => h.textContent.trim());
-      $$('tbody > tr', t).forEach(tr => [...tr.children].forEach((c, k) => { if (k && heads[k] && c.colSpan === 1 && !c.dataset.label) c.dataset.label = heads[k]; }));
+  /** The column where each cell of one row group (a thead or a tbody) starts, and how many columns it covers.
+      The place of a cell among its siblings is not its column: a cell before it can span columns, and a cell in a
+      row above can span rows. This is the slot rule of an HTML table, so it agrees with the browser's layout. */
+  function cellColumns(rows) {
+    const taken = rows.map(() => []), out = [];
+    rows.forEach((tr, r) => {
+      let col = 0;
+      [...tr.cells].forEach(cell => {
+        while (taken[r][col]) col++;
+        const w = cell.colSpan, h = Math.min(cell.rowSpan || rows.length, rows.length - r);  // rowspan 0: to the end of the group
+        for (let y = r; y < r + h; y++) for (let x = col; x < col + w; x++) taken[y][x] = true;
+        out.push({ cell, col, w });
+        col += w;
+      });
+    });
+    return out;
+  }
+
+  /** A .table.fold turns each row into a block on a phone. Each cell after the first column then needs the name of
+      its column, so copy that name into data-label. The name of a column is the lowest head over it that has
+      text. A cell that covers columns with different names, or that has a label, is left. */
+  function foldLabels(root = document) {
+    $$('table.fold', root).forEach(t => {
+      const names = [];
+      cellColumns(t.tHead ? [...t.tHead.rows] : []).forEach(({ cell, col, w }) => {
+        const text = cell.textContent.trim();
+        if (text) for (let x = col; x < col + w; x++) names[x] = text;
+      });
+      [...t.tBodies].forEach(body => cellColumns([...body.rows]).forEach(({ cell, col, w }) => {
+        const name = names[col];
+        if (!col || !name || cell.dataset.label) return;
+        for (let x = col; x < col + w; x++) if (names[x] !== name) return;
+        cell.dataset.label = name;
+      }));
     });
   }
 
@@ -1883,7 +1911,7 @@
     });
   }
 
-  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); stackLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
+  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
   global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, init };
 })(window);

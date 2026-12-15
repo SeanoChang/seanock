@@ -376,7 +376,7 @@ on a sample page. All are CSS, with no call.
 | `.note` | what must not be missed: traps, the words to know, an answer | `div.note[data-hue]` holds a `p.note-kicker`, an optional `h3`, then `p` or a `dl` of `dt` and `dd` rows |
 | `.rows` | a problem, its parts and its cost; any label with its text | `dl.rows`: `dt` is the label, `dd` holds one `span` for each line. `--lab` sets the width of the label column |
 | `.rows.terms` | a list of terms or of gaps | `dt` holds `b` (the name) and `span` (one quiet line); `dd` holds a `span`, then `span.like` with `b` "Like" for an analogy |
-| `.table` | facts to compare across rows | `div.table-wrap` holds `table.table`. `.stack` makes each row a block on a phone; `.dense` is for many columns of data. `small` is a quiet line in a cell, `td.quiet` a quiet column, and `tr.grp` with one `th[colspan]` the head of a group |
+| `.table` | facts to compare across rows | `div.table-wrap` holds `table.table`. `.fold` makes each row a block on a phone (not `.stack`: that class is a flex column); a `.fold` table has no `rowspan`, because the block of the next row would lose its first cell. `.dense` is for many columns of data. `small` is a quiet line in a cell, `td.quiet` a quiet column, and `tr.grp` with one `th[colspan]` the head of a group |
 | inline `code` with an API route | the method of the route in its own colour, because the method is what he looks for | `<code>POST /v1/payments</code>`; `Kit.init()` wraps the method |
 | `.cells` | a level or a small count, beside the words that say it | `span.cells` holds `i` (filled) and `i.off` (empty). A `p.group-head` holds the meter, a `b` name and a `span` count |
 
@@ -563,7 +563,9 @@ fallback.
 ## Kit reference
 
 `Kit.init()` fills `[data-icon]`, wires `[data-copy]` buttons and `.term`
-popovers, and copies each column head into the cells of a `table.stack`. In
+popovers, and copies each column head into the cells of a `table.fold` (the
+head of the real column, also where a cell spans columns or the head has two
+rows). In
 inline code that holds an API route (`GET /v1/orders`), it gives the method
 its own colour: GET blue, POST teal, PUT yellow, PATCH violet, DELETE orange. A `[data-copy]` button aimed at a rendered codeblock copies the code
 without line numbers; a diff keeps its + and − signs. Then, as needed:

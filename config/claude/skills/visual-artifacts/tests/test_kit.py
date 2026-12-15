@@ -2013,10 +2013,11 @@ def test_a_group_row_of_a_table_has_no_band(browser):
 
 
 @pytest.mark.slow
-def test_a_stack_table_becomes_labelled_blocks_on_a_phone_and_a_plain_table_does_not(browser):
-    body = f"<body>{TABLE.format(cls=' stack').replace('width:900px', 'width:100%')}{TABLE.format(cls='').replace('width:900px', 'width:100%')}</body>"
+def test_a_fold_table_becomes_labelled_blocks_on_a_phone_and_a_plain_table_does_not(browser):
+    body = f"<body>{TABLE.format(cls=' fold').replace('width:900px', 'width:100%')}{TABLE.format(cls='').replace('width:900px', 'width:100%')}</body>"
     look = """(() => [...document.querySelectorAll('table')].map(t => { const tr = t.querySelector('tbody tr'), tds = [...tr.children];
-      return { display: getComputedStyle(tds[1]).display, labels: tds.map(c => c.dataset.label || ''), shown: getComputedStyle(tds[1], '::before').content, under: tds[1].getBoundingClientRect().top >= tds[0].getBoundingClientRect().bottom - 1 }; }))()"""
+      const left = c => Math.round(c.getBoundingClientRect().left), heads = [...t.tHead.rows[0].cells];
+      return { table: getComputedStyle(t).display, aligned: tds.every((c, k) => left(c) === left(heads[k])), display: getComputedStyle(tds[1]).display, labels: tds.map(c => c.dataset.label || ''), shown: getComputedStyle(tds[1], '::before').content, under: tds[1].getBoundingClientRect().top >= tds[0].getBoundingClientRect().bottom - 1 }; }))()"""
     phone = load(browser, body, width=390, script="Kit.init();").evaluate(look)
     wide = load(browser, body, width=1200, script="Kit.init();").evaluate(look)
     assert phone[0]["display"] == "block" and phone[0]["under"], phone[0]
@@ -2024,6 +2025,112 @@ def test_a_stack_table_becomes_labelled_blocks_on_a_phone_and_a_plain_table_does
     assert phone[0]["shown"] == '"What it does"', phone[0]
     assert phone[1]["display"] == "table-cell" and phone[1]["labels"] == ["", "", ""], phone[1]
     assert wide[0]["display"] == "table-cell" and not wide[0]["under"], wide[0]
+    # on a desktop it is a table still: each cell sits under the head of its column, as in a plain table
+    assert wide[0]["table"] == wide[1]["table"] == "table" and wide[0]["aligned"] and wide[1]["aligned"], wide
+
+
+# head rows, body rows, and the label each body cell must get (one list per body row)
+SPANS = {
+    "a body cell spans two columns": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td>a</td><td colspan='2'>bc</td><td>d</td></tr>", [["", "", "D"]]),
+    "a cell spans two rows": ("<tr><th>A</th><th>B</th><th>C</th><th>D</th></tr>", "<tr><td rowspan='2'>a</td><td>b</td><td>c</td><td>d</td></tr><tr><td>b2</td><td>c2</td><td>d2</td></tr>", [["", "B", "C", "D"], ["B", "C", "D"]]),
+    "the head has two rows": ("<tr><th rowspan='2'>A</th><th colspan='2'>Group</th></tr><tr><th>B</th><th>C</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr>", [["", "B", "C"]]),
+    "a head spans two columns": ("<tr><th>A</th><th colspan='2'>Both</th></tr>", "<tr><td>a</td><td>b</td><td>c</td></tr><tr><td>a</td><td colspan='2'>bc</td></tr>", [["", "Both", "Both"], ["", "Both"]]),
+    "a cell spans past the last head": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td colspan='2'>b and more</td></tr>", [["", ""]]),
+    "a group row": ("<tr><th>A</th><th>B</th><th>C</th></tr>", "<tr class='grp'><th colspan='3'>High risk</th></tr><tr><td>a</td><td>b</td><td>c</td></tr>", [[""], ["", "B", "C"]]),
+    "a cell holds a table of its own": ("<tr><th>A</th><th>B</th></tr>", "<tr><td>a</td><td><table><thead><tr><th>X</th><th>Y</th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table></td></tr>", [["", "B"], ["", ""], ["", ""]]),  # the row, then the head row and the body row of the table inside
+}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("case", list(SPANS))
+def test_a_fold_table_labels_a_cell_with_the_head_of_its_real_column(browser, case):
+    head, rows, want = SPANS[case]
+    pg = load(browser, f'<body><div class="table-wrap"><table class="table fold" id="t"><thead>{head}</thead><tbody>{rows}</tbody></table></div></body>', width=390, script="Kit.init(); Kit.init();")
+    got = pg.evaluate("[...document.querySelectorAll('#t tbody tr')].map(tr => [...tr.cells].map(c => c.dataset.label || ''))")
+    assert got == want, got
+
+
+def _random_fold_table(rng, n):
+    """A table with spans in the head and in the body. Its last tbody is a ruler: one plain cell for each column,
+    so that the left edge of a ruler cell is the left edge of a column."""
+    cols = rng.randint(2, 6)
+    if rng.random() < 0.5:
+        head = "<tr>" + "".join(f"<th>H{c}</th>" for c in range(cols)) + "</tr>"
+    else:  # two rows: a head either spans both rows, or is a group over sub-heads, of which one can be empty
+        top, sub, c = "", "", 0
+        while c < cols:
+            w = min(rng.choice([1, 1, 2, 3]), cols - c)
+            if w == 1 and rng.random() < 0.6:
+                top += f"<th rowspan='2'>H{c}</th>"
+            else:
+                top += f"<th colspan='{w}'>G{c}</th>"
+                sub += "".join(f"<th>{'' if rng.random() < 0.15 else f'S{c + k}'}</th>" for k in range(w))
+            c += w
+        head = f"<tr>{top}</tr><tr>{sub}</tr>"
+    bodies = ""
+    for _ in range(rng.randint(1, 2)):
+        rows = ""
+        for _ in range(rng.randint(1, 5)):
+            cells = ""
+            for _ in range(rng.randint(0, 5)):
+                cs, rs = rng.choice([1, 1, 1, 2, 3]), rng.choice([1, 1, 1, 2, 3, 0])
+                cells += f"<td{'' if cs == 1 else f' colspan={cs}'}{'' if rs == 1 else f' rowspan={rs}'}>x</td>"
+            rows += f"<tr>{cells}</tr>"
+        bodies += f"<tbody>{rows}</tbody>"
+    ruler = "<tbody data-rule><tr>" + "<td>r</td>" * 40 + "</tr></tbody>"
+    return f'<table class="table fold" id="t{n}"><thead>{head}</thead>{bodies}{ruler}</table>'
+
+
+@pytest.mark.slow
+def test_fold_labels_agree_with_the_column_the_browser_lays_each_cell_in(browser):
+    # The reference is the table layout of the browser, at a width where a .fold table is still a table: the left
+    # edge of a cell says where its column starts, and the lowest head over a column that has text is its name.
+    import random
+
+    rng = random.Random(4721)
+    tables = "".join(_random_fold_table(rng, n) for n in range(120))
+    pg = load(browser, f"<body>{tables}</body>", width=1200, script="Kit.init();")
+    got = pg.evaluate(
+        """(() => { const bad = []; let cells = 0, labelled = 0, spans = 0;
+          document.querySelectorAll('table.fold').forEach(t => {
+            const lefts = [...t.querySelector('tbody[data-rule] tr').cells].map(c => c.getBoundingClientRect().left);
+            const heads = [...t.tHead.querySelectorAll('th')].map(h => ({ r: h.getBoundingClientRect(), text: h.textContent.trim() })).filter(h => h.text);
+            const name = k => { const x = lefts[k] + 2; const over = heads.filter(h => h.r.left <= x && x < h.r.right).sort((a, b) => b.r.top - a.r.top); return over[0] ? over[0].text : ''; };
+            [...t.tBodies].filter(b => !b.hasAttribute('data-rule')).forEach(b => [...b.rows].forEach(tr => [...tr.cells].forEach(c => {
+              const left = c.getBoundingClientRect().left, col = lefts.findIndex(x => Math.abs(x - left) < 0.6);
+              const names = Array.from({ length: c.colSpan }, (_, k) => name(col + k));
+              const want = col > 0 && names[0] && names.every(n => n === names[0]) ? names[0] : '';
+              const has = c.dataset.label || '';
+              cells++; if (has) labelled++; if (c.colSpan > 1 || c.rowSpan !== 1) spans++;
+              if (col < 0 || has !== want) bad.push({ table: t.id, col, has, want, html: tr.outerHTML.slice(0, 160) });
+            })));
+          });
+          return { bad: bad.slice(0, 5), wrong: bad.length, cells, labelled, spans }; })()"""
+    )
+    assert got["cells"] > 800 and got["labelled"] > 200 and got["spans"] > 300, got  # the run did exercise spans
+    assert got["wrong"] == 0, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_chosen_option_of_a_decision_differs_from_a_band_and_from_a_hovered_row(browser, scheme):
+    rows = '<tr class="is-chosen" id="chosen"><td>Redis · chosen</td><td>b</td></tr><tr id="band"><td>In process</td><td>b</td></tr><tr id="plain"><td>Vendor</td><td>b</td></tr>'
+    pg = load(browser, f'<body><article class="adr"><div class="table-wrap"><table class="table"><thead><tr><th>Option</th><th>Gives</th></tr></thead><tbody>{rows}</tbody></table></div></article></body>', color_scheme=scheme)
+    fill = "id => getComputedStyle(document.querySelector('#' + id + ' > td')).backgroundColor"
+    chosen, band = pg.evaluate(f"({fill})('chosen')"), pg.evaluate(f"({fill})('band')")
+    pg.hover("#plain > td")
+    hovered = pg.evaluate(f"({fill})('plain')")
+    pg.hover("#chosen > td")
+    assert pg.evaluate(f"({fill})('chosen')") == chosen  # pointing at the chosen row does not take its mark away
+    assert len({chosen, band, hovered}) == 3, (chosen, band, hovered)
+    assert pg.evaluate("getComputedStyle(document.querySelector('#chosen > td')).boxShadow") != "none"  # and a bar, so the mark is not a fill alone
+
+
+@pytest.mark.slow
+def test_a_callout_whose_hue_is_taken_away_keeps_its_box(browser):
+    pg = load(browser, '<body><section data-hue="blue"><div class="callout" data-hue="none" id="c"><span class="callout-title">Note</span><p>Text.</p></div></section></body>')
+    got = pg.evaluate("(() => { const cs = getComputedStyle(document.getElementById('c')); return { fill: cs.backgroundColor, border: cs.borderTopWidth, style: cs.borderTopStyle }; })()")
+    assert got["fill"] not in ("rgba(0, 0, 0, 0)", "transparent") and got["style"] == "solid" and got["border"] != "0px", got
 
 
 @pytest.mark.slow

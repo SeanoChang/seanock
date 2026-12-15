@@ -32,8 +32,13 @@ Changed:
   its heads. Every second row has a band, and so has the row under the
   pointer. The text is 17 px, up from 14 px. `tr.grp` heads a group,
   `td.quiet` is a quiet column, `.dense` keeps the small size for many
-  columns of data, and `.stack` turns each row into a labelled block on a
-  phone.
+  columns of data, and `.fold` turns each row into a labelled block on a
+  phone. The label of a cell is the head of its real column, also where a
+  cell spans columns or rows or the head has two rows; a test compares the
+  labels of 120 random tables with the browser's own table layout.
+- `visual-artifacts`: the chosen option of a decision record has the tint
+  of a key idea and a bar. Its grey fill was the fill of a band and of a
+  hovered row.
 - `visual-artifacts`: the toned callouts (`.key`, `.info`, `.warn`) have a
   fill and a full outline, as a note has.
 - `SKILL.md` names the two colour sets (data series and topic hues), has a

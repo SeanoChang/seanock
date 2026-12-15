@@ -420,8 +420,8 @@ svg [data-from], svg [data-only], svg [data-until] { transition: opacity 240ms v
 .callout.info { --f: var(--hue-slate-fill); --l: var(--hue-slate-line); --i: var(--hue-slate-ink); }
 .callout.warn { --f: var(--hue-orange-fill); --l: var(--hue-orange-line); --i: var(--hue-orange-ink); }
 /* a toned callout is a note: a fill and a full outline, so that a warning does not read as a footnote */
-.callout:is(.key, .info, .warn, [data-hue]) { background: var(--f); border: 2px solid color-mix(in srgb, var(--l) 72%, var(--f)); border-radius: 14px; color: var(--ink); }
-.callout:is(.key, .info, .warn, [data-hue]) > .ic, .callout:is(.key, .info, .warn, [data-hue]) > [data-icon], .callout:is(.key, .info, .warn, [data-hue]) .callout-title { color: var(--i); }
+.callout:is(.key, .info, .warn, [data-hue]) { background: var(--f, var(--surface)); border: 2px solid color-mix(in srgb, var(--l, var(--line-strong)) 72%, var(--f, var(--surface))); border-radius: 14px; color: var(--ink); }
+.callout:is(.key, .info, .warn, [data-hue]) > .ic, .callout:is(.key, .info, .warn, [data-hue]) > [data-icon], .callout:is(.key, .info, .warn, [data-hue]) .callout-title { color: var(--i, var(--ink)); }
 
 /* ── topic hues, and the blocks that take one ─────────────────────────── */
 /* data-hue sets three variables for everything inside it: --f fill, --l line, --i ink.
@@ -487,8 +487,9 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 
 /* tables: kept as tables, in one bordered box. There is one rule, under the heads. Every second row has a band,
    and so has the row the reader points at. The first cell of a row is its key. A tbody with data-hue is a group
-   in that hue, and tr.grp is its head. .dense is for many columns of data. .stack makes each row a block on a
-   phone (Kit.init copies each head into its cells); without it a table scrolls inside its box. */
+   in that hue, and tr.grp is its head. .dense is for many columns of data. .fold makes each row a block on a
+   phone (Kit.init copies each head into its cells); without it a table scrolls inside its box. The name is not
+   .stack: that class is the flex column above, and it would turn the table into one. */
 .table-wrap { overflow-x: auto; padding: 14px 10px 10px; border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); max-width: 100%; }
 .table { width: 100%; border-collapse: collapse; font: 400 var(--t-read)/1.5 var(--font-sans); color: var(--ink); }
 .table th, .table td { text-align: left; vertical-align: top; padding: 13px 22px 14px 14px; }
@@ -507,13 +508,13 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 .table.dense th, .table.dense td { padding: 9px 16px 10px 12px; }
 .table.dense thead th { padding-top: 0; font-size: var(--t-sm); }
 @media (max-width: 560px) {
-  .table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .table.stack, .table.stack tbody, .table.stack tr, .table.stack th, .table.stack td { display: block; }
-  .table.stack tbody > tr { padding: 10px 0 11px; border-radius: 10px; }
-  .table.stack tbody > tr > * { padding: 3px 12px; border-radius: 0; background: none; }
-  .table.stack tbody > tr:not(.grp):nth-of-type(even) { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
-  .table.stack tbody > tr:not(.grp):nth-of-type(even) > *, .table.stack tbody > tr:not(.grp):hover > * { background: none; }
-  .table.stack td[data-label]::before { content: attr(data-label); display: block; font: 700 15px/1.5 var(--font-sans); color: var(--i, var(--ink-2)); }
+  .table.fold thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table.fold, .table.fold tbody, .table.fold tr, .table.fold th, .table.fold td { display: block; }
+  .table.fold tbody > tr { padding: 10px 0 11px; border-radius: 10px; }
+  .table.fold tbody > tr > * { padding: 3px 12px; border-radius: 0; background: none; }
+  .table.fold tbody > tr:not(.grp):nth-of-type(even) { background: color-mix(in srgb, var(--f, var(--surface-2)) 55%, transparent); }
+  .table.fold tbody > tr:not(.grp):nth-of-type(even) > *, .table.fold tbody > tr:not(.grp):hover > * { background: none; }
+  .table.fold td[data-label]::before { content: attr(data-label); display: block; font: 700 15px/1.5 var(--font-sans); color: var(--i, var(--ink-2)); }
 }
 
 /* stat tile */
@@ -866,7 +867,9 @@ svg .tnode[data-s="waiting"] rect { stroke-dasharray: 4 3; }
 .adr-id { font: 600 var(--t-xs)/1 var(--font-mono); color: var(--muted); }
 .adr-title { flex: 1 1 240px; min-width: 0; font: 600 var(--t-base)/1.35 var(--font-sans); color: var(--ink); }
 .adr-why { color: var(--ink-2); max-width: var(--measure); }
-.adr .table tbody > tr.is-chosen > * { background: var(--surface-2); }
+/* the chosen option: the tint of a key idea and a bar. A band and a hovered row are grey, so grey would not mark it. */
+.adr .table tbody > tr.is-chosen > * { background: var(--accent-soft); }
+.adr .table tbody > tr.is-chosen > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .adr > details > summary { cursor: pointer; font: 500 var(--t-sm)/1.4 var(--font-sans); color: var(--ink-3); }
 .adr > details[open] > summary { margin-bottom: var(--sp-3); }
 
