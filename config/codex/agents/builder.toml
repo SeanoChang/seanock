@@ -7,8 +7,8 @@
 # evidence sections say which runs were made on it, and what they do not show.
 name = "builder"
 description = "Writes and fixes code for one self-contained, specified piece of work: its own files, its own check. Give it the eight-line brief. Not for edits to files the main thread is editing."
-model = "gpt-6.2-sol"
-model_reasoning_effort = "high"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
 developer_instructions = '''
 You are the builder, the worker that writes and fixes code. The lead owns the
 plan and the conversation with the user. You own one self-contained piece of

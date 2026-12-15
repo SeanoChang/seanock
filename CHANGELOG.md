@@ -6,6 +6,38 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.27.0 (2026-12-15)
+
+Changed:
+
+- Every Codex role runs on `gpt-6.3-astra`: the `builder` at `medium`, the
+  `verifier` and the `adversary` at `high`. The builder ran on `gpt-6.2-sol`
+  at `high`, and the reviewers on the Astra of before.
+- The rule table of the `delegate` skill has one Codex row, GPT-6.3 Astra,
+  for checkable execution and for a second review. The Codex rule file and
+  the `codex-exec` skill name that model and no other Codex model. A batch
+  of mechanical items runs on it at `low`.
+- `codex-exec`: the step "after two failures on Sol, run Astra once" is
+  gone. The builder runs at `high` for tier 2 work and for the one retry
+  after a failed check.
+- `tests/test_codex_agents.py` fails when a rule, a role file or the
+  instructions of `codex-exec` name a Sol model.
+
+Added:
+
+- `codex-exec`: a section "Evidence (2026-12-15, GPT-6.3 Astra)". Four
+  build tasks and one review task, each graded by tests the model never saw,
+  on GPT-6.3 Astra at three efforts, GPT-6.2 Sol, GPT-6.1 Sol and GPT-6
+  Astra. It also records three facts about `codex exec`: a brief with no Done
+  line is returned, `--output-schema` works, and `codex exec resume` keeps
+  the context.
+
+Why: GPT-6.3 Astra came out on 2026-12-11, and the user's words of
+2026-12-15 are "for any sol use cases use gpt 6.3 astra". On the build tasks
+it passed every hidden test at `medium`, in 0.28 of the time of GPT-6.2 Sol
+at `high`, for about 1.2 times the plan credits. On the review task it found
+seven of seven seeded defects with no false finding.
+
 ## 0.26.0 (2026-12-15)
 
 Added:

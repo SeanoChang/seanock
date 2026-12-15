@@ -749,9 +749,9 @@ the run may change.
   tracked here.
 - **The Codex reviewers never write the merge gate's lines.** A Codex review is
   a second opinion. The review for the tier runs on Claude.
-- **The builder runs on GPT-6.2 Sol at `high`.** The numbers are in the
-  `codex-exec` skill, under Evidence. One builder brief was run on it
-  (2026-11-17); the six-task check of 2026-11-11 was on GPT-6.1 Sol.
+- **The builder runs on GPT-6.3 Astra at `medium`.** The numbers are in the
+  `codex-exec` skill, under Evidence (2026-12-15): four build briefs, one
+  run each. Until 2026-12-15 it ran on GPT-6.2 Sol at `high`.
 
 ### Not enforced
 
@@ -3720,3 +3720,52 @@ the `attribution` key, for a session that does not read the user's settings.
 - **Browsers other than Chromium, and a screen reader.** Each block has an
   `aria-label` with its title and its state; no test runs assistive software.
 - **No mutation run was done for this change.**
+
+## Every Codex role runs on GPT-6.3 Astra (`config/codex/agents/`, 2026-12-15)
+
+The `builder` of Codex runs on `gpt-6.3-astra` at `medium`, and the
+`verifier` and the `adversary` at `high`. The rule table, the Codex rule file
+and the `codex-exec` skill name that model and no other Codex model. The
+user's words of 2026-12-15: "for any sol use cases use gpt 6.3 astra".
+
+### By design
+
+- **The builder's effort is `medium`.** The user named the model, not the
+  effort. On four build tasks GPT-6.3 Astra at `medium` passed every hidden
+  test, in 0.28 of the time of GPT-6.2 Sol at `high`, for about 1.2 times the
+  plan credits. At `high` it took twice the time and the credits of
+  `medium` with the same result. The skill says to use `high` for tier 2
+  work and for the one retry after a failed check.
+- **There is no cheaper Codex model for a batch.** A batch of mechanical
+  items runs on GPT-6.3 Astra at `low`. In plan credits a token of it costs
+  four times a token of GPT-6.2 Sol, so a batch that reads much costs more
+  than before.
+- **Older evidence stays.** The sections "Evidence (2026-11-17, GPT-6.2)" and
+  "Evidence (2026-11-11)" of the `codex-exec` skill name the models that
+  those runs were made on, Sol models among them. They are a record, not
+  advice. `tests/test_codex_agents.py` checks that no line before the
+  evidence sections, and no rule, names a Sol model.
+- **The word "sol" still starts the `codex-exec` skill.** The description of
+  the skill keeps it as a word the user may say. The work then goes to
+  GPT-6.3 Astra.
+- **The ranking line keeps its order.** "Opus 5.5 > GPT-6.3 Astra" was
+  "Opus 5.5 > GPT-6.2 Astra". One review task, on which both found seven of
+  seven seeded defects, does not decide the order.
+- **A live machine follows the branch that is checked out.** Until a release
+  reaches `main`, the role files of a machine on `main` name the older
+  models. Pass `-m gpt-6.3-astra` in the codex args there.
+
+### Not tested
+
+- **The adversary role on GPT-6.3 Astra.** The runs of 2026-12-15 used the
+  `verifier` role and the `builder` role.
+- **A second run of any arm.** Each number in the evidence section is one
+  run.
+- **A build task that GPT-6.3 Astra failed at `medium`.** No arm failed a
+  hidden test, so the runs do not show where `medium` stops being enough.
+- **A batch of mechanical items at `low`.** Two build tasks ran at `low`
+  and passed; no batch did.
+- **One test of `tests/test_codex_run.py` failed once** in a run of four
+  test files on 2026-12-15, while other sessions and agents used the
+  machine. The file passed alone right after (231 of 231). Which test it
+  was is not known.

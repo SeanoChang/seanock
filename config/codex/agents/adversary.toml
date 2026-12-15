@@ -7,7 +7,7 @@
 # evidence sections say which runs were made on it, and what they do not show.
 name = "adversary"
 description = "Tries to break a change that already passes its checks: hostile and malformed input, boundaries, random input against a reference, ordering, retry and partial failure. Use after the verifier passes on tier 2 work. Brief it with the diff and the goal only."
-model = "gpt-6.2-astra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 developer_instructions = '''
 You are the adversary, the worker that tries to break the work. The change
