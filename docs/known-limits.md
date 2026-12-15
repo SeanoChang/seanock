@@ -3577,13 +3577,23 @@ the `attribution` key, for a session that does not read the user's settings.
   a line, also inside code marks.
 - **The script of the base branch runs**, as with the review checks. A pull
   request that changes the script is read by the script as it was. The pull
-  request that adds the script is read by its own copy.
+  request that adds the script is read by its own copy. This holds for the
+  script only: a pull request that changes the workflow file runs its own
+  version of that file (found by the verifier).
 - **No rule file at the repo root.** The rule "No AI attribution" stays in
   `config/claude/CLAUDE.md` only (decision 0009). A cloud session in this
   repo does not load that file. It gets the settings key from
   `.claude/settings.json`, and the check reads what the session wrote.
-- **Runs are not cancelled.** The merge-gate hook reads a cancelled check as
-  a check that is not green.
+- **No concurrency group.** In a group, a run that waits is cancelled when a
+  newer run joins, and the merge-gate hook reads a cancelled check as a check
+  that is not green. Each run goes to its end, in seconds. Two edits close
+  together start two runs, and the one that ends last is not always the one
+  of the last edit.
+- **The text of a hit is printed with the runner's commands stopped.** The
+  runner reads `##[name]` as a command anywhere in a line, so a prefix on
+  each line is not enough (found by the verifier). The script prints `##[`
+  in an escaped form, and on GitHub it prints the hits between a
+  `stop-commands` line with a random token and the line that ends it.
 
 ### Not covered
 

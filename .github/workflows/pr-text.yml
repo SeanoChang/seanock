@@ -10,13 +10,16 @@
 #
 # The trigger has `edited`, so the job runs again when the title or the
 # description changes. The workflow ci.yml does not: its job takes minutes.
-# Runs are not cancelled: the merge-gate hook reads a cancelled check as a
-# check that is not green.
+# There is no concurrency group. In a group, a run that waits is cancelled
+# when a newer run joins, and the merge-gate hook reads a cancelled check as a
+# check that is not green. A run takes seconds, so each one goes to its end.
 #
 # The script is the one of the base branch, not the one of the pull request. A
-# pull request that changes the check is then still read by the check as it
+# pull request that changes the script is then still read by the script as it
 # was before. A base branch that does not have the script yet gets the copy of
-# the pull request, with a notice in the log.
+# the pull request, with a notice in the log. This holds for the script only:
+# a pull request that changes this workflow file runs its own version of it,
+# and the reviewer sees that change in the diff.
 name: pr-text
 
 on:
@@ -26,9 +29,6 @@ on:
 # The job only reads the repo. It gets no secret and no write token.
 permissions:
   contents: read
-
-concurrency:
-  group: pr-text-${{ github.event.pull_request.number }}
 
 jobs:
   text:
@@ -41,8 +41,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The whole history, with the base branch: the range below needs
-          # both ends, and the script comes from the base branch.
+          # The whole history, with the base branch: the range below starts
+          # at the base branch as it is now, and the script comes from it.
           fetch-depth: 0
 
       # The title and the description come from outside. They reach the
@@ -51,7 +51,6 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -63,4 +62,4 @@ jobs:
             echo "::notice::pr_text_check.py is not on $base: the copy of this pull request runs"
             cp .github/scripts/pr_text_check.py "$script"
           fi
-          python3 "$script" --require-pr --range "$BASE_SHA..$HEAD_SHA"
+          python3 "$script" --require-pr --range "origin/$GITHUB_BASE_REF..$HEAD_SHA"

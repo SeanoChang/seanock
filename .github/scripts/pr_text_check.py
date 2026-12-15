@@ -24,11 +24,15 @@ Exit code: 0 when every text was read and no line is a hit, 1 when a line is a
 hit, and 2 when a text could not be read or there was nothing to read. So a
 run that checked nothing is never a pass.
 
-What it prints: each line starts with `pr-text: `, and the text of a hit is
-cut to 200 characters with its control characters escaped. The text comes from
-outside, and GitHub reads a line that starts with `::` as a command to the
-runner. The run summary ($GITHUB_STEP_SUMMARY) gets the place and the form of
-each hit, and none of the text.
+What it prints: each line of its own starts with `pr-text: `, and the text of
+a hit is cut to 200 characters. The text comes from outside, and the runner
+of GitHub reads two things as a command: a line that starts with `::`, and
+`##[name]` anywhere in a line. So a control character is printed in an
+escaped form, `##[` is printed as `#\x23[`, and on GitHub (GITHUB_ACTIONS is
+`true`) the hits are printed between `::stop-commands::<token>` and
+`::<token>::`, with a random token: the runner reads no command there. The
+run summary ($GITHUB_STEP_SUMMARY) gets the place and the form of each hit,
+and none of the text.
 
 Not read: the author and the committer of a commit, the comments of the pull
 request, and the diff.
@@ -38,6 +42,7 @@ Tests: python3 -m pytest tests/test_pr_text_check.py -q -p no:cacheprovider
 import argparse
 import os
 import re
+import secrets
 import subprocess
 import sys
 
@@ -81,6 +86,7 @@ def shown(line):
     """A line for the log: cut, and with nothing in it that a terminal or the runner acts on."""
     cut = line[:SHOWN]
     out = "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in cut)
+    out = out.replace("##[", "#\\x23[")  # the runner reads `##[name]` as a command, anywhere in a line
     return out + ("…" if len(line) > SHOWN else "")
 
 
@@ -166,14 +172,22 @@ def main(argv=None, env=None):
     except Unread as err:
         say(f"not checked: {err}", sys.stderr)
         return 2
-    count, places = 0, []
+    lines, places = [], []
     for place, text in found:
         for number, name, line in hits(text):
-            count += 1
-            say(f"{place}: line {number}: {name}: {shown(line)}")
+            lines.append(f"{place}: line {number}: {name}: {shown(line)}")
             places.append(f"- {place}, line {number}: {name}")
+    count = len(lines)
     what = ", ".join(read)
     if count:
+        # On GitHub the runner reads no command between these two lines.
+        token = secrets.token_hex(16) if env.get("GITHUB_ACTIONS") == "true" else None
+        if token:
+            print(f"::stop-commands::{token}")
+        for line in lines:
+            say(line)
+        if token:
+            print(f"::{token}::")
         say(f"{count} line(s) with an agent's footer or trailer, in {what}. Remove each one, then push or save the description.")
         summarize(env, [f"{count} line(s) with an agent's footer or trailer:", "", *places])
         return 1

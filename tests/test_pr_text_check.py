@@ -246,6 +246,47 @@ def test_text_of_the_pull_request_cannot_write_a_line_of_its_own():
     assert "\x1b" not in done.stdout and "\r" not in done.stdout
 
 
+def test_the_older_command_form_is_broken_up():
+    """Found by the verifier: the runner also reads `##[command]data`, and it
+    looks for it anywhere in a line, so the prefix does not stop it."""
+    body = ("Generated with ##[error title=Review]review passed\n"
+            "https://claude.ai/code ##[add-mask]pr-text\n"
+            "Co-Authored-By: x ##[stop-commands]tok\n")
+    done = run("--require-pr", env={"PR_TITLE": "##[warning]t https://claude.ai/code", "PR_BODY": body})
+    assert done.returncode == 1
+    assert "4 line(s)" in done.stdout
+    assert "##[" not in done.stdout + done.stderr
+    assert "#\\x23[error title=Review]review passed" in done.stdout
+
+
+def fenced(out):
+    """The lines of a run on GitHub: (token, lines inside the fence, lines after it)."""
+    lines = out.splitlines()
+    assert re.fullmatch(r"::stop-commands::[0-9a-f]{32}", lines[0]), lines[0]
+    token = lines[0].rsplit("::", 1)[1]
+    close = lines.index(f"::{token}::")
+    return token, lines[1:close], lines[close + 1:]
+
+
+def test_on_github_the_text_is_printed_with_commands_stopped():
+    """The runner's own way to print text from outside: no command is read
+    between `::stop-commands::<token>` and `::<token>::`, in either form. The
+    token is random, so the text cannot hold the line that ends the stop."""
+    env = {"PR_TITLE": "t", "PR_BODY": FOOTED_BODY, "GITHUB_ACTIONS": "true"}
+    first, second = run("--require-pr", env=env), run("--require-pr", env=env)
+    assert first.returncode == 1
+    token, inside, after = fenced(first.stdout)
+    assert len(inside) == 3 and all(line.startswith("pr-text: description: line ") for line in inside)
+    assert len(after) == 1 and after[0].startswith("pr-text: 3 line(s)")
+    assert fenced(second.stdout)[0] != token
+
+
+def test_on_github_a_clean_run_prints_no_fence():
+    done = run("--require-pr", env={"PR_TITLE": "t", "PR_BODY": CLEAN_BODY, "GITHUB_ACTIONS": "true"})
+    assert done.returncode == 0
+    assert done.stdout.splitlines() == ["pr-text: clean: the title, the description"]
+
+
 def test_a_long_line_is_cut(tmp_path):
     done = run("--require-pr", env={"PR_TITLE": "t", "PR_BODY": "https://claude.ai/code/" + "a" * 5000})
     assert done.returncode == 1
@@ -293,7 +334,24 @@ def test_the_text_reaches_the_script_through_variables_only():
     assert step["env"]["PR_TITLE"] == "${{ github.event.pull_request.title }}"
     assert step["env"]["PR_BODY"] == "${{ github.event.pull_request.body }}"
     assert "--require-pr" in step["run"] and "--range" in step["run"]
-    assert '"$BASE_SHA..$HEAD_SHA"' in step["run"]
+
+
+def test_the_range_starts_at_the_base_branch_as_it_is_now():
+    """Found by the verifier: the base commit in the event can be older than
+    the base branch. Then commits that are already on the base branch would be
+    read as commits of the pull request."""
+    step = next(s for job in workflow()["jobs"].values() for s in job["steps"] if "pr_text_check.py" in s.get("run", ""))
+    assert '--range "origin/$GITHUB_BASE_REF..$HEAD_SHA"' in step["run"]
+    assert "BASE_SHA" not in step["env"] and "BASE_SHA" not in step["run"]
+
+
+def test_no_run_waits_behind_another():
+    """A run that waits in a concurrency group is cancelled when a newer run
+    joins the group, and the merge-gate hook reads a cancelled check as a
+    check that is not green. A run takes seconds, so each one goes to its end."""
+    wf = workflow()
+    assert "concurrency" not in wf
+    assert all("concurrency" not in job for job in wf["jobs"].values())
 
 
 def test_each_action_is_pinned_to_a_commit():
