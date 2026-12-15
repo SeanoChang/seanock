@@ -4036,6 +4036,10 @@ thread.
   listed short. The counts are right.
 - **`run.sh` cannot repeat an arm with `--reply`.** Its extra arguments go
   to Codex, not to `codex-run`. The goal-brief runs were started by hand.
+- **A tracked seed file that is deleted in the working tree stops `run.sh`
+  with 1, not 2** (Nit, found by the verifier). git still lists the file,
+  the copy stops at it, and the half-made repo uses up the arm name. Only a
+  person in the middle of an edit to a task gets there, and nothing starts.
 
 ### Pre-existing
 
