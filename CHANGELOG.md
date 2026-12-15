@@ -6,6 +6,48 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.29.0 (2026-12-15)
+
+Added:
+
+- `codex-run --resume <thread id> --worktree <dir>`: a fix round. It sends
+  one more instruction to the thread of an earlier run, in the worktree of
+  that run, with the file check and `--allow` for the round. It starts only
+  when Codex's own record shows the thread in that worktree with a sandbox.
+- `codex-run --reply builder|review`: Codex answers in a JSON schema.
+  `reply.schema.json` holds the five parts of a builder's report,
+  `findings.schema.json` a verdict and a list of findings.
+- After a run `codex-run` prints the id of the thread that the log names
+  (`codex-run: thread <id>`). The codex args of a fix round are held to
+  three options and the instruction.
+- When a run with a role ends before its thread starts, `codex-run` says
+  where to look: the role's settings go to Codex in a form it calls
+  deprecated.
+- A live test of the real Codex, run with `CODEX_LIVE=1`.
+
+Fixed:
+
+- `codex-run` hung when a run put a pipe in the place of its log: the watch
+  loop opened the log to read its size. It reads the size with no open now.
+- `codex-run` emptied the file behind a link that was at the path of its
+  log, and waited for ever on a pipe there. It makes its log itself now: a
+  link, a pipe or a folder at the path of `--log` ends with 2, and a plain
+  file is removed and made again.
+- A `codex-run` file that changes during a run (an edit, a branch switch) no
+  longer breaks that run: the script is one function, read in full first.
+
+Changed:
+
+- `codex-exec`: the builder example asks for the JSON reply and no longer
+  passes `--ephemeral`. A failed check is followed by one fix round on the
+  same thread, then the task goes back to Claude.
+- `codex-run --log` no longer takes a path that holds a link. Before, the
+  events went to the file that the link led to.
+
+Why: a second run after a failed check started from nothing and read the
+code again. A resumed round kept the context and took 30 seconds in the run
+of 2026-12-15, but `codex-run` could not check its files.
+
 ## 0.28.0 (2026-12-15)
 
 Added:

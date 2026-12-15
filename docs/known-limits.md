@@ -3812,3 +3812,160 @@ user's words of 2026-12-15: "for any sol use cases use gpt 6.3 astra".
 - **A map built while its element is hidden.** The boxes are measured, so
   call `set({})` when the element shows.
 - **No mutation run was done for this change.**
+
+## A fix round and a reply schema for Codex (`codex-run --resume`, `--reply`, 0.29.0, 2026-12-15)
+
+`codex-run --resume <thread id> --worktree <dir>` sends one more instruction
+to the thread of an earlier run. `--reply builder|review` gives Codex the
+JSON schema of the answer. After each run the script prints the id of the
+thread.
+
+### By design
+
+- **A round starts only when Codex's own record shows the thread in that
+  worktree.** A resumed thread works in the folder of its record, wherever it
+  is started (seen on codex-cli 0.177.4). With the id of a thread of another
+  folder, files there would change and the file check would read the wrong
+  folder. So the script reads the record under the Codex home: the first
+  line must name the thread and the worktree, and each turn must name the
+  worktree and the sandbox `workspace-write` or `read-only`. Anything else,
+  also a record it cannot read, ends with 2 and starts nothing.
+- **The folder of the record is the one that counts.** The adversary moved
+  the worktree to a name that ends in a line break, left a link at the old
+  path and a clean copy beside it: the check read one folder, the shell
+  dropped the line break and used the other, and a file outside the allowed
+  ones was reported as no change. This was the second break of one class
+  (the path of the worktree taken as a text that the earlier run can shape),
+  so the rule changed for the class. The record holds the path as Codex
+  wrote it at the first run. The path given must lead to exactly that text,
+  with no link from it to the disk. A path with a control character is
+  refused, the starter compares the folder it has entered with the one that
+  was checked, and the report prints the path in a quoted form.
+- **A `.git` that is no plain file is refused before it is opened.** A pipe
+  in its place held the check for ever (found by the adversary).
+- **Nothing but Codex runs with the worktree as its folder.** Codex must
+  start inside the worktree, and the earlier run wrote that folder. A
+  relative `CODEX_HOME` would be read there and not where the record was
+  checked, and a relative `PATH` entry would start a `perl` or a `codex` of
+  the earlier run, outside the sandbox. Then the adversary set a relative
+  `PERL5LIB`: the starter, which the script started inside the worktree,
+  loaded a `POSIX.pm` that the earlier run had left there. That was the
+  second break of one class (a lookup that is read from the current folder
+  after the script has entered the worktree), and a list of such variables
+  cannot be complete. So the rule changed for the class: the starter is
+  started in the lead's folder, loads all it needs there, and enters the
+  worktree as its last step before it becomes Codex. The Codex home and the
+  `PATH` entries must still be full paths, because Codex itself reads them
+  there. A relative file of `-o` is made a full path from the lead's folder
+  (found by the verifier). A first run stays in the lead's folder and is not
+  held to this.
+- **The script makes its log, and writes to no file that it did not make.**
+  The name of the next round's log is easy to guess, and an earlier run can
+  write the temp folders. The adversary put a link at that name: the script,
+  which runs outside the sandbox, emptied the file that the link led to and
+  wrote the events into it. With a pipe there the script waited for ever.
+  Now the path of `--log` must be free or hold a plain file. A link, a pipe
+  or a folder ends with 2 before anything is made. A plain file is removed
+  and not emptied, so a second name of the same file (a hard link) keeps its
+  content. The starter makes the new file only when the name is free
+  (`O_EXCL`), and keeps it open. When the name changes between the early
+  look and the start, Codex is not started and the code is 127. This holds
+  for a first run too, which is a change: a `--log` that is a link worked
+  before 0.29.0.
+- **The log is never opened where an open can wait.** A run can put a pipe
+  or a link in the place of its log while it runs. The watch loop reads the
+  size without an open (`lstat`); a log that is no longer a plain file
+  counts as silence, and the watchdog ends the run. The id of the thread is
+  read from a plain file only, up to one megabyte. A log whose name starts
+  with a dash is a name like any other (the first version of this read used
+  `ls`, which took such a name as an option, and a run that printed all the
+  time was killed as silent: found by the adversary and the verifier).
+- **A project config in the worktree is not loaded.** A first run can leave
+  a `.codex/config.toml` in its worktree, with a `notify` program or an MCP
+  server that would run outside the sandbox. On codex-cli 0.177.4 a resumed
+  round did not load it: "trusted project-local configuration is disabled"
+  (live probe, 2026-12-15). `--trust` would load it; the round's rule takes
+  no such option, and the skill says never to pass it. No test holds this:
+  it is Codex's behaviour, and a later Codex can change it.
+- **The lead's own environment is not checked.** Beyond the `PATH` entries
+  and the Codex home, the script trusts the variables it was started with:
+  `PERL5LIB` or `PERL5OPT` with a full path into a temp folder would load
+  code from there. They are the lead's to set. (Python is started with `-I`
+  and reads no such variable.)
+- **The folders above the log are followed as they are.** Only the last
+  name of the path is held to "free or a plain file". A run that can write
+  a folder above the log can lead the path elsewhere; the script then makes
+  a new file there, or removes a plain file of that exact name.
+- **The script is one function.** Bash reads a script from the disk as it
+  runs. On 2026-12-15 the file was edited during a run: the run ended with a
+  syntax error and its files were never compared. The installed script is a
+  file of a git checkout, which a branch switch rewrites. A function is read
+  in full before it runs.
+- **The record's form is Codex's own, and it can change.** When a new Codex
+  writes its records in another form, `--resume` refuses every thread. The
+  repair is in the reader of the script; the live test shows the break.
+- **Only an id is taken.** Codex also takes a thread name and `--last`. The
+  script takes the 36 characters of an id and nothing else.
+- **A round takes three options and the instruction.** `-o` (or
+  `--output-last-message`) with a file, `-m` (or `--model`) with a model,
+  and `-c model_reasoning_effort=<level>`, then the instruction as the last
+  word.
+  Every other word ends with 2, also a spelling that Codex itself would
+  take (`--model=x`, `-oout.md`), an image, and an instruction that starts
+  with a dash. The verifier found that `--last` in the codex args reached
+  Codex next to the checked id. A list of bad options cannot be complete,
+  as the script does not know every option of every Codex, so it holds a
+  list of good ones.
+- **Only a linked worktree is taken.** The folder must have a `.git` file
+  that starts with `gitdir: `, as `git worktree add` makes it. A repository's
+  own tree has a `.git` folder and is refused. The script does not ask git:
+  the earlier run could write everything that git reads in that folder.
+- **The file check covers the round, not the sum.** The files are recorded
+  at the start of the round. A file that the first run changed outside the
+  allowed ones was reported then, with exit 3.
+- **The role is given again on each round.** A resumed round takes no effort
+  from its thread.
+- **`--reply` does not read the answer.** Codex holds the model to the
+  schema. The script does not parse the file of `-o`.
+- **The builder example of the skill has no `--ephemeral` now.** A fix round
+  needs the thread on disk. Each such run leaves one session record under
+  `~/.codex/sessions`, and Codex's own lists show it.
+- **The role's settings go to Codex as -c values.** Codex has called `-c`
+  deprecated since 0.175 and still takes the two keys of this script
+  (`model_reasoning_effort`, `developer_instructions`). The other way is a
+  profile, a file `~/.codex/<role>.config.toml` for each role, which needs a
+  change to the installer. The user chose on 2026-12-15 to leave it. Two
+  things show the day Codex refuses a key: the script prints where to look
+  when a run with a role ends before its thread starts, and
+  `test_live_a_role_a_reply_and_a_resumed_round` fails.
+
+### Pre-existing, not fixed
+
+- **A first run takes any codex argument.** The lead writes `-s
+  workspace-write` itself, and the script does not check it. With
+  `-s danger-full-access` a first run has no sandbox. The skill forbids the
+  two `--dangerously-` options; nothing enforces it.
+- **The sandbox does not close the temp folders.** Codex's record of a turn
+  shows `exclude_slash_tmp: false`, and a run in `workspace-write` wrote a
+  file into a sibling folder under `/private/tmp`. The scratchpad of a Claude
+  session is under `/private/tmp`, and so are the worktrees and the logs of
+  `codex-run`. A run can write another run's worktree, and its own log. The
+  file check reads the run's own worktree only. The header of the script
+  has said since 0.14 that a run can write `/tmp`; the reach of it was not
+  written down. A fix would set the sandbox to leave the temp folders out,
+  or keep the worktrees elsewhere.
+- **The thread id is read from the log, which the run can write.** The line
+  is printed only for an id of the right form, and `--resume` checks the id
+  against Codex's record. A run could still print the id of another thread
+  of its own worktree.
+
+### Not covered
+
+- **The live test is not in CI.** It needs the real Codex and a signed-in
+  plan: `CODEX_LIVE=1 python3 -m pytest tests/test_codex_run.py -k live`.
+  It ran on 2026-12-15 on codex-cli 0.177.4 and passed.
+- **A fix round after a run that the watchdog killed.** Not run.
+- **Two rounds on one thread at one time.** Not run.
+- **`--reply review` with the real Codex.** The live test uses
+  `--reply builder`. An earlier run of that day gave valid JSON for a schema
+  of the builder's kind.

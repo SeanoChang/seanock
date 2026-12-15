@@ -39,8 +39,8 @@ the role's instructions with the run and sets its model and effort.
 - Every role runs on GPT-6.3 Astra. No work goes to another Codex model.
 - To change the effort for one run, pass
   `-c model_reasoning_effort='"high"'` in the codex args: it wins over the
-  role's. Run the builder at `high` for tier 2 work, and for the one retry
-  after a run that failed its check. Run it at `low` for a batch of
+  role's. Run the builder at `high` for tier 2 work, and for the fix round
+  after a run that failed its check (see Verify). Run it at `low` for a batch of
   mechanical items. (On 2026-12-15, GPT-6.3 Astra passed every hidden test
   of four build tasks at `medium`, and of two at `low`: see Evidence.)
 - Effort levels: `low · medium · high · xhigh · max · ultra`. `xhigh` only
@@ -59,12 +59,24 @@ native: the harness tracks them, so they need no watchdog.)
 ```bash
 ~/.claude/skills/codex-exec/scripts/codex-run \
   --log <scratchpad>/codex-<task>.jsonl --idle 300 --max 1800 \
-  --role builder \
+  --role builder --reply builder \
   --worktree <scratchpad>/wt-<task> --repo <repo> \
   --allow 'src/billing/*' --allow 'tests/test_billing.py' -- \
-  -s workspace-write --ephemeral \
-  -o <scratchpad>/codex-<task>.md "<brief>"
+  -s workspace-write \
+  -o <scratchpad>/codex-<task>.json "<brief>"
 ```
+
+- `--reply builder` makes the answer a JSON object with the five parts of a
+  builder's report: `result` (`done`, `partial` or `blocked`), `changes`,
+  `evidence` (each check command and its output), `not_covered` and `open`.
+  It is in the file of `-o`. Use `--reply review` with the `verifier` and
+  the `adversary` role: `verdict`, and `findings` with a severity, a file, a
+  line, a summary and a failure scenario for each.
+- After the run, the line `codex-run: thread <id>` gives the id of the
+  thread. Keep it: a fix round needs it (see Verify). A run made with
+  `--ephemeral` leaves no thread to go back to, so use `--ephemeral` only for
+  a run that gets no second round, such as a review. Without it, each run
+  leaves one session record under `~/.codex/sessions`.
 
 - `--worktree` makes a new git worktree from the HEAD of `--repo` and runs
   Codex there, so the lead's tree is never touched and several runs can go at
@@ -96,6 +108,11 @@ native: the harness tracks them, so they need no watchdog.)
   `codex` is not on PATH or cannot be started (no worktree and no log are
   made when it is not on PATH); 2 for bad usage. Raise `--idle` when the
   brief runs a slow test suite that prints nothing for minutes.
+- `codex-run` makes the log itself. The path of `--log` must be free, or
+  hold a plain file, which is removed and made again. A link, a pipe or a
+  folder there ends with 2 and starts nothing: the logs are in a temp
+  folder, which an earlier run could write. Take a new name, and look at
+  what was there.
 - On exit 124: read the last events, then retry once with a narrower brief or
   take the task back to Claude. A stall counts as a failed attempt. With
   `--worktree`, a killed run has its files compared too: the count and the
@@ -131,9 +148,13 @@ Context:  what is decided, what is ruled out, paths to read
 Budget:   expected minutes; at 2x, stop and report
 Do not:   Make reasonable assumptions; do not ask questions. Do not start
           agents or run a command that needs approval; report it instead.
-Return:   Reply in five short lines: Result, Changes, Evidence (the check
-          output), Not covered, Open.
+Return:   Fill the reply: result, changes, evidence (each check command
+          and its output), not_covered, open.
 ```
+
+- The Return line above goes with `--reply builder`. For a run with no
+  `--reply`, write "Reply in five short lines: Result, Changes, Evidence
+  (the check output), Not covered, Open."
 
 - Keep the "do not ask questions" sentence word for word. Astra stops to ask
   when an answer could change the outcome, and `exec` has no one to answer.
@@ -172,7 +193,43 @@ Return:   Reply in five short lines: Result, Changes, Evidence (the check
   full checks and commit in the lead's tree: that run is the last word, since
   an allowed or ignored file in the worktree can sway a check there. Remove
   the worktree with `git -C <repo> worktree remove --force <worktree>`.
-- If Codex fails the check twice, take the task back to Claude.
+- When the check fails, send one fix round to the same thread. It has
+  already read the code, so the round is short (30 seconds in the run of
+  2026-12-15):
+
+  ```bash
+  ~/.claude/skills/codex-exec/scripts/codex-run \
+    --log <scratchpad>/codex-<task>-2.jsonl --idle 300 --max 1800 \
+    --role builder --reply builder \
+    --resume <thread id> --worktree <scratchpad>/wt-<task> \
+    --allow 'src/billing/*' --allow 'tests/test_billing.py' -- \
+    -c model_reasoning_effort='"high"' \
+    -o <scratchpad>/codex-<task>-2.json "<the check output that failed, and what must hold>"
+  ```
+
+  - `--worktree` is the worktree of the first run. `--resume` makes none,
+    and it runs nowhere else: not in the lead's tree, and not for a thread
+    that Codex's own record shows in another folder or with no sandbox.
+    The folder must still be where the first run had it: a round is refused
+    when the worktree was moved and a link was left in its place.
+  - The Codex home (`CODEX_HOME`, or `$HOME/.codex`) and each entry of
+    `PATH` must be full paths: Codex is started inside the worktree. A
+    relative file of `-o` is read from your folder, not from the worktree.
+  - Never pass `--trust`. Without it Codex does not load a
+    `.codex/config.toml` that the first run left in the worktree (seen on
+    codex-cli 0.177.4).
+  - The codex args of a round are only three options and the instruction:
+    `-o <file>` (or `--output-last-message`), `-m <model>` (or `--model`)
+    and `-c model_reasoning_effort=<level>`, then the instruction as the
+    last word, which must not start with a dash. `codex-run` refuses every other
+    word: an option of Codex can name another thread (`--last`), start the
+    session somewhere else, or lift the sandbox. The thread keeps its
+    sandbox and its folder, so `-s`, `-C` and `--repo` have no place here.
+  - Give `--role` again. A resumed round takes no effort from the thread:
+    without one it runs at the default of the Codex config.
+  - The file check and `--allow` cover this round alone. `git diff` in the
+    worktree shows the sum of both rounds.
+- If the check fails again after the fix round, take the task back to Claude.
 - Codex runs count toward the workflow agent count in the `delegate` skill.
 
 ## Review of local changes
@@ -264,9 +321,25 @@ defects, which passed its own tests.
 - **`codex exec resume <thread id>` keeps the context.** A second
   instruction, sent from the folder of the worktree, was done in the same
   worktree in 30 seconds, and it named the open point of the first run. The
-  first run must be made without `--ephemeral`. `codex-run` has no
-  `--worktree` for a resumed run, so the file check of `--allow` does not
-  run on it.
+  first run must be made without `--ephemeral`. Since 0.29.0
+  `codex-run --resume` runs such a round with the file check.
+- **What a resumed round keeps, and what it does not** (codex-cli 0.177.4,
+  from Codex's own session records):
+  - It works in the folder of the thread's record, wherever it is started.
+    Started from another folder, it still wrote into the first worktree.
+  - It keeps the sandbox. A write to a folder under the home folder was
+    refused in a resumed round as in a first run.
+  - It does not keep the effort. A thread made at `low` ran its next rounds
+    at `high`, the default of the config, until an effort was given.
+  - With `--role builder` and no other argument, the record of a round shows
+    `gpt-6.3-astra` at `medium`: the values of the role file.
+- **The sandbox does not close the temp folders.** The record of each turn
+  shows `exclude_slash_tmp: false`, and a write to a sibling folder under
+  `/private/tmp` went through. The scratchpad of a Claude session is under
+  `/private/tmp`. So a run can write the other worktrees and the logs there;
+  the file check reads the run's own worktree only.
+- **A run in the sandbox cannot write the Codex home.** A write to
+  `~/.codex/sessions`, and to the record of its own thread, was refused.
 
 What this does not show: a task that some arm failed; a second run of any arm; work longer than
 20 minutes; the `persistent` effort; the adversary role on 6.3. The tasks and
