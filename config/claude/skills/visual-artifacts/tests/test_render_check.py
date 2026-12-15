@@ -1354,3 +1354,21 @@ def test_a_strip_is_allowed_in_every_reading_format(tmp_path, name):
     html = GOOD + STRIP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
     found = rendered(tmp_path, html, widths=(390, 1280))
     assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "h-overflow", "page-error", "console"}, found
+
+
+# --- Kit.mindmap on a page that only tells ----------------------------------------------------------------------
+
+MAP_PAGE = ('<meta name="va:format" content="{name}"><style>{css}</style><h1 class="wrap">How the lectures hang together</h1><figure class="fig"><div class="mindmap" id="m"></div></figure><script>{kit}</script>'
+            '<script>Kit.mindmap(document.getElementById("m"), {{ nodes: [{{ id: "r", label: "Six lectures, one chain", note: "A disk access costs about 10 ms.", mark: "10 ms" }},'
+            '{{ id: "A", parent: "r", badge: "A", label: "Memory hides the disk" }}, {{ id: "B", parent: "r", badge: "B", label: "Files live on the disk" }},'
+            '{{ id: "L1", parent: "A", num: 1, label: "TLB and demand paging" }}, {{ id: "L2", parent: "A", num: 2, label: "Page replacement" }}, {{ id: "L3", parent: "B", num: 3, label: "Disk allocation" }}],'
+            'links: [{{ from: "r", to: "A", rel: "problem", why: "Page tables add memory reads" }}, {{ from: "L1", to: "L2", rel: "leaves", why: "A victim is needed on every fault" }},'
+            '{{ from: "A", to: "B", rel: "so", when: "Paging made the disk a backing store.", why: "Files make it a store of named bytes." }}] }});</script>')
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("name", ["guide", "quick", "learn", "study"])
+def test_a_mind_map_is_allowed_in_every_reading_format(tmp_path, name):
+    html = GOOD + MAP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
+    found = rendered(tmp_path, html, widths=(390, 1280))
+    assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "format-rhetorical", "h-overflow", "page-error", "console"}, found

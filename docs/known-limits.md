@@ -3769,3 +3769,46 @@ user's words of 2026-12-15: "for any sol use cases use gpt 6.3 astra".
   test files on 2026-12-15, while other sessions and agents used the
   machine. The file passed alone right after (231 of 231). Which test it
   was is not known.
+
+## The mind map (`Kit.mindmap`, 0.28.0, 2026-12-15)
+
+### By design
+
+- **Three levels: the root, the groups, the leaves.** A deeper node is not
+  drawn. It is listed in `dropped`.
+- **Three kinds of link have a place.** Root to group, a leaf to the next
+  leaf, a group to the next group. A link between two nodes that are not
+  neighbours would cross other boxes, so it is left out and listed in
+  `dropped`. Nothing on the page says so; the builder reads `dropped`.
+- **The map is as wide as its content.** In a narrow column, and on a
+  phone, it scrolls sideways inside its own box. The sample page gave the
+  map the whole width of the page in both width modes; in a docs page the
+  map keeps to the column like every other block.
+- **The picker of the sample page is not in the kit.** Look, layout, labels
+  and depth are options of the call. A page that wants a control builds it
+  with `Kit.seg` and calls `set()`.
+- **The hand look needs a font from the page.** The page loads a
+  handwriting face and names it in `--font-hand` on `.mindmap`. Without it
+  the text stays in the body face and only the lines look drawn. The map is
+  placed again each time a font finishes loading, also after `set()`.
+- **The heading of the root is `--ink-2`, not the accent ink** as on the
+  sample: the accent ink on the accent fill is 4.2 to 1.
+- **The words of the card are fixed**: "The whole map", "Link", "Opens
+  with", "Comes from", "Leads to", "Walk the chain".
+- **Small differences from the sample.** The card of a group names the
+  neighbour group in full ("Comes from B · Files live on the disk"; the
+  sample wrote "Comes from B"). The lines between neighbours are `--ink-2`,
+  a little lighter than on the sample. The legend takes its word from the
+  first link of each kind, so two words for one kind of line show as one.
+- **On a phone the detail card covers the picked node.** The card stays
+  at the foot of the window and is about half a screen high at 390 px, as on
+  the sample. Show all, or a scroll, brings the map back.
+
+### Not tested
+
+- **A map with more than seven groups or more than six leaves in a group.**
+  The random test goes to those sizes.
+- **Browsers other than Chromium, touch input and a screen reader.**
+- **A map built while its element is hidden.** The boxes are measured, so
+  call `set({})` when the element shows.
+- **No mutation run was done for this change.**

@@ -6,6 +6,23 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.28.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.mindmap(el, { nodes, links, look, layout, labels,
+  depth, legend, walk, onFocus })`, a mind map whose lines say why. The
+  root holds the one fact, each group has a hue and a letter badge, each
+  leaf has a number, and every link is a labelled line: the word of the
+  relation, the reason, and the condition. A click on a node or a label
+  lights its path, dims the rest and fills a detail card; Prev, Next and
+  the arrow keys walk the chain. Three looks (doodle, hand, clean), two
+  layouts (to the right, two-sided), full or one-word labels, and all
+  nodes or the groups only. The layout is a pure function from measured
+  sizes to boxes, and `check()` reports any overlap, any box outside the
+  map and the smallest font.
+- `SKILL.md`: a row in "Pick the representation" and the kit reference.
+
 ## 0.27.0 (2026-12-15)
 
 Changed:

@@ -2919,3 +2919,367 @@ def test_strip_show_during_play_leaves_no_pin_behind(browser):
     pg = strip_page(browser, cached=())
     pg.evaluate("api.play(); api.show(2); api.stop()")
     assert pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+
+
+# --- Kit.mindmap: a mind map whose lines say why --------------------------------------------------------------------
+
+MAP_NODES = [
+    {"id": "root", "eyebrow": "OS final", "label": "Six lectures, one chain", "note": "A disk access costs about 10 ms.", "mark": "10 ms", "line": "Almost every topic answers one fact."},
+    {"id": "A", "parent": "root", "badge": "A", "label": "Memory hides the disk", "sub": "Lectures 1–2"},
+    {"id": "B", "parent": "root", "badge": "B", "label": "Files live on the disk", "sub": "Lectures 3–4"},
+    {"id": "C", "parent": "root", "badge": "C", "label": "Make the disk fast", "sub": "Lectures 5–6", "hue": "violet"},
+    {"id": "L1", "parent": "A", "num": 1, "name": "Lecture 1", "label": "TLB and demand paging", "line": "The TLB caches translations.", "rows": [{"label": "Problem", "text": "Page tables add memory reads"}, {"label": "Fix", "text": "TLB; demand paging"}]},
+    {"id": "L2", "parent": "A", "num": 2, "label": "Page replacement"},
+    {"id": "L3", "parent": "B", "num": 3, "label": "Intro to file systems"},
+    {"id": "L4", "parent": "B", "num": 4, "label": "Disk allocation"},
+    {"id": "L5", "parent": "C", "num": 5, "label": "Disk scheduling"},
+    {"id": "L6", "parent": "C", "num": 6, "label": "RAID"},
+]
+MAP_LINKS = [
+    {"from": "root", "to": "A", "rel": "problem", "why": "Page tables add memory reads; RAM too small"},
+    {"from": "root", "to": "B", "rel": "problem", "why": "Disk has no names or protection"},
+    {"from": "root", "to": "C", "rel": "problem", "why": "Seeks dominate"},
+    {"from": "L1", "to": "L2", "rel": "leaves", "why": "A victim is needed on every fault"},
+    {"from": "L2", "to": "L3", "rel": "leaves", "why": "Fails when demand is above the frames"},
+    {"from": "L3", "to": "L4", "rel": "leaves", "why": "Choosing blocks for a file"},
+    {"from": "L4", "to": "L5", "rel": "leaves", "why": "A path walk is many 10 ms reads"},
+    {"from": "L5", "to": "L6", "rel": "leaves", "why": "Still one arm, still a seek"},
+    {"from": "A", "to": "B", "rel": "so", "when": "Demand paging made the disk a backing store.", "why": "Files make the disk a store of named bytes."},
+    {"from": "B", "to": "C", "rel": "so", "when": "A file layout fixes where blocks sit.", "why": "The question becomes how to make each access cheaper."},
+]
+MAP_BODY = '<body><div class="mindmap" id="m"></div></body>'
+MAP_MAKE = "([nodes, links, more]) => { window.api = Kit.mindmap(document.getElementById('m'), Object.assign({ nodes, links }, more)); return api.check(); }"
+
+
+def map_page(browser, nodes=MAP_NODES, links=MAP_LINKS, more=None, width=1440, scheme="light"):
+    pg = load(browser, MAP_BODY, width=width, color_scheme=scheme)
+    pg.first_check = pg.evaluate(MAP_MAKE, [nodes, links, more or {}])
+    return pg
+
+
+def clean(check):
+    return check["hits"] == [] and check["out"] == [] and check["resized"] == [] and check["minFont"] >= 15
+
+
+@pytest.mark.slow
+def test_mindmap_places_every_box_apart_in_every_variant(browser):
+    pg = map_page(browser)
+    assert clean(pg.first_check) and pg.first_check["boxes"] == 20, pg.first_check  # 10 nodes and 10 labels
+    for look in ("doodle", "hand", "clean"):
+        for layout in ("right", "both"):
+            for labels in ("full", "word"):
+                for depth in ("all", "groups"):
+                    got = pg.evaluate("o => { api.set(o); return api.check(); }", {"look": look, "layout": layout, "labels": labels, "depth": depth})
+                    assert clean(got), (look, layout, labels, depth, got)
+                    assert got["boxes"] == (20 if depth == "all" else 9), (depth, got["boxes"])
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_keeps_every_box_apart_on_random_maps(browser):
+    import random
+
+    rng = random.Random(1215)
+    words = "page table disk block inode cache journal thread lock seek stripe parity frame fault mount path link bitmap victim clock".split()
+    say = lambda n: " ".join(rng.choice(words) for _ in range(n))
+    pg = load(browser, MAP_BODY, width=1440)
+    runs = 0
+    for case in range(40):
+        nodes = [{"id": "root", "eyebrow": say(rng.randint(1, 3)), "label": say(rng.randint(1, 5)), "note": say(rng.randint(3, 14)) if rng.random() < 0.6 else ""}]
+        links, leaves = [], []
+        for i in range(rng.randint(1, 7)):
+            bid = f"B{i}"
+            nodes.append({"id": bid, "parent": "root", "badge": chr(65 + i), "label": say(rng.randint(1, 6)), "sub": say(rng.randint(1, 3)) if rng.random() < 0.7 else ""})
+            if rng.random() < 0.75:
+                links.append({"from": "root", "to": bid, "rel": "problem", "why": say(rng.randint(1, 14))})
+            if i and rng.random() < 0.8:
+                links.append({"from": f"B{i - 1}", "to": bid, "rel": "so", "when": say(rng.randint(2, 12)) if rng.random() < 0.7 else "", "why": say(rng.randint(2, 16))})
+            for j in range(rng.randint(0, 6)):
+                lid = f"{bid}L{j}"
+                nodes.append({"id": lid, "parent": bid, "num": len(leaves) + 1, "label": say(rng.randint(1, 7))})
+                leaves.append(lid)
+        for k in range(1, len(leaves)):
+            if rng.random() < 0.8:
+                links.append({"from": leaves[k - 1], "to": leaves[k], "rel": "leaves", "why": say(rng.randint(1, 9))})
+        for layout in ("right", "both"):
+            for labels in ("full", "word"):
+                for depth in ("all", "groups"):
+                    got = pg.evaluate(MAP_MAKE, [nodes, links, {"layout": layout, "labels": labels, "depth": depth, "look": "clean"}])
+                    runs += 1
+                    assert clean(got), (case, layout, labels, depth, got["hits"][:4], got["out"][:4], got["resized"][:3], got["minFont"])
+    assert runs == 320 and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_names_each_part_in_words_and_each_line_by_its_stroke(browser):
+    pg = map_page(browser)
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-badge')].map(e => e.textContent)") == ["A", "B", "C"]
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-num')].map(e => e.textContent)") == ["1", "2", "3", "4", "5", "6"]
+    hues = pg.evaluate("[...document.querySelectorAll('#m .mm-branch')].map(e => e.dataset.hue)")
+    assert hues == ["blue", "orange", "violet"] and pg.evaluate("document.querySelector('#m [data-id=L5]').dataset.hue") == "violet"  # a leaf takes the hue of its group
+    assert pg.evaluate("document.querySelectorAll('#m .mm-note mark').length") == 1 and pg.evaluate("document.querySelector('#m .mm-note mark').textContent") == "10 ms"
+    strokes = pg.evaluate("({ tree: document.querySelectorAll('#m .mm-ink .mm-tree').length > 0, dash: getComputedStyle(document.querySelector('#m .mm-ink .mm-dash')).strokeDasharray, solid: getComputedStyle(document.querySelector('#m .mm-ink .mm-solid')).strokeDasharray, heads: document.querySelectorAll('#m .mm-ink .mm-head').length })")
+    assert strokes["tree"] and strokes["dash"] != "none" and strokes["solid"] == "none" and strokes["heads"] == 7  # every chain link ends in an arrow head
+    assert pg.evaluate("document.querySelector('#m .mm-label[data-kind=chain][data-col=branch]').getAttribute('aria-label')") == "Memory hides the disk to Files live on the disk: when Demand paging made the disk a backing store. so Files make the disk a store of named bytes."
+    legend = pg.evaluate("[...document.querySelectorAll('#m .mm-legend b')].map(e => e.textContent)")
+    assert legend == ["problem", "leaves", "when … so"]  # a link with a condition is named with it, as on the sample page
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-node, #m .mm-label')].every(e => e.tagName === 'BUTTON' && e.type === 'button')")
+
+
+@pytest.mark.slow
+def test_mindmap_lights_the_path_of_a_pick_and_says_what_it_is(browser):
+    pg = map_page(browser)
+    assert "The whole map" in pg.evaluate("document.querySelector('#m .mm-detail').textContent")
+    pg.click("#m [data-id=L1]")
+    lit = pg.evaluate("[...document.querySelectorAll('#m .mm-node.is-on')].map(e => e.dataset.id).sort()")
+    assert lit == ["A", "L1", "L2", "root"] and pg.evaluate("document.querySelector('#m .mm-stage').classList.contains('has-focus')")
+    pg.wait_for_timeout(400)  # the dimming fades in
+    assert float(pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L5]')).opacity")) < 0.5 and pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L1]')).opacity") == "1"
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    for part in ("A · Memory hides the disk", "TLB and demand paging", "The TLB caches translations.", "Problem", "Page tables add memory reads", "Fix"):
+        assert part in card, part
+    assert pg.evaluate("document.querySelector('#m .mm-detail').dataset.hue") == "blue" and pg.evaluate("document.querySelector('#m [data-id=L1]').getAttribute('aria-pressed')") == "true"
+    pg.click("#m [data-id=B]")
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    for part in ("Opens with", "Disk has no names or protection", "Comes from A · Memory hides the disk", "Leads to C · Make the disk fast"):
+        assert part in card, part
+    pg.click("#m .mm-label[data-kind=chain][data-col=leaf] >> nth=0")
+    card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    assert "Lecture 1 → 2 · Page replacement" in card and "A victim is needed on every fault" in card
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-node.is-on')].map(e => e.dataset.id).sort()") == ["L1", "L2"]
+    pg.click("#m [data-id=root]")  # the root lights everything
+    assert not pg.evaluate("document.querySelector('#m .mm-stage').classList.contains('has-focus')") and "Almost every topic" in pg.evaluate("document.querySelector('#m .mm-detail').innerText")
+    pg.evaluate("api.focus(null)")
+    assert pg.evaluate("api.current") is None and pg.evaluate("document.querySelectorAll('#m .is-focus').length") == 0
+    for bad in ("api.focus({ node: 'nope' })", "api.focus({ link: 99 })", "api.focus('x')", "api.focus({})"):
+        pg.evaluate(bad)
+        assert pg.evaluate("api.current") is None
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_walks_the_chain_with_the_card_and_with_the_keyboard(browser):
+    pg = map_page(browser)
+    now = "api.current && api.current.node"
+    pg.click("#m .mm-walk [data-walk='1']")
+    assert pg.evaluate(now) == "L1"
+    pg.click("#m .mm-walk [data-walk='1']")
+    assert pg.evaluate(now) == "L2"
+    pg.click("#m .mm-walk [data-walk='-1']")
+    assert pg.evaluate(now) == "L1"
+    pg.click("#m .mm-walk [data-walk='-1']")
+    assert pg.evaluate(now) == "L6"  # round the end
+    pg.focus("#m [data-id=L6]")
+    pg.keyboard.press("ArrowRight")
+    assert pg.evaluate(now) == "L1"
+    pg.keyboard.press("ArrowLeft")
+    assert pg.evaluate(now) == "L6"
+    pg.keyboard.press("Escape")
+    assert pg.evaluate("api.current") is None
+    pg.click("#m [data-id=L3]")
+    pg.click("#m .mm-walk [data-walk='0']")  # Show all
+    assert pg.evaluate("api.current") is None
+    pg.evaluate("api.set({ depth: 'groups' }); api.walk(1)")
+    assert pg.evaluate(now) == "A" and pg.evaluate("document.querySelectorAll('#m .mm-leaf').length") == 0
+    pg.evaluate("api.focus({ node: 'B' }); api.set({ depth: 'all' })")
+    assert pg.evaluate(now) == "B"  # a pick that is still on the map stays
+    pg.evaluate("api.focus({ node: 'L4' }); api.set({ depth: 'groups' })")
+    assert pg.evaluate("api.current") is None  # a pick that left the map is dropped
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_word_labels_keep_the_full_text_for_a_screen_reader(browser):
+    pg = map_page(browser, more={"labels": "word"})
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-txt')].every(e => getComputedStyle(e).display === 'none')")
+    assert "A victim is needed on every fault" in pg.evaluate("document.querySelector('#m .mm-label[data-kind=chain][data-col=leaf]').getAttribute('aria-label')")
+    assert pg.evaluate("api.opts") == {"onFocus": None, "look": "doodle", "layout": "right", "labels": "word", "depth": "all"}
+    pg.evaluate("api.set({ look: 'nope', layout: 5, labels: null })")
+    assert pg.evaluate("[api.opts.look, api.opts.layout, api.opts.labels]") == ["doodle", "right", "full"]
+
+
+@pytest.mark.slow
+def test_mindmap_treats_every_value_as_text(browser):
+    bad = '<img src=x onerror="window.pwned=1"><b>x</b>'
+    nodes = [{"id": "r", "eyebrow": bad, "label": bad, "note": bad + " end", "mark": "<b>x</b>", "line": bad},
+             {"id": "g", "parent": "r", "badge": bad, "label": bad, "sub": bad, "hue": bad, "kicker": bad},
+             {"id": bad, "parent": "g", "num": bad, "label": bad, "name": bad, "line": bad, "rows": [{"label": bad, "text": bad}]},
+             {"id": "l2", "parent": "g", "num": 2, "label": "two"}]
+    links = [{"from": "r", "to": "g", "rel": bad, "why": bad, "when": bad}, {"from": bad, "to": "l2", "rel": bad, "why": bad, "when": bad}]
+    pg = map_page(browser, nodes=nodes, links=links, more={"legend": {"tree": bad, "dash": bad}})
+    for sel in ("{ node: 'r' }", "{ node: 'g' }", "{ link: 0 }", "{ link: 1 }", "null"):
+        pg.evaluate(f"api.focus({sel})")
+        assert pg.evaluate("document.querySelectorAll('#m img, #m .mm-node b, #m .mm-label .mm-txt b, #m .mm-detail dd b, #m .mm-detail h3 b, #m .mm-legend img').length") == 0, sel
+    pg.evaluate("([id]) => api.focus({ node: id })", [bad])
+    assert pg.evaluate("document.querySelectorAll('#m img').length") == 0 and pg.evaluate("api.current.node") == bad
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("window.pwned") is None and pg.errors == []
+    assert pg.evaluate("document.querySelector('#m .mm-note mark').textContent") == "<b>x</b>"  # the marked words are text too
+    assert pg.evaluate("document.querySelector('#m .mm-branch').dataset.hue") == "blue"  # a hue that is not a hue falls back
+
+
+MAP_JUNK = ["null", "undefined", "5", "'abc'", "{}", "[null]", "[5, 'x', null, {}]", "NaN", "[[1], [2]]"]
+
+
+@pytest.mark.slow
+def test_mindmap_draws_and_does_not_throw_whatever_the_page_hands_it(browser):
+    pg = load(browser, MAP_BODY, width=1200)
+    calls = ["Kit.mindmap(el)", "Kit.mindmap(el, null)", "Kit.mindmap(el, 5)", "Kit.mindmap(el, { nodes: [{ id: 'a', parent: 'a' }] })",
+             "Kit.mindmap(el, { nodes: [{ id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }] })", "Kit.mindmap(el, { nodes: [{ id: 'r' }, { id: 'r' }, { id: 'g', parent: 'r' }], links: [{ from: 'r', to: 'g' }, { from: 'r', to: 'g' }, { from: 'g', to: 'g' }, { from: 'g', to: 'nope' }] })"]
+    for junk in MAP_JUNK:
+        calls += [f"Kit.mindmap(el, {{ nodes: {junk}, links: {junk} }})", f"Kit.mindmap(el, {{ nodes: [{{ id: 'r', label: {junk}, note: {junk}, mark: {junk}, rows: {junk} }}, {{ id: 'g', parent: 'r', badge: {junk}, sub: {junk}, hue: {junk} }}, {{ id: 'l', parent: 'g', num: {junk}, rows: [{junk}] }}], links: [{junk}, {{ from: 'r', to: 'g', rel: {junk}, why: {junk}, when: {junk} }}], look: {junk}, layout: {junk}, labels: {junk}, depth: {junk}, legend: {junk}, walk: {junk}, onFocus: {junk} }})"]
+    for call in calls:  # eval runs only the fixed call strings built above, inside the test page
+        out = pg.evaluate("call => { const el = document.getElementById('m'); try { const api = eval(call); api.walk(1); api.walk(-1); api.focus({ node: 'r' }); api.focus({ link: 0 }); api.set({ layout: 'both', depth: 'groups' }); api.focus(null); const c = api.check(); return { hits: c.hits.length, out: c.out.length, text: el.textContent }; } catch (e) { return { error: String(e) }; } }", call)
+        assert "error" not in out, (call, out)
+        assert out["hits"] == 0 and out["out"] == 0 and "undefined" not in out["text"] and "NaN" not in out["text"], (call, out)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_leaves_out_what_has_no_place_and_says_so(browser):
+    nodes = MAP_NODES + [{"id": "deep", "parent": "L1", "label": "Too deep"}, {"id": "lost", "parent": "nowhere", "label": "No parent on the map"}]
+    links = MAP_LINKS + [{"from": "L1", "to": "L6", "why": "not neighbours"}, {"from": "A", "to": "L3", "why": "a group to a leaf"}, {"from": "A", "to": "C", "why": "not neighbours"}, {"from": "L2", "to": "L1", "why": "a second link for one pair"}]
+    pg = map_page(browser, nodes=nodes, links=links)
+    assert clean(pg.first_check) and pg.first_check["boxes"] == 20
+    assert pg.evaluate("api.dropped") == ["node deep", "node lost", "link 10 (L1 to L6)", "link 11 (A to L3)", "link 12 (A to C)", "link 13 (L2 to L1)"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width,scheme", [(390, "dark"), (800, "light"), (1440, "dark")])
+def test_mindmap_scrolls_inside_its_own_box_and_never_the_page(browser, width, scheme):
+    pg = map_page(browser, width=width, scheme=scheme)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    assert clean(pg.evaluate("api.check()"))
+    box = pg.evaluate("(() => { const s = document.querySelector('#m .mm-scroll'), d = document.querySelector('#m .mm-detail').getBoundingClientRect(); return { scrolls: s.scrollWidth > s.clientWidth, detailRight: d.right, detailLeft: d.left }; })()")
+    assert box["scrolls"] == (width < 1440) and box["detailLeft"] >= 0 and box["detailRight"] <= width
+    pg.click("#m [data-id=L6]")
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_text_keeps_its_contrast_in_both_themes(browser):
+    for scheme in ("light", "dark"):
+        pg = map_page(browser, scheme=scheme)
+        low = pg.evaluate("""(() => {
+          const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+          const probe = document.createElement('span'); document.body.appendChild(probe);
+          const solid = v => { probe.style.color = v; return getComputedStyle(probe).color; };
+          let worst = 99;
+          for (const b of document.querySelectorAll('#m .mm-node')) {
+            const cs = getComputedStyle(b), bg = lum(solid(cs.getPropertyValue('--f').trim() || 'white'));
+            for (const e of b.querySelectorAll('span:not(.mm-badge)')) { const fg = lum(getComputedStyle(e).color), r = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05); worst = Math.min(worst, r); }
+          }
+          return worst; })()""")
+        assert low >= 4.5, (scheme, low)
+
+
+@pytest.mark.slow
+def test_a_second_mindmap_call_replaces_the_first_with_one_set_of_listeners(browser):
+    pg = map_page(browser)
+    pg.evaluate("window.n = 0; Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: 'R' }, { id: 'g', parent: 'r', label: 'G' }], onFocus: () => { window.n++; } })")
+    pg.click("#m [data-id=g]")
+    assert pg.evaluate("window.n") == 1 and pg.evaluate("document.querySelectorAll('#m .mm-stage').length") == 1 and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_is_placed_again_when_a_font_arrives_after_a_switch_of_look(browser):
+    import base64
+
+    font = base64.b64encode((ASSETS / "katex" / "fonts" / "KaTeX_Typewriter-Regular.woff2").read_bytes()).decode()
+    pg = map_page(browser)
+    pg.evaluate("document.getElementById('m').style.setProperty('--font-hand', 'LateHand, sans-serif'); api.set({ look: 'hand' })")
+    assert clean(pg.evaluate("api.check()"))
+    pg.evaluate("async font => { const f = new FontFace('LateHand', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.fonts.check('15px LateHand')")
+    got = pg.evaluate("api.check()")
+    assert clean(got), (got["resized"][:3], got["hits"][:3])
+
+
+CARD_CONTRAST = """(() => {
+  const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const card = document.querySelector('#m .mm-detail'), bg = lum(getComputedStyle(card).backgroundColor);
+  let worst = 99, where = '';
+  for (const e of card.querySelectorAll('.mm-kicker, h3, p, dt, dd')) { if (!e.textContent.trim()) continue; const fg = lum(getComputedStyle(e).color), r = (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05); if (r < worst) { worst = r; where = e.className || e.tagName; } }
+  return [worst, where]; })()"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_mindmap_card_text_keeps_its_contrast_for_every_kind_of_pick(browser, scheme):
+    nodes = [dict(MAP_NODES[0], rows=[{"label": "Root fact", "text": "A disk access costs about 10 ms."}])] + MAP_NODES[1:]
+    pg = map_page(browser, nodes=nodes, scheme=scheme)
+    for pick in ("null", "{ node: 'root' }", "{ node: 'A' }", "{ node: 'B' }", "{ node: 'C' }", "{ node: 'L1' }", "{ link: 0 }", "{ link: 3 }", "{ link: 8 }"):
+        pg.evaluate(f"api.focus({pick})")
+        worst, where = pg.evaluate(CARD_CONTRAST)
+        assert worst >= 4.5, (scheme, pick, where, worst)
+
+
+@pytest.mark.slow
+def test_mindmap_marks_several_phrases_and_names_a_conditional_link_in_the_legend(browser):
+    nodes = [dict(MAP_NODES[0], note="A disk access costs about 10 ms. A memory access costs about 100 ns.", mark=["100 ns", "10 ms", "not there", 5])] + MAP_NODES[1:]
+    pg = map_page(browser, nodes=nodes)
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-note mark')].map(e => e.textContent)") == ["10 ms", "100 ns"]
+    assert pg.evaluate("document.querySelector('#m .mm-note').textContent") == "A disk access costs about 10 ms. A memory access costs about 100 ns."
+    assert pg.evaluate("[...document.querySelectorAll('#m .mm-legend b')].map(e => e.textContent)") == ["problem", "leaves", "when … so"]
+    assert clean(pg.evaluate("api.check()"))
+
+
+@pytest.mark.slow
+def test_mindmap_tells_the_page_when_a_change_of_options_drops_the_pick(browser):
+    pg = map_page(browser)
+    pg.evaluate("([nodes, links]) => { window.seen = []; window.api = Kit.mindmap(document.getElementById('m'), { nodes, links, onFocus: s => window.seen.push(s ? (s.node != null ? s.node : s.link) : null) }); }", [MAP_NODES, MAP_LINKS])
+    pg.evaluate("api.focus({ node: 'L4' }); api.set({ depth: 'groups' })")
+    assert pg.evaluate("window.seen") == ["L4", None]
+    pg.evaluate("window.seen = []; api.focus({ node: 'B' }); api.set({ depth: 'all' })")
+    assert pg.evaluate("window.seen") == ["B", "B"]
+
+
+@pytest.mark.slow
+def test_mindmap_lists_every_node_it_cannot_place_and_places_an_odd_id(browser):
+    pg = load(browser, MAP_BODY, width=1200)
+    cycle = pg.evaluate("Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'a', parent: 'b' }, { id: 'b', parent: 'a' }], links: [{ from: 'a', to: 'b' }] }).dropped")
+    assert cycle == ["node a", "node b", "link 0 (a to b)"]
+    odd = pg.evaluate("""(() => { const api = Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: 'R' }, { id: '__proto__', parent: 'r', label: 'G' }, { id: 'constructor', parent: '__proto__', label: 'L' }],
+      links: [{ from: 'r', to: '__proto__', why: 'w' }] }); const c = api.check(), g = document.querySelector('#m .mm-branch').getBoundingClientRect(), r = document.querySelector('#m .mm-root').getBoundingClientRect();
+      return { boxes: c.boxes, hits: c.hits.length, apart: g.left > r.right, dropped: api.dropped }; })()""")
+    assert odd == {"boxes": 4, "hits": 0, "apart": True, "dropped": []}
+    weird = pg.evaluate("(() => { try { Kit.mindmap(document.getElementById('m'), { nodes: [{ id: 'r', label: Object.create(null), note: { toString() { throw new Error('no'); } } }] }); return 'ok'; } catch (e) { return String(e); } })()")
+    assert weird == "ok" and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_keeps_its_scroll_and_the_focused_box_when_a_font_places_it_again(browser):
+    import base64
+
+    font = base64.b64encode((ASSETS / "katex" / "fonts" / "KaTeX_Typewriter-Regular.woff2").read_bytes()).decode()
+    pg = map_page(browser, width=600)
+    pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft = 300; document.querySelector('#m [data-id=L6]').focus({ preventScroll: true }); window.ink = document.querySelector('#m .mm-ink')")
+    pg.evaluate("async font => { const f = new FontFace('Elsewhere', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.querySelector('#m .mm-ink') !== window.ink")  # the map was placed again
+    assert pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft") == 300
+    assert pg.evaluate("document.activeElement.dataset.id") == "L6"
+    pg.evaluate("document.querySelector('#m .mm-label').focus({ preventScroll: true }); window.link = document.activeElement.dataset.link")
+    pg.evaluate("async font => { const f = new FontFace('Elsewhere2', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
+    pg.wait_for_timeout(400)
+    assert pg.evaluate("document.activeElement.classList.contains('mm-label') && document.activeElement.dataset.link === window.link") and pg.errors == []
+
+
+@pytest.mark.slow
+def test_mindmap_card_buttons_keep_keyboard_focus_while_the_reader_walks(browser):
+    pg = map_page(browser)
+    now = "api.current && api.current.node"
+    pg.focus("#m .mm-walk [data-walk='1']")
+    for want in ("L1", "L2", "L3"):
+        pg.keyboard.press("Enter")
+        assert pg.evaluate(now) == want
+        assert pg.evaluate("document.activeElement.dataset.walk") == "1"  # the card is drawn again, and Next has focus again
+    pg.focus("#m .mm-walk [data-walk='-1']")
+    pg.keyboard.press("Enter")
+    assert pg.evaluate(now) == "L2" and pg.evaluate("document.activeElement.dataset.walk") == "-1"
+    pg.focus("#m .mm-walk [data-walk='0']")
+    pg.keyboard.press("Enter")  # Show all: its button goes away, so focus lands on the button that starts the walk
+    assert pg.evaluate("api.current") is None and pg.evaluate("document.activeElement.dataset.walk") == "1"
+    pg.click("#m [data-id=L4]")
+    assert pg.evaluate("document.activeElement.dataset.id") == "L4" and pg.errors == []  # a click on the map does not move focus into the card
