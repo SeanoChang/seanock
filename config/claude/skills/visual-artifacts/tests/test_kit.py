@@ -2619,3 +2619,35 @@ def test_the_current_section_link_stays_above_the_width_control(browser):
         box = pg.evaluate(MARKED + """('.side-link[aria-current="page"]')""")
         assert f"Section {i}" in box["text"]
         assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
+
+
+SIDE_VIEW = """(() => { const side = document.querySelector('.docs-side'), s = side.getBoundingClientRect(), a = document.querySelector('.side-sub-link[aria-current="true"]'), r = a.getBoundingClientRect();
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return { text: a.textContent, top: s.top, bottom: s.bottom, win: innerHeight, scrolls: side.scrollHeight > side.clientHeight, seen: at === a || a.contains(at) }; })()"""
+LAST_LINK = """(() => { const side = document.querySelector('.docs-side'); side.scrollTop = side.scrollHeight;
+  const a = [...side.querySelectorAll('.side-link')].pop(), r = a.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return at === a || a.contains(at); })()"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width,height", [(1440, 800), (1000, 500), (800, 600), (390, 844)])
+def test_the_sidebar_is_a_scroll_view_inside_the_window_on_the_desktop_and_in_the_drawer(browser, width, height):
+    heads = "".join(f'<h2 id="h{i}">Heading {i}</h2><p style="height: 300px">Text.</p>' for i in range(60))
+    pages = (f'<section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1>One</h1></div>{heads}<p style="height: 1200px">Room under the last heading.</p></section>'
+             '<section class="doc-page" id="two" data-title="Two"><div class="doc-head"><h1>Two</h1></div><p>Text.</p></section>')
+    pg = load(browser, '<button data-docs-menu id="menu" style="position: fixed; top: 0; right: 0; z-index: 99">Menu</button>' + LONG_SIDE.format(pages), width=width, script="Kit.init(); Kit.docs();")
+    pg.set_viewport_size({"width": width, "height": height})
+    drawer = width < 1000
+    for i in (40, 5, 58):
+        pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
+        pg.wait_for_timeout(150)
+        if drawer:
+            pg.evaluate("document.getElementById('menu').click()")
+            pg.wait_for_timeout(50)
+        box = pg.evaluate(SIDE_VIEW)
+        assert box["text"] == f"Heading {i}"
+        assert box["top"] >= 0 and box["bottom"] <= box["win"] + 1 and box["scrolls"], box  # the view fits the window and scrolls inside it
+        assert box["seen"], box  # the marked line is on screen, with nothing over it
+        assert pg.evaluate(LAST_LINK)  # the link of the last section can be reached
+        if drawer:
+            pg.evaluate("document.getElementById('menu').click()")

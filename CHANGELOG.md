@@ -27,6 +27,10 @@ Changed:
 - The guide, learn and plan templates no longer hold `aside.docs-rail`.
 - A section that holds a `.trace` no longer has a width of its own; it
   follows the column like every other section.
+- The sidebar is a scroll view inside the window in both of its forms. The
+  phone drawer now has the height of the window and scrolls (it took the
+  height of its content, which the outline can make longer than the
+  window), and it opens with the marked line on screen.
 - `SKILL.md`, `references/learn.md` and `references/guide.md`: the outline
   as the one exception to "No staircases", the current link in the hue of
   its section, and the rule "One column, two widths".

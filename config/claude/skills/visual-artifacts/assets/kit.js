@@ -597,6 +597,8 @@
       document.body.classList.toggle('docs-menu-open', open);
       if (open && !scrim) { scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.addEventListener('click', () => setMenu(false)); document.body.appendChild(scrim); }
       if (!open && scrim) { scrim.remove(); scrim = null; }
+      const marked = open && side && ($('.side-sub-link[aria-current="true"]', side) || $('.side-link[aria-current="page"]', side));
+      if (marked) keepInSide(marked);  // the drawer was hidden while the page scrolled
     };
     $$('[data-docs-menu]').forEach(b => b.addEventListener('click', () => setMenu(!document.body.classList.contains('docs-menu-open'))));
     addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
