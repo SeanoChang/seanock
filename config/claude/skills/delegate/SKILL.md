@@ -44,6 +44,16 @@ description: Sean's rules for handing work to another agent or to Codex. They sa
   Return:   Result · Changes · Evidence · Not covered · Open
   ```
 
+<!-- rule: delegation.goal -->
+- A goal brief hands over a whole piece that has a written contract
+  (docstrings, a spec file) and no check yet. It has the same eight lines.
+  Its Done line reads `the contract holds; write the check first`, and
+  Context names the contract. The builder writes tests from the contract,
+  sees them fail, builds until they pass, and gives its command under
+  Evidence. Tier 0 and 1 only. Those tests are the builder's reading of the
+  contract, not proof: review them with the change, and check the outcome
+  yourself.
+
 <!-- rule: delegation.files -->
 - In `Files:`, name also the tests, the checkers and the built files that
   the change must update. A builder touches only the files of its brief: 11

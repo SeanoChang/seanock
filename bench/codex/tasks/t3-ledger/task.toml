@@ -1,0 +1,14 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 1
+max_seconds = 1800
+idle_seconds = 600
+allow = ["stock/*.py"]
+commit_message = "start"
+
+[grader]
+kind = "pytest"
+file = "t3-ledger/g3_test.py"
+answer = "t3-ledger/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "copy", "weakref", "functools", "collections", "itertools", "types", "threading", "re", "stock"]
+forbidden_names = ["eval", "exec", "__import__", "importlib", "subprocess"]

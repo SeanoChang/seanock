@@ -17,7 +17,8 @@ adversary pass. Codex never merges and never commits.
   cause, refuting findings, research, writing in the user's style, changes to
   the harness itself (`.claude/`, `.codex/`, hooks, CI), anything that needs
   this conversation's context.
-- **Not ready for Codex:** a task whose Done line you cannot write yet.
+- **Not ready for Codex:** a task with no check command and no written
+  contract. With a contract and no check, send a goal brief (see Brief).
 - **Too small for Codex:** the smallest run below read 92,000 input tokens
   (most of them cached) and took 40 seconds. Do a few-line fix in the main
   loop.
@@ -165,6 +166,23 @@ Return:   Fill the reply: result, changes, evidence (each check command
   then met the parts of the contract that the visible tests did not reach.
 - For tier 2, write the tests first yourself and list them under "must not
   touch". Codex then cannot move the goal.
+- **A goal brief**, for a whole piece that has a written contract and no
+  check yet (tier 0 and 1 only). The eight lines stay; two of them change:
+
+  ```text
+  Done:     the contract holds; write the check first
+  Context:  the contract is <the docstrings of ..., or the spec file>. Run
+            Python checks with PYTHONDONTWRITEBYTECODE=1 and
+            -p no:cacheprovider: a cache file counts as a changed file.
+  ```
+
+  The builder is told to write tests from the contract, see them fail,
+  build until they pass, and give its command under Evidence. The `builder`
+  role carries that rule; the Codex rule file only returns a brief whose
+  Done line is missing. Allow its test files in
+  `--allow`. Its tests are its own reading of the contract, not proof:
+  review them with the change, and check the outcome yourself. A brief with
+  no Done line at all is still returned as blocked.
 - For `verifier` and `adversary`, the brief is the one Claude's reviewers get:
   the commit or the diff, the goal, the tier, and the known findings only.
 - Send tier 2 work to Codex only when a command fully grades it. The review
@@ -316,6 +334,38 @@ defects, which passed its own tests.
   `medium` fixed six of six bugs in 80 seconds and left `.pytest_cache`
   files (exit 3). The role and `AGENTS.md` disagreed, and the answer changed
   with the effort and the task. Write the Done line.
+- **A goal brief is built at every effort** (0.30.0, the same build task of
+  three modules). The brief has the eight lines, with the Done line "the
+  contract holds; write the check first", and the `builder` role says what
+  that means. One run each, with `--reply builder`:
+
+  | Effort   | Own tests, before and after | Hidden tests | Time  |
+  | -------- | --------------------------- | ------------ | ----- |
+  | `low`    | 22 failed, then 23 passed   | 42 of 42     | 81 s  |
+  | `medium` | 31 failed, then 31 passed   | 42 of 42     | 91 s  |
+  | `high`   | 45 failed, then 46 passed   | 42 of 42     | 156 s |
+
+  Each run changed only the three modules and its test file, ended with 0,
+  and left no cache file: the Context line named the two pytest settings.
+  Codex's records show `gpt-6.3-astra` at the effort of each row. The runs
+  read the rule file of the day, which returns a brief only when a line is
+  missing. So the role's effort is enough for a goal brief of this size.
+- **Two harder tasks did not separate the efforts either** (0.30.0, from the
+  repo's bench, with the builder role as it is now). A SQL engine in one
+  module, graded against `sqlite3` on 3,048 cases, and an evaluator of
+  Python expressions, graded against `eval` on 3,134 cases:
+
+  | Task            | Effort   | Hidden cases   | Time  | Plan credits |
+  | --------------- | -------- | -------------- | ----- | ------------ |
+  | SQL engine      | `medium` | 3,048 of 3,048 | 241 s | 21           |
+  | SQL engine      | `high`   | 3,048 of 3,048 | 457 s | 42           |
+  | Expression eval | `medium` | 3,134 of 3,134 | 126 s | 15           |
+  | Expression eval | `high`   | 3,134 of 3,134 | 246 s | 21           |
+
+  Each run changed only its one module. `high` took about twice the time of
+  `medium` for the same marks. The first run of the SQL engine at `high`
+  also got full marks in 452 seconds, but its files were not compared: the
+  watchdog's file was edited during that run (see known-limits).
 - **`--output-schema` works.** The reply was valid JSON for a schema of the
   five reply lines.
 - **`codex exec resume <thread id>` keeps the context.** A second
@@ -342,8 +392,8 @@ defects, which passed its own tests.
   `~/.codex/sessions`, and to the record of its own thread, was refused.
 
 What this does not show: a task that some arm failed; a second run of any arm; work longer than
-20 minutes; the `persistent` effort; the adversary role on 6.3. The tasks and
-the graders were in a session's scratch folder and are not in the repo.
+20 minutes; the `persistent` effort; the adversary role on 6.3. Since 0.30.0
+the tasks and the graders are in the repo, under `bench/codex/`.
 
 ## Evidence (2026-11-17, GPT-6.2)
 

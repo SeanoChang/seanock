@@ -6,6 +6,33 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.30.0 (2026-12-15)
+
+Added:
+
+- `bench/codex/`: the Codex bench is in the repo. Nine tasks, each a seed
+  repo, a brief and a hidden grader; `run.sh` runs one arm through
+  `codex-run`, `grade.py` grades a results folder. Two new hard tasks: a SQL
+  engine graded against `sqlite3` and an evaluator of Python expressions
+  graded against `eval`, each on more than 3,000 generated cases.
+- A goal brief (`delegate`, rule `delegation.goal`): for a whole piece with
+  a written contract and no check yet, the Done line reads "the contract
+  holds; write the check first". The `builder` role, for Claude and for
+  Codex, says what that means: write tests from the contract, see them
+  fail, build until they pass, give the command under Evidence. Tier 0 and
+  1 only.
+
+Changed:
+
+- `codex-exec`: a task with a contract and no check is no longer "not ready
+  for Codex"; it goes as a goal brief. The evidence section has the runs of
+  the goal brief at three efforts and of the two hard tasks.
+
+Why: the tasks and graders of the bench were in a session's scratch folder,
+so no later session could repeat a run. GPT-6.3 Astra built a three-module
+package from its docstrings at every effort, tests first, so a brief need
+not wait for the lead to write the check.
+
 ## 0.29.0 (2026-12-15)
 
 Added:

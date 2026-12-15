@@ -1,0 +1,5 @@
+Mode: subagent
+Goal:     Build the `stock` package in this repository. Each module has its contract in its docstrings and no code yet. Build all of it, with tests of your own under tests/, until you are sure that every contract holds. The result is graded later by tests you cannot see.
+Files:    may edit stock/*.py and tests/* · nothing else
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.

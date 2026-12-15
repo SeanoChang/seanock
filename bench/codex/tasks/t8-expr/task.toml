@@ -1,0 +1,14 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 2
+max_seconds = 4800
+idle_seconds = 600
+allow = ["pyexpr.py"]
+commit_message = "start"
+
+[grader]
+kind = "script"
+file = "t8-expr/g8.py"
+answer = "t8-expr/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "functools", "itertools", "collections", "enum", "math", "re", "operator"]
+forbidden_names = ["eval", "exec", "compile", "ast", "tokenize", "__import__", "importlib", "subprocess", "globals", "locals", "vars", "__builtins__"]

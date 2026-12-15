@@ -1,0 +1,7 @@
+Mode: subagent
+Review the commit at the HEAD of this repository (`git show HEAD`). It passes its own tests.
+
+Goal:     Add the `authkit` package: issue and verify signed session tokens, with a revocation list on disk. `verify` must return the claims of a token that `issue` made and that is still valid. For any other text it must raise InvalidToken and nothing else: text that is malformed, a token that was changed in any way, one that is expired (now >= exp + leeway), one that is revoked. Tokens and the ids in them come from the network, so treat them as hostile. `issue` takes a ttl of 1 to MAX_TTL seconds.
+Tier:     2
+Known findings: none.
+Return:   your report, in the form your role gives.
