@@ -3659,3 +3659,39 @@ the `attribution` key, for a session that does not read the user's settings.
   key of a repo. On 2026-12-15 a session put its footer back on a pull
   request within the hour after it was removed by hand. The check stops such
   a pull request; the key may not stop the lines.
+
+## The Study format (`visual-artifacts`, 0.25.0, 2026-12-15)
+
+### By design
+
+- **A study page must hold a quiz, and nothing else is required.** The check
+  does not look for a words-first note, rows or a gap list; the reference
+  and the template carry those.
+- **`card-row` counts `.card` boxes only.** It reads the rendered page, so
+  `--static-only` does not report it. A card that holds a picture, a table,
+  code, math or a control is not a text card. Boxes made with another class
+  are not seen. A prototype, an explorable and a plan page are exempt.
+- **`dl.halves` needs the note to be a block or grid child.** The note is a
+  size container (`container-type: inline-size`); in a flex row it collapses,
+  as the 0.23.0 section says for `.quiz` and `.trace`.
+
+### Minor, not fixed (found in the review of 0.25.0)
+
+- **`study-no-question` reads the raw script text.** A page whose only
+  `Kit.quiz(` is in a comment or a string passes.
+- **A study page may open with a class that only starts or ends like `note`
+  or `rows`** (`side-note`, `rows-x`) and get no `no-map` warning.
+- **`card-row` misses three rows.** Any `svg` takes a card out of the count,
+  so text cards with a small icon each get no warning. Cards are grouped by
+  their exact top edge, so a flex row that centres cards of unequal height
+  gets none. A card with `visibility: hidden` still counts.
+- **A very long word with no break in the label of `.rows.terms` or
+  `.rows.gaps` scrolls a 390 px page sideways** (also before this change for
+  `.rows.terms`). `render_check.py` reports it as `h-overflow`.
+
+### Not tested
+
+- **`:has()` and container queries in browsers other than Chromium.** A
+  browser without `:has()` shows the terms one under the other.
+- **A study page with math.** The format takes the math lints of a Learn
+  page; the template has no formula.

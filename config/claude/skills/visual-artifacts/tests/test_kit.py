@@ -2651,3 +2651,57 @@ def test_the_sidebar_is_a_scroll_view_inside_the_window_on_the_desktop_and_in_th
         assert pg.evaluate(LAST_LINK)  # the link of the last section can be reached
         if drawer:
             pg.evaluate("document.getElementById('menu').click()")
+
+
+# --- Study parts: words first, and a gap list by risk ----------------------------------------------------------
+
+WORDS_FIRST = """<div class="note" data-hue="blue" id="w">
+  <p class="note-kicker"><span>Words first · the lecture uses these four</span></p>
+  <dl class="halves">
+    <dt>VPN</dt><dd><b>Virtual page number.</b> The high bits of a virtual address. It says which page.</dd>
+    <dt>PPN</dt><dd><b>Physical page number.</b> The number of the frame in RAM that holds the page.</dd>
+    <dt>PTE</dt><dd><b>Page table entry.</b> One row of the page table. It holds the PPN and the bits.</dd>
+    <dt>MMU</dt><dd><b>Memory management unit.</b> The hardware that turns a virtual address into a physical one.</dd>
+  </dl></div>"""
+
+TOPS = "[...document.querySelectorAll('#w dt')].map(e => Math.round(e.getBoundingClientRect().top))"
+
+
+@pytest.mark.slow
+def test_the_terms_of_a_words_first_note_sit_two_by_two_only_in_a_wide_column(browser):
+    wide = load(browser, WORDS_FIRST, width=1440).evaluate(TOPS)
+    assert wide[0] == wide[1] and wide[2] == wide[3] and wide[0] < wide[2]
+    narrow = load(browser, f'<div style="max-width: 780px">{WORDS_FIRST}</div>', width=1440).evaluate(TOPS)
+    assert narrow == sorted(set(narrow)) and len(narrow) == 4  # one term on each line
+    for note, pairs in ((899, 4), (900, 2), (904, 2)):  # the limit is the width of the note itself: 900 px
+        tops = load(browser, f'<div style="width: {note}px">{WORDS_FIRST}</div>', width=1440).evaluate(TOPS)
+        assert len(set(tops)) == pairs, (note, tops)
+    phone = load(browser, WORDS_FIRST, width=390)
+    assert len(set(phone.evaluate(TOPS))) == 4
+    assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.slow
+def test_a_note_without_halves_keeps_one_term_on_each_line_at_any_width(browser):
+    pg = load(browser, WORDS_FIRST.replace(' class="halves"', ""), width=1440)
+    assert len(set(pg.evaluate(TOPS))) == 4
+
+
+GAP_LIST = """<div id="g" data-hue="orange">
+  <p class="group-head"><span class="cells" aria-hidden="true"><i></i><i></i><i class="off"></i></span><b>Medium risk</b><span>2 gaps</span></p>
+  <dl class="rows gaps">
+    <dt><b>Lecture 18 · case studies</b><span>No note yet</span></dt><dd><span>Why one loop is slower than the other.</span></dd>
+    <dt><b>Paging basics</b><span>Lecture 15 assumes it</span></dt><dd><span>VPN and offset, the two-level walk.</span></dd>
+  </dl></div>"""
+
+
+@pytest.mark.slow
+def test_a_gap_list_puts_the_evidence_under_the_name_and_the_risk_in_words(browser):
+    pg = load(browser, GAP_LIST, width=1280)
+    box = pg.evaluate("""(() => { const r = s => document.querySelector(s).getBoundingClientRect();
+      return { dt: r('#g dt').width, name: r('#g dt b').bottom, proof: r('#g dt span').top, dd: r('#g dd').left, dtRight: r('#g dt').right }; })()""")
+    assert box["dt"] == 310 and box["proof"] >= box["name"] and box["dd"] >= box["dtRight"]
+    assert pg.evaluate("document.querySelector('#g .group-head b').textContent") == "Medium risk"  # the level is a word, not only filled cells
+    phone = load(browser, GAP_LIST, width=390)
+    assert phone.evaluate("document.querySelector('#g dd').getBoundingClientRect().top >= document.querySelector('#g dt').getBoundingClientRect().bottom - 1")
+    assert phone.evaluate("document.documentElement.scrollWidth") <= 390

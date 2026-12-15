@@ -469,6 +469,13 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 .note dt, .note dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--rule); }
 .note dt { padding-right: 22px; font: 600 15px/1.6 var(--font-sans); color: var(--i, var(--ink)); }
 .note dd { font-size: var(--t-base); line-height: 1.5; }
+/* dl.halves: in a wide column the terms of a note sit two by two. The note is the container, so it must be a block or grid child.
+   The query reads the inside of the note: 856px inside is a note of 900px (20px of padding and a 2px border on each side). */
+.note:has(> dl.halves) { container-type: inline-size; }
+@container (min-width: 856px) {
+  .note dl.halves { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .note dl.halves > dd:nth-of-type(odd) { padding-right: 28px; }
+}
 
 /* ruled rows: a label column and what belongs to it. For a problem / parts / cost opener, a list of terms,
    a list of gaps: wherever a row of text cards or a table of prose would go. --lab sets the label width. */
@@ -481,9 +488,10 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 .rows .like b { margin-right: 6px; font-weight: 700; color: var(--i, var(--ink)); }
 /* terms: the label is a name with one quiet line under it */
 .rows.terms { --lab: 250px; }
-.rows.terms > dt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; padding-right: 26px; }
-.rows.terms > dt b { justify-self: start; font: 700 var(--t-read)/1.45 var(--font-sans); color: var(--i, var(--ink)); }
-.rows.terms > dt span { font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
+.rows.gaps { --lab: 310px; }
+.rows.terms > dt, .rows.gaps > dt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; padding-right: 26px; }
+.rows.terms > dt b, .rows.gaps > dt b { justify-self: start; font: 700 var(--t-read)/1.45 var(--font-sans); color: var(--i, var(--ink)); }
+.rows.terms > dt span, .rows.gaps > dt span { font: 400 15px/1.45 var(--font-sans); color: var(--ink-2); }
 @media (max-width: 560px) {
   .rows { grid-template-columns: minmax(0, 1fr); } .rows > dt { padding-bottom: 0; } .rows > dd { border-top: 0; padding-top: 2px; }
   .note dl { grid-template-columns: minmax(0, 1fr); } .note dt { padding-bottom: 0; } .note dd { border-top: 0; padding-top: 2px; }

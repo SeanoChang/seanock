@@ -5,11 +5,11 @@ description: >-
   concept (3D, simulation, chart, data visualization), a product prototype with
   no backend, a learning guide or report, or a development plan page
   (architecture map, decisions, call trees, task graph). Picks one format
-  (Quick, Guide, Learn, Explorable, Prototype, Plan) and publishes an Artifact.
-  Use even for a bare "make an html", "visualize this", "3D", "chart this", "let
-  me try it", "mock up the app", "walk me through", "homework solutions", "step
-  by step", "quick overview", "explain X so I can teach it", "write up the
-  design", "make the plan page" or "architecture doc". Offer (do not build) a
+  (Quick, Guide, Learn, Study, Explorable, Prototype, Plan) and publishes it.
+  Use even for "make an html", "visualize this", "chart this", "let me try
+  it", "mock up the app", "walk me through", "homework solutions", "exam
+  review", "step by step", "quick overview", "explain X so I can teach it",
+  "write up the design", "make the plan page" or "architecture doc". Offer (do not build) a
   step-through when a chat explanation has not landed after two rounds, and a
   Plan page when a plan has three or more tasks. A learning request that names
   no medium comes here. Not for markdown docs, notes, repo files or vault notes
@@ -93,6 +93,7 @@ ask.
 | "quick", "overview", "summary" | **Quick** | reads the answer and moves on | `references/quick.md` |
 | "guide", "walkthrough", "report", "step by step" | **Guide** | reads a direct explanation, fully open | `references/guide.md` |
 | "review", "drills", "teach me", "explain X so I can teach it", a paper or a topic to study with no format named | **Learn** | reads in layers, makes decisions and answers checks | `references/learn.md` |
+| "exam review", "final review", "midterm review", "course review", "study page" | **Study** | comes back many times: the words, each lecture, what is missing, hard questions | `references/study.md` |
 | he accepted your offer after a chat explanation did not land | **Step-through** (a short Learn page) | makes the key decision at each of 4–7 steps | `references/learn.md`, "Step-through variant" |
 | "design doc", "architecture", "development plan", "write up the plan", or he accepted your Plan offer | **Plan** | reviews the change on a map, behaviour claims with call trees and real code, the decisions, and tasks linked to files; answers open decisions and comments in one reply; copies tasks to agents | `references/plan.md` |
 
@@ -111,9 +112,11 @@ that format. Never build a control that switches between formats on the page.
 | quick, overview, summary, quick review, tl;dr | **Quick** | the answer, one figure or table, the key numbers. A single concept: one screen, 150 words (`va:size` `concept`). A landscape such as a vendor comparison: three screens, 400 words (`landscape`) | questions, tabs, anything collapsed | `references/quick.md` |
 | guide, walkthrough, walk me through, step by step, report, solve | **Guide** | a direct explanation from start to end, fully open | questions, predictions, gates, locks, "Test yourself", rubrics | `references/guide.md` |
 | review, drills, practice, learn, teach me, quiz me, or no format named | **Learn** | the full teaching flow in section 2 | depth tabs | `references/learn.md` |
+| exam review, final review, midterm review, course review, study page | **Study** | one section for each lecture (words first, then rows), a gap list by risk, and a quiz at the end | decisions or gates on the way, a row of text cards, a page with no quiz | `references/study.md` |
 
 - **No format named means Learn.** State the choice in one line.
 - "Review" alone means Learn, because he wants drills. "Quick review" means Quick.
+  A review of an exam or of a whole course means Study.
 - **Math in a Guide** reads like a typeset solution set (`.latex`): a statement box,
   run-in `Step N:` labels, row operations as one line of working, matrices redrawn only
   at checkpoints, then an answer box. Not one display per row operation. No side columns,
@@ -300,13 +303,13 @@ Work in the scratchpad. Write a source page with placeholders, assemble it,
 check it, then publish the assembled file.
 
 Start from the template for the format: `templates/quick.src.html`,
-`templates/guide.src.html`, or `templates/learn.src.html` (also for a
+`templates/guide.src.html`, `templates/study.src.html`, or `templates/learn.src.html` (also for a
 step-through). A plan starts from `templates/plan.src.html`. Each shows every
 part working together.
 
 ```html
 <title>Optimizer Lab</title>
-<meta name="va:format" content="learn">        <!-- quick | guide | learn | explorable | prototype; a plan has none -->
+<meta name="va:format" content="learn">        <!-- quick | guide | learn | study | explorable | prototype; a plan has none -->
 <meta name="claude:viewport-fit-sides" content="cover">
 <link data-va="fonts">
 <style data-va="claude.css"></style>
@@ -556,7 +559,10 @@ fallback.
    rendered page: a wrong option with no `belief` or no `why`
    (`option-no-belief`, an error), a question without exactly one true option
    or whose true option has no `why` (`quiz-answer`, an error), and the same
-   two warnings for length and position. `alert()`, `confirm()` and `prompt()` in script code are
+   two warnings for length and position. A study page with no quiz is an
+   error (`study-no-question`). On a quick, guide, learn or study page,
+   three or more text cards in one row get a warning (`card-row`): write
+   them as ruled rows. `alert()`, `confirm()` and `prompt()` in script code are
    errors (`dead-api`); the same text inside a string, regex or comment only
    warns (`dead-api-text`), so read that warning instead of ignoring it. On Plan pages it errors when a task touches a block
    that is not on the map, or depends on a task that does not exist

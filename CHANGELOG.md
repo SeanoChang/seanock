@@ -6,6 +6,28 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.25.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: the Study format (`va:format` `study`), a review page
+  for an exam or a course. `templates/study.src.html` is the starting page
+  and `references/study.md` says how to write one: a section for each
+  lecture that opens with its words and then ruled rows, a table to compare,
+  a gap list by risk, and a quiz at the end. Every section sets `data-kind`
+  and `data-hue` for the contents bar.
+- Two parts in `claude.css`. `dl.halves` in a `.note` puts the terms two by
+  two when the note is 900 px or wider ("Words first"). `dl.rows.gaps` is
+  the gap list: the name and its evidence on the left, what to study on the
+  right, under a `p.group-head` with a meter of three cells and the level in
+  words.
+- `render_check.py`: `study` is a format. A study page with no quiz is an
+  error (`study-no-question`). It keeps the math rules of a Learn page, may
+  open with a note or rows, and needs no check in each section. On a quick,
+  guide, learn or study page, three or more text cards in one row get a
+  warning (`card-row`), in the browser pass.
+- `SKILL.md`: Study in both format tables and in the lint list.
+
 ## 0.24.0 (2026-12-15)
 
 Added:
