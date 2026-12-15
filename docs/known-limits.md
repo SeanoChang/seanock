@@ -3556,3 +3556,50 @@ Not tested:
 - **Widths above 1728 px.** The one-column test measures every block at
   1121, 1440 and 1728 px in both modes.
 - **Browsers other than Chromium, and a screen reader.**
+
+## Pull request text check (`.github/scripts/pr_text_check.py`, 0.24.0, 2026-12-15)
+
+The workflow `.github/workflows/pr-text.yml` reads the title, the description
+and the commit messages of each pull request. It fails when a line is an
+agent's footer or trailer. The repo also has a `.claude/settings.json` with
+the `attribution` key, for a session that does not read the user's settings.
+
+### By design
+
+- **A hit fails the job.** The review checks print their hits for a reviewer
+  to judge. This check blocks, because no such line belongs in a pull
+  request: there is no case to judge.
+- **The forms are wide.** Each co-author trailer is a hit, also one that
+  names a person. Each line with the words "generated with" is a hit, also
+  one about a tool. Reword such a line. The patterns for the two trailers
+  and for the "requested by" line need the start of the line, so a sentence
+  that names one of them is not a hit. The other patterns match anywhere in
+  a line, also inside code marks.
+- **The script of the base branch runs**, as with the review checks. A pull
+  request that changes the script is read by the script as it was. The pull
+  request that adds the script is read by its own copy.
+- **No rule file at the repo root.** The rule "No AI attribution" stays in
+  `config/claude/CLAUDE.md` only (decision 0009). A cloud session in this
+  repo does not load that file. It gets the settings key from
+  `.claude/settings.json`, and the check reads what the session wrote.
+- **Runs are not cancelled.** The merge-gate hook reads a cancelled check as
+  a check that is not green.
+
+### Not covered
+
+- **The author of a commit.** A commit that a cloud session makes has the
+  agent's name and address as its author (seen on three pull requests,
+  2026-12-15). The check reads messages only. Whether a squash merge adds a
+  co-author trailer for such an author was not tested.
+- **Comments, reviews and issues.** Only the title, the description and the
+  commit messages are read.
+- **A pull request in another repo.** Each repo needs its own copy of the
+  workflow and of the script.
+- **A push straight to `dev` or `main`.** The workflow runs for pull
+  requests only.
+- **The lines of a project thread have no documented switch.** The Claude
+  Code docs name no setting for the marker comment and the "requested by"
+  line, and they do not say that a project thread reads the `attribution`
+  key of a repo. On 2026-12-15 a session put its footer back on a pull
+  request within the hour after it was removed by hand. The check stops such
+  a pull request; the key may not stop the lines.
