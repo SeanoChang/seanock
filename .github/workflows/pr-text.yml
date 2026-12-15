@@ -67,11 +67,13 @@ jobs:
           PR_BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""')
           export PR_TITLE PR_BODY
           script="$RUNNER_TEMP/pr_text_check.py"
-          base="origin/$GITHUB_BASE_REF"
+          # The full name of the ref. git reads the short name `origin/<base>`
+          # as a tag first, when someone pushed a tag with that name.
+          base="refs/remotes/origin/$GITHUB_BASE_REF"
           if git cat-file -e "$base:.github/scripts/pr_text_check.py" 2>/dev/null; then
             git cat-file blob "$base:.github/scripts/pr_text_check.py" > "$script"
           else
             echo "::notice::pr_text_check.py is not on $base: the copy of this pull request runs"
             cp .github/scripts/pr_text_check.py "$script"
           fi
-          python3 "$script" --require-pr --range "origin/$GITHUB_BASE_REF..$HEAD_SHA"
+          python3 "$script" --require-pr --range "refs/remotes/origin/$GITHUB_BASE_REF..$HEAD_SHA"

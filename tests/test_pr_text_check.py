@@ -212,6 +212,79 @@ def test_the_description_and_the_commits_together(tmp_path):
     assert "4 line(s)" in done.stdout
 
 
+def raw_commit(repo, parent, header, body):
+    """A commit object written byte by byte, with one more header line. Returns its name."""
+    tree = git(repo, "rev-parse", f"{parent}^{{tree}}").strip()
+    data = (f"tree {tree}\nparent {parent}\nauthor t <t@e> 1 +0000\ncommitter t <t@e> 1 +0000\n".encode()
+            + header + b"\n\n" + body)
+    done = subprocess.run(GIT + ["-C", str(repo), "hash-object", "-t", "commit", "-w", "--stdin"], input=data,
+                          check=True, capture_output=True, timeout=60)
+    return done.stdout.decode().strip()
+
+
+TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>"
+
+
+@pytest.mark.parametrize("name", ["UTF-16LE", "UTF-16", "UTF-32", "IBM037"])
+def test_a_message_that_git_cannot_convert_is_still_read(tmp_path, name):
+    """Found by the adversary: the header of a commit can name an encoding.
+    git then converts the message before it prints it, and for these names it
+    prints nothing at all. The check said "clean" for a commit that holds a
+    trailer. The bytes of the message are read now, not git's version of them."""
+    repo, base, _ = repo_with(tmp_path)
+    evil = raw_commit(repo, base, f"encoding {name}".encode(), f"Add\n\n{TRAILER}\n".encode())
+    assert git(repo, "log", "-1", "--format=%B", evil).strip() == "", "git still prints this message: the case proves nothing"
+    done = run("--range", f"{base}..{evil}", cwd=repo)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"commit {evil[:12]}: line 3: co-author trailer" in done.stdout
+
+
+def test_a_message_in_its_named_encoding_is_read_in_that_encoding(tmp_path):
+    """The trailer is written in EBCDIC, so its bytes are not the ASCII letters."""
+    repo, base, _ = repo_with(tmp_path)
+    evil = raw_commit(repo, base, b"encoding IBM037", f"Add\n\n{TRAILER}\n".encode("cp037"))
+    done = run("--range", f"{base}..{evil}", cwd=repo)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "co-author trailer" in done.stdout and "(as cp037)" in done.stdout
+
+
+def test_latin_1_messages(tmp_path):
+    repo, base, _ = repo_with(tmp_path)
+    clean = raw_commit(repo, base, b"encoding ISO-8859-1", "Caf\xe9 opens\n\nThe caf\xe9 file.\n".encode("latin-1"))
+    assert run("--range", f"{base}..{clean}", cwd=repo).returncode == 0
+    evil = raw_commit(repo, base, b"encoding ISO-8859-1", f"Caf\xe9\n\n{TRAILER}\n".encode("latin-1"))
+    assert run("--range", f"{base}..{evil}", cwd=repo).returncode == 1
+
+
+@pytest.mark.parametrize("name", ["X-NO-SUCH", "hex", "rot13", "base64", "\x1b[31m"])
+def test_an_encoding_that_cannot_be_read_is_not_a_pass(tmp_path, name):
+    repo, base, _ = repo_with(tmp_path)
+    odd = raw_commit(repo, base, f"encoding {name}".encode(), b"Add\n\nA plain message.\n")
+    done = run("--range", f"{base}..{odd}", cwd=repo)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "\x1b" not in done.stdout + done.stderr
+
+
+def test_a_signature_header_is_not_the_message(tmp_path):
+    """A header can have more lines, each with a space in front. Its text is not read as the message."""
+    repo, base, _ = repo_with(tmp_path)
+    signed = raw_commit(repo, base, b"gpgsig -----BEGIN-----\n encoding UTF-16\n Generated with\n -----END-----", b"Add\n\nPlain.\n")
+    assert run("--range", f"{base}..{signed}", cwd=repo).returncode == 0
+
+
+def test_a_tag_with_the_name_of_the_base_branch_does_not_stand_in_for_it(tmp_path):
+    """Found by the adversary: git reads the short name `origin/dev` as the
+    tag `origin/dev` when there is one, before the branch of the remote. With
+    the tag on the head of the pull request the range was empty, and the run
+    was clean. The workflow gives the full name of the ref."""
+    repo, base, head = repo_with(tmp_path, f"Add one\n\n{TRAILER}\n")
+    git(repo, "update-ref", "refs/remotes/origin/dev", base)
+    git(repo, "tag", "origin/dev", head)
+    done = run("--range", f"refs/remotes/origin/dev..{head}", cwd=repo)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "1 commit(s)" in done.stdout
+
+
 @pytest.mark.parametrize("bad", ["nothing..here", "HEAD", "..", "--all..HEAD", "-n1..HEAD", "HEAD..--output=x",
                                  "HEAD...HEAD", ""])
 def test_a_range_that_cannot_be_read_is_not_a_pass(tmp_path, bad):
@@ -359,8 +432,17 @@ def test_the_range_starts_at_the_base_branch_as_it_is_now():
     the base branch. Then commits that are already on the base branch would be
     read as commits of the pull request."""
     step = next(s for job in workflow()["jobs"].values() for s in job["steps"] if "pr_text_check.py" in s.get("run", ""))
-    assert '--range "origin/$GITHUB_BASE_REF..$HEAD_SHA"' in step["run"]
+    assert '--range "refs/remotes/origin/$GITHUB_BASE_REF..$HEAD_SHA"' in step["run"]
     assert "BASE_SHA" not in step["env"] and "BASE_SHA" not in step["run"]
+
+
+def test_the_workflow_names_the_base_branch_by_its_full_ref():
+    """The short name can be a tag. See the test of the tag above."""
+    text = WORKFLOW.read_text(encoding="utf-8")
+    run_text = next(s["run"] for job in workflow()["jobs"].values() for s in job["steps"] if "pr_text_check.py" in s.get("run", ""))
+    assert 'base="refs/remotes/origin/$GITHUB_BASE_REF"' in run_text
+    assert not re.search(r'(?<!refs/remotes/)origin/\$GITHUB_BASE_REF', run_text)
+    assert '"$base:.github/scripts/pr_text_check.py"' in run_text
 
 
 def test_no_run_waits_behind_another():

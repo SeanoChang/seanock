@@ -18,7 +18,15 @@ usage: pr_text_check.py [--require-pr] [--range <base>..<head>]
   --require-pr  PR_TITLE and PR_BODY must both be set (an empty text is fine).
                 Without the flag, each is read when it is set.
   --range       two commits, with `..` between them. A side that starts with
-                `-`, and the three-dot form, are refused.
+                `-`, and the three-dot form, are refused. Give a branch by
+                its full ref (`refs/remotes/origin/dev`): git reads a short
+                name as a tag first, when a tag has that name.
+
+A commit message is read from the bytes of the commit, not from what
+`git log` prints. The header of a commit can name an encoding, and git then
+converts the message, for some names into nothing. The bytes are read as
+UTF-8, and also in the named encoding when there is one. A name that Python
+cannot read as a text encoding is a text that could not be read.
 
 Exit code: 0 when every text was read and no line is a hit, 1 when a line is a
 hit, and 2 when a text could not be read or there was nothing to read. So a
@@ -40,6 +48,7 @@ request, and the diff.
 Tests: python3 -m pytest tests/test_pr_text_check.py -q -p no:cacheprovider
 """
 import argparse
+import codecs
 import os
 import re
 import secrets
@@ -90,14 +99,18 @@ def shown(line):
     return out + ("…" if len(line) > SHOWN else "")
 
 
-def git(*args):
+def git_bytes(*args):
     try:
         done = subprocess.run(["git", *args], capture_output=True, timeout=120)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise Unread(f"git {args[0]} did not run: {err}") from err
     if done.returncode != 0:
-        raise Unread(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace').strip()[:200]}")
-    return done.stdout.decode("utf-8", "replace")
+        raise Unread(f"git {args[0]} failed: {shown(done.stderr.decode('utf-8', 'replace').strip())}")
+    return done.stdout
+
+
+def git(*args):
+    return git_bytes(*args).decode("utf-8", "replace")
 
 
 def commit(rev):
@@ -107,14 +120,36 @@ def commit(rev):
     return git("rev-parse", "--verify", "--quiet", "--end-of-options", rev + "^{commit}").strip()
 
 
+def message_views(name):
+    """The message of one commit as each text it can be read as: (note, text).
+
+    The message is the bytes after the first empty line of the commit. They
+    are read as UTF-8. When the header names another encoding, they are also
+    read in that one, so a trailer is found in either reading."""
+    raw = git_bytes("cat-file", "commit", name)
+    head, _, body = raw.partition(b"\n\n")
+    views = [("", body.decode("utf-8", "replace"))]
+    named = [line[len(b"encoding "):] for line in head.split(b"\n") if line.startswith(b"encoding ")]
+    for value in named:
+        label = value.decode("ascii", "replace").strip()
+        try:
+            codec = codecs.lookup(label)
+            text = body.decode(codec.name, "replace")
+        except (LookupError, ValueError, TypeError) as err:
+            raise Unread(f"commit {name[:12]} names an encoding that cannot be read: {shown(label)}") from err
+        if codec.name != "utf-8":
+            views.append((f" (as {codec.name})", text))
+    return views
+
+
 def commit_messages(span):
-    """(full name, message) for each commit of `<base>..<head>`, oldest first."""
+    """(full name, note, message) for each reading of each commit of `<base>..<head>`, oldest first."""
     sides = span.split("..")
     if len(sides) != 2:
         raise Unread("the range must be <base>..<head>")
     base, head = commit(sides[0]), commit(sides[1])
     names = git("rev-list", "--reverse", f"{base}..{head}").split()
-    return [(name, git("log", "-1", "--format=%B", name)) for name in names]
+    return len(names), [(name, note, text) for name in names for note, text in message_views(name)]
 
 
 def texts(args, env):
@@ -130,9 +165,9 @@ def texts(args, env):
         out.append(("description", body))
         read.append("the description")
     if args.range is not None:
-        commits = commit_messages(args.range)
-        out += [(f"commit {name[:12]}", message) for name, message in commits]
-        read.append(f"{len(commits)} commit(s)")
+        count, readings = commit_messages(args.range)
+        out += [(f"commit {name[:12]}{note}", message) for name, note, message in readings]
+        read.append(f"{count} commit(s)")
     if not read:
         raise Unread("nothing to read: set PR_TITLE and PR_BODY, or give --range")
     return out, read

@@ -3600,8 +3600,36 @@ the `attribution` key, for a session that does not read the user's settings.
   in an escaped form, and on GitHub it prints the hits between a
   `stop-commands` line with a random token and the line that ends it.
 
+- **A commit message is read from the bytes of the commit.** The header of
+  a commit can name an encoding, and `git log` then prints the message
+  converted, for some names as nothing (found by the adversary: the check
+  said "clean" for a commit with a trailer). The bytes are read as UTF-8 and
+  also in the named encoding. A name that is no text encoding ends the run
+  with 2.
+- **The base branch is named by its full ref**, `refs/remotes/origin/<base>`.
+  git reads the short name as a tag first, so a tag `origin/dev` could empty
+  the range or bring its own script (found by the adversary).
+
+### Minor, not fixed
+
+- **A description of more than about 43,000 CJK characters can never pass**
+  (the adversary). The step hands the text to the script in a variable, and
+  Linux allows 131,072 bytes for one. The step then fails, so it fails safe.
+- **A range of thousands of commits is slow** (the adversary): one git
+  process for each commit, 57 seconds for 3,000 on a Mac. The job stops
+  after 5 minutes, red.
+- **A footer that is reworded on purpose is not found** (the adversary):
+  a space before the colon of a trailer, two spaces in "generated with", an
+  HTML comment or a character entity inside the words. The check is for the
+  lines that agents add by default.
+
 ### Pre-existing, not fixed
 
+- **The review checks name the base branch by its short name**
+  (`.github/scripts/review_checks_ci.sh`, `base="origin/$GITHUB_BASE_REF"`).
+  It is the cause of the tag finding above, in the script that was there
+  before. A tag `origin/dev` can give that step the scripts of another
+  commit. Only someone who can push a tag to the repo can do it.
 - **The review checks print text of the pull request to the runner log with
   no stop** (`.github/scripts/review_checks_ci.sh`, the `cat` of the output;
   found by the verifier of this change). The comment check escapes control
