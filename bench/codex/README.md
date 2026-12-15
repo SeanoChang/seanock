@@ -28,7 +28,7 @@ each planted defect of the tests loses marks.
 ## Results of 2026-12-15
 
 One run per arm, with the `builder` role on `gpt-6.3-astra` (codex-cli
-0.177.4), through `codex-run` with `--reply builder`.
+0.177.4), through `run.sh`.
 
 | Task       | Effort   | Hidden cases   | Time  | Plan credits |
 | ---------- | -------- | -------------- | ----- | ------------ |
@@ -60,18 +60,23 @@ bench/codex/
 ```bash
 export BENCH_OUT=~/bench-results/2026-12-15      # any folder outside this repo
 bench/codex/run.sh t7-sql a63h high
-bench/codex/run.sh --dry-run t7-sql a63h high    # print the command, start nothing
+bench/codex/run.sh --dry-run t7-sql try high     # print the command, start nothing
 ```
 
 `run.sh <task> <arm> <effort> [-- extra codex args]` copies
 `tasks/<task>/repo` into `$BENCH_OUT/src/<task>-<arm>` and commits it once.
+It copies the files that git does not ignore, so a cache folder that a test
+left in the seed is not in the run's repo, and the bench must be in a git
+checkout. The extra arguments go to Codex, not to `codex-run`: `run.sh`
+cannot pass `--reply`.
 Then it starts `codex-run` with the task's role, max and idle seconds, and
 allow patterns, in a new worktree at `$BENCH_OUT/wt/<task>-<arm>`. The arm is
 only a name for the run. The role file in `~/.codex/agents/` sets the model,
 so `run.sh` passes no model. To try another model, give it after `--`, for
 example `-- -m gpt-6.3-astra`. Without `BENCH_OUT`, the results go to a new
 temp folder, and `run.sh` prints its path. `run.sh` refuses a `BENCH_OUT`
-inside this repo, and an arm name that was already used in the folder.
+inside this repo, and an arm name that was already used in the folder. A dry
+run uses up its arm name too.
 
 ## Grade
 

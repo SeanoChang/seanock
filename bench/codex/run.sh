@@ -4,7 +4,8 @@
 # usage: run.sh [--dry-run] <task> <arm> <effort> [-- extra codex args...]
 #
 # Makes a new git repo, with one commit, from tasks/<task>/repo alone, so a
-# run never sees graders/. Then starts Codex on it through the codex-run
+# run never sees graders/. Only the files that git does not ignore go in, so
+# the bench must be in a git checkout. Then starts Codex on it through the codex-run
 # watchdog, in a new worktree, as the role that tasks/<task>/task.toml names.
 # The role file sets the model, so no model is passed here.
 # The watchdog is the installed one, or the file that CODEX_RUN names.
@@ -18,6 +19,7 @@
 # grade.py <out> reads them.
 #
 # --dry-run makes the repo and prints the codex-run command, and starts nothing.
+# It uses up the arm name like a real run.
 set -euo pipefail
 
 usage() {
@@ -45,6 +47,17 @@ case "$task$arm" in */*|*..*) fail "a task or arm name may not hold / or .." ;; 
 [[ "$effort" =~ ^[a-z]+$ ]] || fail "effort: lower-case letters only, such as low, medium, high"
 taskdir="$here/tasks/$task"
 [ -d "$taskdir/repo" ] && [ -f "$taskdir/brief.txt" ] && [ -f "$taskdir/task.toml" ] || fail "no task $task"
+# The files a run gets are those of the seed folder that git does not ignore.
+# A cache folder that a test left there, or a .DS_Store, must not be in the
+# start commit: what a run gets would depend on what ran before. Outside a
+# git checkout nothing says which files are leftovers.
+git -C "$taskdir/repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+  || fail "the bench must be in a git checkout: a run gets the files of tasks/$task/repo that git does not ignore"
+# CODEX_RUN names another copy of the watchdog, such as the one of a branch
+# under test. CODEX_AGENTS_DIR, which codex-run reads, does the same for the
+# role files. Checked before anything is made, except for a dry run.
+runner="${CODEX_RUN:-$HOME/.claude/skills/codex-exec/scripts/codex-run}"
+[ "$dry" -eq 1 ] || [ -x "$runner" ] || fail "codex-run not found at $runner; install the codex-exec skill first"
 
 out="${BENCH_OUT:-}"
 if [ -z "$out" ]; then
@@ -89,7 +102,8 @@ id="$task-$arm"
 src="$out/src/$id"
 [ ! -e "$src" ] && [ ! -e "$out/wt/$id" ] || fail "$id was run before in $out; pick another arm name or BENCH_OUT"
 mkdir -p "$src" "$out/wt"
-cp -R "$taskdir/repo/." "$src/"
+git -C "$taskdir/repo" ls-files -z --cached --others --exclude-standard \
+  | tar -C "$taskdir/repo" --null -T - -cf - | tar -C "$src" -xf -
 # A fixed author, no hooks and no signing: the user's git setup must not
 # change or block the start commit.
 git -C "$src" init -q
@@ -97,10 +111,6 @@ git -C "$src" add -A
 git -C "$src" -c user.name=bench -c user.email=bench@localhost -c core.hooksPath=/dev/null \
   -c commit.gpgsign=false commit -q -m "$message"
 
-# CODEX_RUN names another copy of the watchdog, such as the one of a branch
-# under test. CODEX_AGENTS_DIR, which codex-run reads, does the same for the
-# role files.
-runner="${CODEX_RUN:-$HOME/.claude/skills/codex-exec/scripts/codex-run}"
 cmd=("$runner" --log "$out/$id.jsonl" --idle "$idle" --max "$max" --role "$role"
      --worktree "$out/wt/$id" --repo "$src" ${allow[@]+"${allow[@]}"} --
      -c "model_reasoning_effort=\"$effort\"" -s workspace-write --ephemeral
@@ -113,7 +123,6 @@ if [ "$dry" -eq 1 ]; then
   exit 0
 fi
 
-[ -x "$runner" ] || fail "codex-run not found at $runner; install the codex-exec skill first"
 start=$(date +%s)
 code=0
 "${cmd[@]}" > "$out/$id.stdout" 2> "$out/$id.stderr" || code=$?

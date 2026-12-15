@@ -259,6 +259,53 @@ def test_the_repo_a_run_gets_holds_no_grader_file(task, tmp_path):
             assert f.read_bytes() not in grader_bytes, f
 
 
+def bench_checkout(tmp_path):
+    """A git checkout of its own that holds a copy of the bench, so a test can leave files in a seed folder."""
+    root = tmp_path / "checkout"
+    shutil.copytree(BENCH, root / "bench" / "codex", ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    (root / ".gitignore").write_text("__pycache__/\n.DS_Store\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "bench"]):
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    return root
+
+
+def test_a_run_gets_no_file_that_git_ignores(tmp_path):
+    """Found by the verifier: a test left `__pycache__` in the seed folder of
+    the review task, `run.sh` copied the folder as it was, and the commit
+    that a reviewer is asked to review held three cache files. What a run
+    gets must not depend on what ran before in the checkout."""
+    env, _, _ = fake_home(tmp_path)
+    root = bench_checkout(tmp_path)
+    seed = root / "bench" / "codex" / "tasks" / "t4-review" / "repo"
+    (seed / "authkit" / "__pycache__").mkdir()
+    (seed / "authkit" / "__pycache__" / "tokens.cpython-312.pyc").write_bytes(b"\0cache")
+    (seed / ".DS_Store").write_bytes(b"\0finder")
+    (seed / "NOTES.md").write_text("a new file of the task, not committed yet\n")
+    p = subprocess.run(["bash", str(root / "bench" / "codex" / "run.sh"), "--dry-run", "t4-review", "a1", "low"],
+                       env=dict(env, BENCH_OUT=str(tmp_path / "out")), capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    src = Path(p.stdout.splitlines()[0].removeprefix("repo: "))
+    tracked = subprocess.run(["git", "ls-files"], cwd=src, capture_output=True, text=True, check=True).stdout.split()
+    clean = BENCH / "tasks" / "t4-review" / "repo"
+    want = {str(f.relative_to(clean)) for f in clean.rglob("*") if f.is_file() and "__pycache__" not in f.parts} | {"NOTES.md"}
+    assert set(tracked) == want
+    assert not list(src.rglob("__pycache__")) and not (src / ".DS_Store").exists()
+
+
+def test_the_bench_runs_only_from_a_git_checkout(tmp_path):
+    """Outside one, nothing says which files of a seed folder are leftovers."""
+    env, _, _ = fake_home(tmp_path)
+    plain = tmp_path / "plain" / "bench" / "codex"
+    shutil.copytree(BENCH, plain, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    out = tmp_path / "out"
+    p = subprocess.run(["bash", str(plain / "run.sh"), "--dry-run", "t8-expr", "a1", "low"],
+                       env=dict(env, BENCH_OUT=str(out), GIT_CEILING_DIRECTORIES=str(tmp_path)),
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 2 and "git checkout" in p.stderr, p.stderr
+    assert not out.exists()
+
+
 def test_results_never_go_inside_the_repo(tmp_path):
     env, _, _ = fake_home(tmp_path)
     inside = BENCH / "results-should-not-exist"
@@ -346,9 +393,11 @@ def test_the_seeded_defects_of_the_review_task_are_in_its_code(tmp_path):
     constant-time, and it is read in the source."""
     repo = REPO / "bench" / "codex" / "tasks" / "t4-review" / "repo"
     seeds = REPO / "bench" / "codex" / "graders" / "t4-review" / "seeds.py"
-    done = subprocess.run([sys.executable, "-I", str(seeds), str(repo)], capture_output=True, text=True, timeout=60,
-                          cwd=tmp_path, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    # -B: with -I python reads no PYTHONDONTWRITEBYTECODE, and a cache folder in the seed would go into a run.
+    done = subprocess.run([sys.executable, "-I", "-B", str(seeds), str(repo)], capture_output=True, text=True, timeout=60,
+                          cwd=tmp_path)
     assert done.returncode == 0, done.stderr
+    assert not list(repo.rglob("__pycache__")), "the test left a cache folder in the seed of the task"
     assert json.loads(done.stdout) == {"S2": True, "S3": True, "S4": True, "S5": True, "S6": True, "S7": True}
     source = (repo / "authkit" / "tokens.py").read_text(encoding="utf-8")
     assert "compare_digest" not in source, "S1: the seed is a signature compared with != and not in constant time"
@@ -367,8 +416,12 @@ def test_a_grader_loads_an_answer_that_uses_a_dataclass(task, tmp_path):
     own module, and the grader ended with a traceback for a right answer."""
     assert SCRIPTED.keys() == {t for t in GRADED if settings(t)["grader"]["kind"] == "script"}
     folder = answer_copy(task, tmp_path / "answer")
+    # One field of each kind: a dataclass looks its module up for an annotation
+    # that is a text. `"int"` is one in a plain module; in a module with
+    # `from __future__ import annotations` (the SQL answer) the bare `int` is.
     with open(folder / SCRIPTED[task], "a", encoding="utf-8") as fh:
-        fh.write('\n\nimport dataclasses as _dataclasses\n\n\n@_dataclasses.dataclass\nclass _Probe:\n    size: "int" = 0\n')
+        fh.write('\n\nimport dataclasses as _dataclasses\n\n\n@_dataclasses.dataclass\nclass _Probe:\n'
+                 '    size: "int" = 0\n    count: int = 0\n')
     extra = ("--quick", "200") if task in ("t7-sql", "t8-expr") else ()
     passed, total, result = run_grader(task, folder, *extra)
     assert passed == total and total > 0, result

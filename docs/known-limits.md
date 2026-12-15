@@ -3999,6 +3999,10 @@ thread.
   repo. No run of 2026-12-15 read a grader (seen in the logs).
 - **`run.sh` passes no model.** The role file sets it. The results name the
   model that Codex's record shows.
+- **A run gets the files of the seed folder that git does not ignore.** The
+  verifier found that a test left `__pycache__` in the seed of the review
+  task and that `run.sh` copied it into the commit under review. So
+  `run.sh` works only in a git checkout, and a dry run uses up its arm name.
 
 ### Not covered
 
@@ -4023,6 +4027,15 @@ thread.
   clean.
 - **`t4-review` is graded by hand**, against the seed list in
   `graders/t4-review/README.md`.
+- **The SQL grader's own audit names a run that keeps the contract
+  docstring** (Nit, found by the verifier). It looks for the text "sqlite",
+  and the first line of the seed's docstring names `sqlite3`. Such a run
+  shows `grader_audit: ["text 'sqlite' (line 1)"]`. The marks are right.
+- **`grade.py` cuts the name of a failing test at its first space** (Nit,
+  found by the verifier). A test id with a parameter that holds a space is
+  listed short. The counts are right.
+- **`run.sh` cannot repeat an arm with `--reply`.** Its extra arguments go
+  to Codex, not to `codex-run`. The goal-brief runs were started by hand.
 
 ### Pre-existing
 
