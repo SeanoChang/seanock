@@ -3835,9 +3835,10 @@ thread.
   repair is in the reader of the script; the live test shows the break.
 - **Only an id is taken.** Codex also takes a thread name and `--last`. The
   script takes the 36 characters of an id and nothing else.
-- **A round takes four codex arguments and the instruction.** `-o` and
-  `--output-last-message` with a file, `-m` and `--model` with a model,
-  `-c model_reasoning_effort=<level>`, then the instruction as the last word.
+- **A round takes three options and the instruction.** `-o` (or
+  `--output-last-message`) with a file, `-m` (or `--model`) with a model,
+  and `-c model_reasoning_effort=<level>`, then the instruction as the last
+  word.
   Every other word ends with 2, also a spelling that Codex itself would
   take (`--model=x`, `-oout.md`), an image, and an instruction that starts
   with a dash. The verifier found that `--last` in the codex args reached

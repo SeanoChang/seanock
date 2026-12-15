@@ -19,7 +19,7 @@ Added:
   `findings.schema.json` a verdict and a list of findings.
 - After a run `codex-run` prints the id of the thread that the log names
   (`codex-run: thread <id>`). The codex args of a fix round are held to
-  four options and the instruction.
+  three options and the instruction.
 - When a run with a role ends before its thread starts, `codex-run` says
   where to look: the role's settings go to Codex in a form it calls
   deprecated.

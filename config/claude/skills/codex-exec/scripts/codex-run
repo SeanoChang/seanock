@@ -42,9 +42,10 @@
 #               the Codex home, names this worktree for the thread and for
 #               each of its turns, each with a sandbox. The thread keeps its
 #               sandbox and its folder, so the codex args of a round are
-#               only: -o FILE, -m MODEL, -c model_reasoning_effort=LEVEL,
-#               then the instruction as the last word. Every other word is
-#               refused. The files are compared for this round alone, and
+#               only three options and the instruction: -o FILE (or
+#               --output-last-message), -m MODEL (or --model) and
+#               -c model_reasoning_effort=LEVEL, then the instruction as the
+#               last word. Every other word is refused. The files are compared for this round alone, and
 #               --allow is read against them.
 #
 # After a run, the line `codex-run: thread <id>` gives the id of its thread.
@@ -114,10 +115,11 @@ if [ -n "$resume" ]; then
   # (--last), start the session somewhere else (--worktree, --cloud,
   # --remote) or lift the sandbox, and this script does not know every
   # option of every Codex. So it does not look for the bad ones: it takes the
-  # four below, each as two words, then the instruction as the last word.
+  # three options below (two of them under a long name as well), each as two
+  # words, then the instruction as the last word.
   # An instruction that starts with a dash would be read by Codex as an
   # option, and a lone dash as "read it from stdin".
-  round="with --resume the codex args are only: -o FILE, -m MODEL, -c model_reasoning_effort=LEVEL, then the instruction as the last word, which must not start with a dash"
+  round="with --resume the codex args are only: -o FILE (or --output-last-message), -m MODEL (or --model), -c model_reasoning_effort=LEVEL, then the instruction as the last word, which must not start with a dash"
   az='[abcdefghijklmnopqrstuvwxyz]'
   args=("$@")
   n=${#args[@]} i=0
