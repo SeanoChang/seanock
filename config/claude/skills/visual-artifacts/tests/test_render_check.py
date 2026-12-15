@@ -1196,3 +1196,74 @@ def test_a_formula_cut_off_at_the_top_of_its_box_is_reported(tmp_path):
 def test_an_answer_box_that_hides_its_result_on_a_phone_is_reported(tmp_path):
     body = '<div class="latex"><div class="answer" id="a">x</div></div><script>document.getElementById("a").innerHTML=\'<span class="tex display" style="display:block;overflow-x:auto;width:100px"><span style="display:block;width:400px">x</span></span>\';</script>'
     assert "math-clipped" in rendered(tmp_path, fmt("guide", body), widths=(390,))
+
+
+# ── Kit.quiz: questions that cannot be guessed ──
+def q(*options, stem="Which is true of a spinlock?"):
+    """One question in the form the page hands over: for each option its length, and what it carries."""
+    return {"stem": stem, "options": [{"len": n, "ok": ok, "belief": belief, "why": why} for n, ok, belief, why in options]}
+
+
+WRONG = (22, False, True, True)
+TRUE = (21, True, False, True)
+
+
+def quiz_codes(*questions, level=None):
+    return [i.code for i in rc._check_quiz([list(questions)]) if level is None or i.level == level]
+
+
+def test_a_quiz_whose_wrong_options_each_name_a_belief_passes():
+    assert quiz_codes(q(WRONG, TRUE, WRONG), q(TRUE, WRONG)) == []
+    assert rc._check_quiz([]) == [] and rc._check_quiz([[]]) == []
+
+
+@pytest.mark.parametrize("option", [(22, False, False, True), (22, False, True, False), (22, False, False, False)])
+def test_a_wrong_option_with_no_belief_or_no_reason_is_an_error(option):
+    issues = rc._check_quiz([[q(TRUE, WRONG), q(WRONG, TRUE, option)]])
+    assert [(i.level, i.code) for i in issues] == [("error", "option-no-belief")]
+    assert "question 2" in issues[0].message and "option C" in issues[0].message  # it names the place
+
+
+@pytest.mark.parametrize("options", [(WRONG, WRONG), (TRUE, TRUE, WRONG), ((21, True, False, False), WRONG)])
+def test_a_question_needs_one_true_option_that_says_why(options):
+    assert quiz_codes(q(*options), level="error") == ["quiz-answer"]
+
+
+def test_a_true_option_much_longer_than_the_others_is_a_warning():
+    assert quiz_codes(q(WRONG, (60, True, False, True), WRONG)) == ["options-uneven"]
+    assert quiz_codes(q(WRONG, (29, True, False, True), WRONG)) == []  # 1.35 times the longest other option is the limit
+    assert quiz_codes(q((60, True, False, True), WRONG)) == []  # two options: one of them is always the longer
+
+
+def test_the_true_option_in_one_position_for_most_questions_is_a_warning():
+    first, second = q(TRUE, WRONG, WRONG), q(WRONG, TRUE, WRONG)
+    assert quiz_codes(first, first, first, second) == ["answer-position"]
+    assert quiz_codes(first, second, first, second) == []
+    assert quiz_codes(first, first, first) == []  # three questions are too few to tell
+
+
+QUIZ_PAGE = '<meta name="va:format" content="learn"><style>{css}</style><div class="quiz" id="q"></div><script>{kit}</script><script>Kit.quiz(document.getElementById("q"), {{ questions: {questions} }});</script>'
+ASSETS = HERE.parent / "assets"
+
+
+def quiz_page(questions):
+    import json
+
+    return GOOD + QUIZ_PAGE.format(css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8"), questions=json.dumps(questions))
+
+
+@pytest.mark.slow
+def test_render_reads_the_questions_that_a_page_gives_to_the_kit(tmp_path):
+    good = [{"topic": "Locks", "stem": "Which is true of a spinlock?", "rule": "It spins.", "redo": "Write it.", "options": [{"text": "It sleeps as it waits.", "belief": "Every lock sleeps.", "why": "It spins."}, {"text": "It spins as it waits.", "ok": True, "why": "It tests the lock in a loop."}]}]
+    bad = [dict(good[0], options=[{"text": "It sleeps as it waits."}, good[0]["options"][1]])]
+    quiz = {"option-no-belief", "quiz-answer", "options-uneven", "answer-position"}
+    assert rendered(tmp_path, quiz_page(good)) & quiz == set()
+    assert rendered(tmp_path, quiz_page(bad)) & quiz == {"option-no-belief"}
+
+
+def test_a_page_that_only_tells_must_not_hold_a_quiz():
+    body = '<div class="quiz" id="q"></div><script>Kit.quiz(document.getElementById("q"), { questions: [] })</script>'
+    assert "format-question" in codes(fmt("guide", body), "error")
+    assert "format-question" in codes(fmt("quick", '<script>Kit.quiz(root, { questions })</script>'), "error")
+    assert "format-question" in codes(fmt("guide", '<div class="quiz"></div>'), "error")  # the holder alone: a script in a file can fill it
+    assert "format-question" not in codes(fmt("learn", body))

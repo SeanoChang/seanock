@@ -6,6 +6,33 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.22.0 (2026-12-15)
+
+Added:
+
+- `visual-artifacts`: `Kit.quiz(root, { questions })`, review questions that
+  are hard to guess. Each question is a bordered card in the hue of its
+  topic, with one box for each option. The reader picks an option and says
+  how sure they are on a scale of four cells, then checks. After the check
+  each option says what it is, with an icon and words: the true option, and
+  under every wrong option the belief that leads to it. A verdict gives the
+  rule. A miss, and a right answer below "fairly sure", go to a redo list
+  under the questions; the miss the reader was most sure of comes first.
+  `redo()` and `state()` give the page the same data, and each check fires
+  `va:quiz`.
+- `render_check.py` reads the questions of a quiz from the rendered page. A
+  wrong option with no belief or no reason is an error (`option-no-belief`),
+  and so is a question without exactly one true option, or whose true option
+  has no reason (`quiz-answer`). The warnings `options-uneven` and
+  `answer-position` now cover a quiz too. A guide or quick page that holds a
+  quiz gets `format-question`.
+- `SKILL.md`: the rules for writing the options of a question, a row in
+  "Pick the representation", the kit reference, and two more forms under
+  "Do not repeat".
+- The source is the sample page that Sean judged on 2026-12-14 and
+  2026-12-15: "MCs are a bit too easy to guess", "i still want borders
+  wrapped sometimes", and the confidence choice "can be like scale".
+
 ## 0.21.0 (2026-12-15)
 
 Added:

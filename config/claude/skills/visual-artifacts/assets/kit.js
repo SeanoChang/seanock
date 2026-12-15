@@ -1858,6 +1858,87 @@
   }
 
   /** Wire up everything declarative on the page: icons, copy buttons, glossary terms, checks, math, code and call trees. */
+  /**
+   * Questions that are hard to guess: Kit.quiz(root, { questions }) → { redo(), state() }
+   * question: { topic, hue, stem, rule, redo, options: [{ text, mark, ok, belief, why }] }
+   *   topic   a short label, such as 'Lecture 15 · TLB'       hue    a topic hue name for the card
+   *   stem    the question                                    rule   the one sentence that settles it
+   *   redo    what to write from a blank page when this question goes to the redo list
+   *   option  text; ok: true on the one true option; belief: the wrong belief that leads to a wrong option;
+   *           why: why it is true or not; mark: the words in text that tell it from the other options.
+   * Every value is plain text. The reader picks an option and one of four levels of confidence, then Check.
+   * After the check each option says what it is, and the words of `mark` are marked. A miss, and a right answer
+   * below "fairly sure", go to the redo list under the questions; the miss the reader was most sure of is first.
+   * redo() → [{ n, topic, redo, rule, right, sure }] in that order. state() → for each question null, or
+   * { pick, sure, right } once checked. Each check fires `va:quiz` { n, pick, sure, right } on the root.
+   * A second call on one root replaces the first. The render check reads the questions from root.vaQuiz.
+   */
+  const SURE = ['a guess', 'leaning', 'fairly sure', 'sure'];
+  function quiz(root, { questions = [] } = {}) {
+    const done = new Map();  // index of a checked question → { pick, sure, right }
+    const rank = a => (a.right ? 0 : a.sure);
+    const redo = () => [...done].filter(([, a]) => !a.right || a.sure < 3).sort((x, y) => rank(y[1]) - rank(x[1]) || x[0] - y[0])
+      .map(([qi, a]) => ({ n: qi + 1, topic: questions[qi].topic || '', redo: questions[qi].redo || '', rule: questions[qi].rule || '', right: a.right, sure: a.sure }));
+    const state = () => questions.map((_, qi) => (done.has(qi) ? { ...done.get(qi) } : null));
+    const marked = (text, words) => { const at = words ? text.indexOf(words) : -1; return at < 0 ? esc(text) : esc(text.slice(0, at)) + '<mark>' + esc(words) + '</mark>' + esc(text.slice(at + words.length)); };
+    const base = root.id || 'quiz';
+    root.classList.add('quiz');
+    root.textContent = '';
+    const note = document.createElement('div');
+    note.className = 'note qz-redo'; note.dataset.hue = 'orange'; note.hidden = true;
+    note.innerHTML = `<p class="note-kicker">${icon('alert')}<span>Your redo list · from a blank page</span></p><dl></dl>`;
+    const paint = () => { const list = redo(); note.hidden = !list.length; $('dl', note).innerHTML = list.map(r => `<dt>Question ${r.n}</dt><dd>${esc(r.redo)}</dd>`).join(''); };
+    questions.forEach((q, qi) => {
+      const opts = q.options || [];
+      const el = document.createElement('div');
+      el.className = 'qz'; el.id = `${base}-q${qi + 1}`; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Question ${qi + 1}`);
+      if (q.hue) el.dataset.hue = q.hue;
+      el.innerHTML = `<p class="qz-head"><span>Question ${qi + 1}${q.topic ? ' · ' + esc(q.topic) : ''}</span><span>${qi + 1} of ${questions.length}</span></p><p class="qz-stem">${esc(q.stem || '')}</p>`
+        + `<div class="qz-opts${opts.every(o => String(o.text).length <= 24) ? ' is-short' : ''}" role="group" aria-label="Options">`
+        + opts.map((o, k) => `<button type="button" class="qz-opt" aria-pressed="false"><span class="qz-l">${String.fromCharCode(65 + k)}</span><span class="qz-t"><span>${esc(o.text)}</span><span class="qz-why"></span></span></button>`).join('')
+        + '</div><div class="qz-bar"><span>How sure are you?</span><span class="qz-sure"><span>Guess</span><span class="qz-scale" role="group" aria-label="How sure are you?">'
+        + SURE.map((word, n) => `<button type="button" aria-pressed="false" aria-label="${n + 1} of 4: ${word}"></button>`).join('')
+        + '</span><span>Sure</span><span class="qz-sure-word" aria-live="polite"></span></span><button type="button" class="btn lg" data-check disabled>Check</button></div><p class="qz-verdict" role="status"></p>';
+      const btns = $$('.qz-opt', el), cells = $$('.qz-scale button', el), check = $('[data-check]', el), verdict = $('.qz-verdict', el);
+      let pick = null, sure = null;
+      const ready = () => { check.disabled = pick == null || sure == null; };
+      btns.forEach((b, k) => b.addEventListener('click', () => { pick = k; btns.forEach(x => x.setAttribute('aria-pressed', String(x === b))); ready(); }));
+      cells.forEach((b, n) => b.addEventListener('click', () => {
+        sure = n + 1;
+        cells.forEach((x, m) => { x.classList.toggle('is-on', m < sure); x.setAttribute('aria-pressed', String(x === b)); });
+        $('.qz-sure-word', el).textContent = SURE[n];
+        ready();
+      }));
+      check.addEventListener('click', () => {
+        if (pick == null || sure == null || done.has(qi)) return;
+        const right = !!opts[pick].ok, firm = sure >= 3;
+        btns.forEach((b, k) => {
+          const o = opts[k];
+          b.disabled = true;
+          if (o.ok) b.dataset.hue = 'blue'; else if (k === pick) b.dataset.hue = 'orange';
+          $('.qz-t', b).firstElementChild.innerHTML = marked(String(o.text), o.mark);
+          $('.qz-why', b).innerHTML = o.ok ? `<b>${icon('check')}${k === pick ? 'Your pick, and true.' : 'True.'}</b> ${esc(o.why || '')}`
+            : `<b>${icon('stop')}${k === pick ? 'Your pick. ' : ''}The belief behind it:</b> ${esc(o.belief || '')} ${esc(o.why || '')}`;
+        });
+        cells.forEach(x => { x.disabled = true; });
+        check.hidden = true;
+        el.classList.add('is-done');
+        verdict.dataset.hue = right && firm ? 'blue' : 'orange';
+        verdict.innerHTML = `<b>${right ? (firm ? 'Right, and you were sure.' : 'Right, but not sure.') : firm ? 'Wrong, and you were sure.' : 'Not this one.'}</b> `
+          + (right && firm ? '' : !right && firm ? 'It goes to the top of the redo list. ' : 'It goes to the redo list. ')
+          + (q.rule ? `The rule: <mark>${esc(q.rule)}</mark>` : '');
+        done.set(qi, { pick, sure, right });
+        paint();
+        root.dispatchEvent(new CustomEvent('va:quiz', { bubbles: true, detail: { n: qi + 1, pick, sure, right } }));
+      });
+      root.append(el);
+    });
+    root.append(note);
+    const api = { redo, state, questions };
+    root.vaQuiz = api;
+    return api;
+  }
+
   /** The column where each cell of one row group (a thead or a tbody) starts, and how many columns it covers.
       The place of a cell among its siblings is not its column: a cell before it can span columns, and a cell in a
       row above can span rows. This is the slot rule of an HTML table, so it agrees with the browser's layout. */
@@ -1913,5 +1994,5 @@
 
   function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
-  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, init };
+  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, init };
 })(window);
