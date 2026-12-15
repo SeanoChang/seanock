@@ -2116,7 +2116,422 @@
     return (el.vaStrip = { play, stop, show: i => { if (!timer) pin = show(i); }, reads, cells, off: () => { clearTimeout(timer); off.abort(); } });
   }
 
+  /* Kit.mindmap(el, { nodes, links, look, layout, labels, depth, legend, walk, onFocus }): a mind map whose lines say
+   * why. `el` is an empty div.mindmap. A node is { id, parent, label, hue, ... }: the node with no parent is the root
+   * (eyebrow, note, mark: a phrase or a list), its children are the groups (badge, sub), and their children are the leaves (num). Deeper
+   * nodes are not drawn. A link is { from, to, rel, why, when }: the word of the relation, the reason, and the
+   * condition. Three kinds of link are drawn: root to group (a thick line in the hue of the group), a leaf to the next
+   * leaf (dashed), and a group to the next group (an arrow). Other links are left out and listed in `dropped`.
+   * look: 'doodle' | 'hand' | 'clean'. layout: 'right' | 'both'. labels: 'full' | 'word'. depth: 'all' | 'groups'.
+   * A click on a node or a label lights its path and fills the detail card (a node may carry kicker, name, line and
+   * rows: [{ label, text }]). Escape clears; the arrow keys walk the chain. Every value is text.
+   * Returns { set(opts), focus(sel, scroll), walk(step), check(), placed, current, dropped }. */
+  const MM = { pad: 22, leafGap: 12, blockGap: 26, lpad: 9, curve: 74, stub: 18, bl: 46, arrowIn: 15, labelIn: 30, bandGap: 30 };
+
+  // The layout is pure: sizes in, boxes and line segments out.
+  function mindmapLayout(model, size, o) {
+    const { root, blocks, byId } = model, G = MM;
+    const all = blocks.map(blk => ({ b: blk.b, lv: o.depth === 'groups' ? [] : blk.lv }));
+    const vis = new Set([root.id]);
+    all.forEach(blk => { vis.add(blk.b.id); blk.lv.forEach(l => vis.add(l.id)); });
+    const links = model.links.filter(l => vis.has(l.from) && vis.has(l.to));
+    const isTree = l => byId.get(l.to).parent === l.from;
+    const treeLink = (p, c) => links.find(l => l.from === p && l.to === c);
+    const chainLink = (a, b) => links.find(l => !isTree(l) && ((l.from === a && l.to === b) || (l.from === b && l.to === a)));
+    const N = id => size('n', id), L = l => size('l', l.i);
+    const need = l => (l ? L(l).h + 2 * G.lpad : 0);
+
+    // which groups go left (two-sided only): split where the two sides are closest in height
+    let right = all, left = [];
+    if (o.layout === 'both' && all.length > 1) {
+      const est = blk => Math.max(N(blk.b.id).h, blk.lv.reduce((s, l) => s + N(l.id).h + G.leafGap, 0)) + G.blockGap;
+      const tot = all.reduce((s, b) => s + est(b), 0);
+      let acc = 0, k = 1, best = Infinity;
+      all.forEach((b, idx) => { acc += est(b); const d = Math.abs(2 * acc - tot); if (idx < all.length - 1 && d < best) { best = d; k = idx + 1; } });
+      right = all.slice(0, k);
+      left = all.slice(k).reverse().map(blk => ({ b: blk.b, lv: blk.lv.slice().reverse() }));  // clockwise: the chain runs down the right and up the left
+    }
+    const sideOf = new Map();
+    right.forEach(blk => { sideOf.set(blk.b.id, 1); blk.lv.forEach(l => sideOf.set(l.id, 1)); });
+    left.forEach(blk => { sideOf.set(blk.b.id, -1); blk.lv.forEach(l => sideOf.set(l.id, -1)); });
+    const sameSide = l => sideOf.get(l.from) === sideOf.get(l.to);
+
+    // stack the groups of one side, leaving room for each link label between neighbours
+    function stack(list) {
+      let y = 0; const rows = [];
+      list.forEach((blk, k) => {
+        const hb = N(blk.b.id).h, gaps = []; let span = 0;
+        blk.lv.forEach((l, j) => {
+          span += N(l.id).h;
+          if (j < blk.lv.length - 1) { const g = Math.max(G.leafGap, need(chainLink(l.id, blk.lv[j + 1].id))); gaps.push(g); span += g; }
+        });
+        const tl = treeLink(root.id, blk.b.id);
+        const H = Math.max(hb, span, tl ? L(tl).h : 0);
+        if (k > 0) {
+          const p = rows[k - 1]; let sep = G.blockGap;
+          const bl = chainLink(p.blk.b.id, blk.b.id);
+          if (bl) sep = Math.max(sep, need(bl) - (p.H - p.hb) / 2 - (H - hb) / 2);
+          if (p.blk.lv.length && blk.lv.length) {
+            const ll = chainLink(p.blk.lv[p.blk.lv.length - 1].id, blk.lv[0].id);
+            sep = Math.max(sep, (ll ? need(ll) : G.leafGap) - (p.H - p.span) / 2 - (H - span) / 2);
+          }
+          y += sep;
+        }
+        rows.push({ blk, hb, span, gaps, H, y }); y += H;
+      });
+      return { rows, H: y };
+    }
+    // the columns of one side, as distances outward from the root's edge
+    function cols(list) {
+      if (!list.length) return null;
+      const ids = new Set(); list.forEach(blk => { ids.add(blk.b.id); blk.lv.forEach(l => ids.add(l.id)); });
+      const tlW = Math.max(0, ...list.map(blk => { const l = treeLink(root.id, blk.b.id); return l ? L(l).w : 0; }));
+      const uB = G.curve + (tlW ? tlW + G.stub : 24);
+      let wB = Math.max(...list.map(blk => N(blk.b.id).w)), wL = 0;
+      list.forEach(blk => blk.lv.forEach(l => { wL = Math.max(wL, N(l.id).w); }));
+      links.forEach(l => {
+        if (isTree(l) || !ids.has(l.from) || !ids.has(l.to)) return;
+        if (byId.get(l.from).kind === 'leaf') wL = Math.max(wL, G.labelIn + L(l).w); else wB = Math.max(wB, G.labelIn + L(l).w);
+      });
+      const uL = uB + wB + G.bl, hasLeaves = list.some(blk => blk.lv.length);
+      return { tlW, uB, wB, uL, wL, ext: hasLeaves ? uL + wL : uB + wB };
+    }
+
+    const R = N(root.id), sR = stack(right), sL = stack(left), cR = cols(right), cL = cols(left);
+    const bodyH = Math.max(R.h, sR.H, sL.H);
+    const rx = G.pad + (cL ? cL.ext : 0), cy = G.pad + bodyH / 2;
+    const nodes = Object.create(null), labels = Object.create(null), edges = [];
+    nodes[root.id] = { x: rx, y: cy - R.h / 2, w: R.w, h: R.h, side: 0, col: 'root' };
+    const X = (side, u, w) => (side > 0 ? rx + R.w + u : rx - u - w);
+
+    function place(st, c, side) {
+      const top = cy - st.H / 2, n = st.rows.length;
+      st.rows.forEach((row, i) => {
+        const b = row.blk.b, sb = N(b.id);
+        const nb = nodes[b.id] = { x: X(side, c.uB, c.wB), y: top + row.y + (row.H - row.hb) / 2, w: c.wB, h: sb.h, side, col: 'branch', u: c.uB };
+        const by = nb.y + nb.h / 2;
+        // root to group: a fan inside the first 74 px, then straight through the label to the group
+        const sx = side > 0 ? rx + R.w : rx, zx = side > 0 ? sx + G.curve : sx - G.curve;
+        const sy = cy + (i - (n - 1) / 2) * Math.min(12, (R.h - 30) / Math.max(1, n - 1));
+        const ex = side > 0 ? nb.x : nb.x + nb.w, tl = treeLink(root.id, b.id);
+        const segs = [['c', sx, sy, zx, by]];
+        if (tl) {
+          const s = L(tl), lx = side > 0 ? ex - G.stub - s.w : ex + G.stub;
+          labels[tl.i] = { x: lx, y: by - s.h / 2, w: s.w, h: s.h };
+          const inner = side > 0 ? lx : lx + s.w, outer = side > 0 ? lx + s.w : lx;
+          if (Math.abs(inner - zx) > 1) segs.push(['l', zx, by, inner, by]);
+          segs.push(['l', outer, by, ex, by]);
+        } else segs.push(['l', zx, by, ex, by]);
+        edges.push({ key: 't:' + b.id, cls: 'mm-tree', hue: b.hue, segs });
+        let ly = top + row.y + (row.H - row.span) / 2;
+        row.blk.lv.forEach((l, j) => {
+          const s = N(l.id);
+          const nl = nodes[l.id] = { x: X(side, c.uL, s.w), y: ly, w: s.w, h: s.h, side, col: 'leaf', u: c.uL };
+          edges.push({ key: 't:' + l.id, cls: 'mm-twig', hue: b.hue, segs: [['c', side > 0 ? nb.x + nb.w : nb.x, by, side > 0 ? nl.x : nl.x + nl.w, ly + s.h / 2]] });
+          ly += s.h + (row.gaps[j] || 0);
+        });
+      });
+    }
+    if (cR) place(sR, cR, 1);
+    if (cL) place(sL, cL, -1);
+
+    const relCls = l => (byId.get(l.from).kind === 'leaf' ? 'mm-dash' : 'mm-solid');
+    // links between neighbours in one column: a vertical arrow, with the label in the gap beside it
+    links.filter(l => !isTree(l) && sameSide(l)).forEach(l => {
+      const a = nodes[l.from], b = nodes[l.to], s = L(l), side = a.side;
+      const up = a.y <= b.y ? a : b, dn = up === a ? b : a;
+      const ax = side > 0 ? rx + R.w + a.u + G.arrowIn : rx - a.u - G.arrowIn;
+      const lx = side > 0 ? rx + R.w + a.u + G.labelIn : rx - a.u - G.labelIn - s.w;
+      labels[l.i] = { x: lx, y: (up.y + up.h + dn.y) / 2 - s.h / 2, w: s.w, h: s.h };
+      const down = a === up, y1 = down ? up.y + up.h + 2 : dn.y - 2, y2 = down ? dn.y - 4 : up.y + up.h + 4;
+      edges.push({ key: 'k:' + l.i, cls: relCls(l), hue: 'none', segs: [['l', ax, y1, ax, y2]], arrow: [ax, y2, down ? 90 : -90] });
+    });
+    // links that cross sides (two-sided only): under the map, the group link above, the leaf link below
+    let bandY = G.pad + bodyH + G.bandGap, bandH = 0;
+    links.filter(l => !isTree(l) && !sameSide(l)).sort((p, q) => (nodes[p.from].col === 'branch' ? 0 : 1) - (nodes[q.from].col === 'branch' ? 0 : 1)).forEach(l => {
+      const a = nodes[l.from], b = nodes[l.to], s = L(l);
+      const lx = rx + R.w / 2 - s.w / 2, my = bandY + s.h / 2;
+      labels[l.i] = { x: lx, y: bandY, w: s.w, h: s.h };
+      const aIn = a.side > 0 ? lx + s.w : lx, bIn = b.side > 0 ? lx + s.w : lx;
+      edges.push({ key: 'k:' + l.i, cls: relCls(l), hue: 'none', segs: [['d', a.x + a.w / 2, a.y + a.h + 2, aIn, my], ['u', bIn, my, b.x + b.w / 2, b.y + b.h + 4]], arrow: [b.x + b.w / 2, b.y + b.h + 4, -90] });
+      bandY += s.h + 16; bandH = bandY - (G.pad + bodyH) - 16;
+    });
+    return { W: Math.ceil(G.pad * 2 + (cL ? cL.ext : 0) + R.w + (cR ? cR.ext : 0)), H: Math.ceil(G.pad * 2 + bodyH + bandH), nodes, labels, edges, rootX: rx + R.w / 2 };
+  }
+
+  // The drawing: the same boxes and segments, smooth (clean) or with a wobble that is fixed by the key of each line.
+  function mindmapDraw(svg, P, byId, look) {
+    const sk = look !== 'clean', f1 = v => Math.round(v * 10) / 10;
+    const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+    const rng = seed => { let s = seed || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+    svg.setAttribute('width', P.W); svg.setAttribute('height', P.H); svg.setAttribute('viewBox', `0 0 ${P.W} ${P.H}`);
+    const segD = (s, r, a) => {
+      const j = () => (r() - .5) * 2 * a, [t, x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1;
+      if (t === 'c') return `M${f1(x1 + j())},${f1(y1 + j())} C${f1(x1 + dx * .5 + j() * 2)},${f1(y1 + j() * 2)} ${f1(x2 - dx * .5 + j() * 2)},${f1(y2 + j() * 2)} ${f1(x2 + j())},${f1(y2 + j())}`;
+      if (t === 'd') return `M${f1(x1 + j())},${f1(y1)} C${f1(x1 + j() * 2)},${f1(y2 + j() * 2)} ${f1(x1 + dx * .3)},${f1(y2 + j())} ${f1(x2)},${f1(y2)}`;
+      if (t === 'u') return `M${f1(x1)},${f1(y1)} C${f1(x1 + dx * .7)},${f1(y1 + j())} ${f1(x2 + j() * 2)},${f1(y1 + j() * 2)} ${f1(x2 + j())},${f1(y2)}`;
+      return `M${f1(x1 + j())},${f1(y1 + j())} C${f1(x1 + dx / 3 + j())},${f1(y1 + dy / 3 + j())} ${f1(x1 + dx * 2 / 3 + j())},${f1(y1 + dy * 2 / 3 + j())} ${f1(x2 + j())},${f1(y2 + j())}`;
+    };
+    const rrect = (x, y, w, h, r) => `M${f1(x + r)},${f1(y)} H${f1(x + w - r)} Q${f1(x + w)},${f1(y)} ${f1(x + w)},${f1(y + r)} V${f1(y + h - r)} Q${f1(x + w)},${f1(y + h)} ${f1(x + w - r)},${f1(y + h)} H${f1(x + r)} Q${f1(x)},${f1(y + h)} ${f1(x)},${f1(y + h - r)} V${f1(y + r)} Q${f1(x)},${f1(y)} ${f1(x + r)},${f1(y)} Z`;
+    const sketchRect = (x, y, w, h, r, rnd, a) => {
+      const j = () => (rnd() - .5) * 2 * a, p = (px, py) => `${f1(px + j())},${f1(py + j())}`;
+      return `M${p(x + r, y)} C${p(x + w * .35, y)} ${p(x + w * .65, y)} ${p(x + w - r, y)} Q${p(x + w, y)} ${p(x + w, y + r)} C${p(x + w, y + h * .35)} ${p(x + w, y + h * .65)} ${p(x + w, y + h - r)} Q${p(x + w, y + h)} ${p(x + w - r, y + h)} C${p(x + w * .65, y + h)} ${p(x + w * .35, y + h)} ${p(x + r, y + h)} Q${p(x, y + h)} ${p(x, y + h - r)} C${p(x, y + h * .65)} ${p(x, y + h * .35)} ${p(x, y + r)} Q${p(x, y)} ${p(x + r + 3, y - .5)}`;
+    };
+    const out = [];
+    P.edges.forEach(e => {
+      const passes = sk && e.cls !== 'mm-dash' ? 2 : 1; let h = '';
+      e.segs.forEach((s, k) => { for (let p = 0; p < passes; p++) h += `<path class="${e.cls}${p ? ' p2' : ''}" d="${segD(s, rng(hash(e.key + ':' + k + ':' + p)), sk ? (s[0] === 'c' ? 2 : 1.3) : 0)}"/>`; });
+      if (e.arrow) {
+        const [x, y, deg] = e.arrow, t = deg * Math.PI / 180, r = rng(hash(e.key + 'a')), j = () => (sk ? (r() - .5) * 2.4 : 0);
+        const pt = k => `${f1(x - 11 * Math.cos(t + k) + j())},${f1(y - 11 * Math.sin(t + k) + j())}`;
+        h += `<path class="mm-head" d="M${pt(.48)} L${f1(x)},${f1(y)} L${pt(-.48)}"/>`;
+      }
+      out.push(`<g data-key="${esc(e.key)}" data-hue="${esc(e.hue)}">${h}</g>`);
+    });
+    Object.keys(P.nodes).forEach(id => {
+      const p = P.nodes[id], n = byId.get(id), r = n.kind === 'root' ? 16 : n.kind === 'branch' ? 13 : 10;
+      let h = '';
+      if (sk && n.kind !== 'leaf') h += `<path class="mm-shadow" d="${rrect(p.x + 3, p.y + 4, p.w, p.h, r)}"/>`;
+      h += `<path class="mm-fill" d="${rrect(p.x, p.y, p.w, p.h, r)}"/>`;
+      if (sk) for (let k = 0; k < 2; k++) h += `<path class="mm-out${n.kind === 'root' ? ' root' : ''}${k ? ' p2' : ''}" d="${sketchRect(p.x, p.y, p.w, p.h, r, rng(hash(id + ':o' + k)), 1.5)}"/>`;
+      else h += `<path class="mm-out${n.kind === 'root' ? ' root' : ''}" d="${rrect(p.x, p.y, p.w, p.h, r)}"/>`;
+      out.push(`<g class="mm-box mm-${n.kind}-box" data-key="n:${esc(id)}" data-hue="${esc(n.hue)}">${h}</g>`);
+    });
+    svg.innerHTML = out.join('');
+  }
+
+  const MM_HUES = ['blue', 'orange', 'teal', 'yellow', 'slate', 'violet'];
+  const MM_PICKS = { look: ['doodle', 'hand', 'clean'], layout: ['right', 'both'], labels: ['full', 'word'], depth: ['all', 'groups'] };
+  function mindmap(el, opts) {
+    if (el.vaMindmap) el.vaMindmap.off();
+    // the page's data is not trusted to have the right shape: a list that is not a list is empty, an entry that is not an object is skipped
+    const list = v => (Array.isArray(v) ? v : []), items = v => list(v).filter(x => x && typeof x === 'object');
+    const text = v => { try { return v == null || v !== v ? '' : String(v); } catch (e) { return ''; } };
+    const given = opts && typeof opts === 'object' ? opts : {}, o = { onFocus: typeof given.onFocus === 'function' ? given.onFocus : null };
+    const pick = (k, v) => (MM_PICKS[k].includes(v) ? v : MM_PICKS[k][0]);
+    Object.keys(MM_PICKS).forEach(k => { o[k] = pick(k, given[k]); });
+    const legendText = given.legend && typeof given.legend === 'object' ? given.legend : {};
+
+    // the model: the first node with no parent is the root, its children are the groups, their children are the leaves
+    const raw = new Map();
+    items(given.nodes).forEach(n => { const id = text(n.id); if (id && !raw.has(id)) raw.set(id, n); });
+    const norm = (n, kind, parent, hue) => ({ id: text(n.id), parent, kind, hue, label: text(n.label), eyebrow: text(n.eyebrow), note: text(n.note), marks: (Array.isArray(n.mark) ? n.mark : [n.mark]).map(text).filter(Boolean), badge: text(n.badge), sub: text(n.sub), num: text(n.num),
+      kicker: text(n.kicker), name: text(n.name), line: text(n.line), rows: items(n.rows).map(r => ({ label: text(r.label), text: text(r.text) })) });
+    const first = [...raw.values()].find(n => !raw.has(text(n.parent)) || text(n.parent) === text(n.id));
+    const dropped = [], byId = new Map(), blocks = [];
+    let root = null;
+    if (first) {
+      root = norm(first, 'root', '', 'root'); byId.set(root.id, root);
+      const kidsOf = id => [...raw.values()].filter(n => text(n.parent) === id && text(n.id) !== id && !byId.has(text(n.id)));
+      kidsOf(root.id).forEach((b, k) => {
+        const nb = norm(b, 'branch', root.id, MM_HUES.includes(b.hue) ? b.hue : MM_HUES[k % MM_HUES.length]); byId.set(nb.id, nb);
+        blocks.push({ b: nb, lv: [] });
+      });
+      blocks.forEach(blk => kidsOf(blk.b.id).forEach(l => { const nl = norm(l, 'leaf', blk.b.id, MM_HUES.includes(l.hue) ? l.hue : blk.b.hue); byId.set(nl.id, nl); blk.lv.push(nl); }));
+    }
+    raw.forEach((n, id) => { if (!byId.has(id)) dropped.push('node ' + id); });
+    // only three kinds of link have a place on the map: root to group, a leaf to the next leaf, a group to the next group
+    const leafOrder = blocks.flatMap(blk => blk.lv.map(l => l.id)), groupOrder = blocks.map(blk => blk.b.id), seen = new Set(), links = [];
+    const next = (order, a, b) => { const i = order.indexOf(a), j = order.indexOf(b); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; };
+    items(given.links).forEach((l, k) => {
+      const from = text(l.from), to = text(l.to), a = byId.get(from), b = byId.get(to), key = [from, to].sort().join('\u0000');
+      const ok = a && b && from !== to && !seen.has(key) && ((a.kind === 'root' && b.kind === 'branch') || next(leafOrder, from, to) || next(groupOrder, from, to));
+      if (!ok) return dropped.push(`link ${k} (${from} to ${to})`);
+      seen.add(key); links.push({ i: links.length, from, to, rel: text(l.rel), why: text(l.why), when: text(l.when) });
+    });
+    const isTree = l => byId.get(l.to).parent === l.from;
+    const model = { root, blocks, byId, links };
+
+    el.classList.add('mindmap');
+    el.innerHTML = '<div class="mm-scroll" tabindex="0" role="group" aria-label="Mind map. It scrolls sideways when it is wider than the page."><div class="mm-stage"></div></div><div class="mm-detail" aria-live="polite"></div><div class="mm-legend"></div>';
+    const scroll = el.firstChild, stage = scroll.firstChild, detail = el.children[1], legend = el.children[2];
+    let placed = null, focus = null, nodeEl = new Map(), labelEl = new Map();
+    const mark = (t, words) => {  // each phrase once, where it first stands; a phrase that overlaps an earlier one is skipped
+      const spans = words.map(w => [t.indexOf(w), w.length]).filter(([at, n]) => at >= 0 && n).sort((a, b) => a[0] - b[0]);
+      let out = '', pos = 0;
+      spans.forEach(([at, n]) => { if (at < pos) return; out += esc(t.slice(pos, at)) + '<mark>' + esc(t.slice(at, at + n)) + '</mark>'; pos = at + n; });
+      return out + esc(t.slice(pos));
+    };
+    const nodeHtml = n => (n.kind === 'root'
+      ? `${n.eyebrow ? `<span class="mm-eyebrow">${esc(n.eyebrow)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>${n.note ? `<span class="mm-note">${mark(n.note, n.marks)}</span>` : ''}`
+      : n.kind === 'branch'
+        ? `${n.badge ? `<span class="mm-badge">${esc(n.badge)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>${n.sub ? `<span class="mm-sub">${esc(n.sub)}</span>` : ''}`
+        : `${n.num ? `<span class="mm-num">${esc(n.num)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>`);
+    const labelHtml = l => `${l.when ? `<span class="mm-ln when"><b class="mm-rel">when</b><span class="mm-txt">${esc(l.when)}</span></span>` : ''}<span class="mm-ln"><b class="mm-rel">${esc(l.rel || 'so')}</b><span class="mm-txt">${esc(l.why)}</span></span>`;
+    const name = n => n.name || (n.num ? `${n.num} · ${n.label}` : n.badge ? `${n.badge} · ${n.label}` : n.label);
+
+    function build() {
+      placed = null; nodeEl = new Map(); labelEl = new Map();
+      stage.dataset.look = o.look; stage.dataset.labels = o.labels; stage.dataset.layout = o.layout;
+      stage.style.width = '4000px'; stage.style.height = '';
+      stage.innerHTML = '<svg class="mm-ink" aria-hidden="true"></svg>';
+      if (!root) { stage.style.width = ''; return showDetail(); }
+      const vis = [...byId.values()].filter(n => n.kind !== 'leaf' || o.depth !== 'groups'), ids = new Set(vis.map(n => n.id));
+      vis.forEach(n => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mm-node mm-' + n.kind;
+        b.dataset.id = n.id; b.dataset.hue = n.hue; b.innerHTML = nodeHtml(n); stage.appendChild(b); nodeEl.set(n.id, b);
+      });
+      links.forEach(l => {
+        if (!ids.has(l.from) || !ids.has(l.to)) return;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mm-label';
+        b.dataset.link = l.i; b.dataset.kind = isTree(l) ? 'tree' : 'chain'; b.dataset.col = byId.get(l.to).kind;
+        b.dataset.hue = isTree(l) ? byId.get(l.to).hue : 'none';
+        b.setAttribute('aria-label', `${byId.get(l.from).label} to ${byId.get(l.to).label}: ${l.when ? 'when ' + l.when + ' ' : ''}${l.rel || 'so'} ${l.why}`);
+        b.innerHTML = labelHtml(l); stage.appendChild(b); labelEl.set(l.i, b);
+      });
+      const cache = new Map();
+      const size = (k, id) => {
+        const key = k + '\u0000' + id; if (cache.has(key)) return cache.get(key);
+        const r = (k === 'n' ? nodeEl.get(id) : labelEl.get(id)).getBoundingClientRect();
+        const s = { w: Math.ceil(r.width), h: Math.ceil(r.height) }; cache.set(key, s); return s;
+      };
+      placed = mindmapLayout(model, size, o);
+      stage.style.width = placed.W + 'px'; stage.style.height = placed.H + 'px';
+      const put = (e, p) => { e.style.left = p.x + 'px'; e.style.top = p.y + 'px'; e.style.width = p.w + 'px'; e.style.maxWidth = 'none'; };
+      Object.keys(placed.nodes).forEach(id => put(nodeEl.get(id), placed.nodes[id]));
+      Object.keys(placed.labels).forEach(i => put(labelEl.get(+i), placed.labels[i]));
+      mindmapDraw(stage.firstChild, placed, byId, o.look);
+      scroll.scrollLeft = o.layout === 'both' ? placed.rootX - scroll.clientWidth / 2 + parseFloat(getComputedStyle(scroll).paddingLeft || 0) : 0;
+      // the legend names only the kinds of line that this map draws
+      const kinds = [['tree', 'M2 5 H44', 'stroke-width: 3.6'], ['dash', 'M2 5 H44', 'stroke-width: 2; stroke-dasharray: 6 7'], ['solid', 'M2 5 H40 M34 1 L41 5 L34 9', 'stroke-width: 2.4']];
+      const kindOf = l => (isTree(l) ? 'tree' : byId.get(l.from).kind === 'leaf' ? 'dash' : 'solid');
+      legend.innerHTML = kinds.map(([k, d, style]) => {
+        const l = links.find(x => labelEl.has(x.i) && kindOf(x) === k);
+        return l ? `<span><svg width="46" height="10" viewBox="0 0 46 10" aria-hidden="true"><path d="${d}" style="${style}"/></svg><span><b>${esc((l.when ? 'when … ' : '') + (l.rel || 'so'))}</b>${text(legendText[k]) ? ': ' + esc(text(legendText[k])) : ''}</span></span>` : '';
+      }).join('');
+      if (focus && ((focus.node && !nodeEl.has(focus.node)) || (focus.link != null && !labelEl.has(focus.link)))) focus = null;
+      paint(); showDetail();
+    }
+
+    function lit(sel) {
+      const nodes = new Set(), keys = new Set();
+      if (sel.node) {
+        for (let n = byId.get(sel.node); n; n = byId.get(n.parent)) { nodes.add(n.id); if (n.parent) keys.add('t:' + n.id); }
+        links.forEach(l => {
+          if (isTree(l)) { if (nodes.has(l.to)) keys.add('k:' + l.i); }
+          else if (l.from === sel.node || l.to === sel.node) { keys.add('k:' + l.i); nodes.add(l.from); nodes.add(l.to); }
+        });
+      } else if (sel.link != null) {
+        const l = links[sel.link]; nodes.add(l.from); nodes.add(l.to); keys.add('k:' + l.i);
+        if (isTree(l)) keys.add('t:' + l.to);
+      }
+      return { nodes, keys };
+    }
+    function paint() {
+      const dim = focus && !(focus.node && focus.node === root.id);  // the root lights everything
+      const s = dim ? lit(focus) : null;
+      stage.classList.toggle('has-focus', !!dim);
+      nodeEl.forEach((e, id) => { e.classList.toggle('is-on', !!s && s.nodes.has(id)); e.classList.toggle('is-focus', !!focus && focus.node === id); e.setAttribute('aria-pressed', String(!!focus && focus.node === id)); });
+      labelEl.forEach((e, i) => { e.classList.toggle('is-on', !!s && s.keys.has('k:' + i)); e.setAttribute('aria-pressed', String(!!focus && focus.link === i)); });
+      $$('g[data-key]', stage).forEach(g => { const k = g.dataset.key; g.classList.toggle('is-on', !!s && (k.startsWith('n:') ? s.nodes.has(k.slice(2)) : s.keys.has(k))); });
+    }
+    const rowsHtml = rows => (rows.length ? `<dl>${rows.map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.text)}</dd>`).join('')}</dl>` : '');
+    function showDetail() {
+      let hue = 'none', kicker = '', title = 'The whole map', body = '<p>Click a node or a label on a line to light its path.</p>';
+      if (!root) { title = 'No map'; body = '<p>The map has no node to start from.</p>'; }
+      else if (focus && focus.link != null) {
+        const l = links[focus.link], a = byId.get(l.from), c = byId.get(l.to);
+        hue = c.hue; kicker = 'Link'; title = `${name(a)} → ${name(c)}`;
+        body = rowsHtml([...(l.when ? [{ label: 'when', text: l.when }] : []), { label: l.rel || 'so', text: l.why }]);
+      } else if (focus) {
+        const n = byId.get(focus.node), g = n.kind === 'leaf' ? byId.get(n.parent) : null;
+        hue = n.hue; title = n.label;
+        const into = links.find(l => l.to === n.id && !isTree(l)), out = links.find(l => l.from === n.id && !isTree(l)), open = links.find(l => l.to === n.id && isTree(l));
+        const say = l => (l.when ? l.when + ' ' : '') + l.why;
+        const auto = n.kind === 'branch' ? [...(open ? [{ label: 'Opens with', text: open.why }] : []), ...(into ? [{ label: 'Comes from ' + name(byId.get(into.from)), text: say(into) }] : []), ...(out ? [{ label: 'Leads to ' + name(byId.get(out.to)), text: say(out) }] : [])] : [];
+        kicker = n.kicker || (n.kind === 'leaf' ? name(g) : n.kind === 'branch' ? n.sub : n.eyebrow);
+        const line = n.line || (n.kind === 'root' ? n.note : '');
+        body = (line ? `<p>${esc(line)}</p>` : '') + rowsHtml([...auto, ...n.rows]);
+      }
+      const walkable = root && walkIds().length > 0;
+      const steps = walkable ? `<div class="mm-walk"><button class="btn sm" type="button" data-walk="-1">Prev</button><button class="btn sm primary" type="button" data-walk="1">${focus ? 'Next' : 'Walk the chain'}</button>${focus ? '<button class="btn sm ghost" type="button" data-walk="0">Show all</button>' : ''}</div>` : '';
+      detail.dataset.hue = hue; detail.classList.toggle('is-live', !!focus);
+      // the card is drawn again for each pick: a walk button that had keyboard focus gets it back, so Enter can go on
+      const at = document.activeElement, held = at && detail.contains(at) && ['-1', '0', '1'].includes(at.dataset.walk) ? at.dataset.walk : null;
+      detail.innerHTML = `<div class="mm-detail-head"><span class="mm-kicker">${esc(kicker)}</span>${steps}</div><h3>${esc(title)}</h3>${body}`;
+      const again = held && ($(`[data-walk="${held}"]`, detail) || $('[data-walk="1"]', detail));
+      if (again) again.focus({ preventScroll: true });
+    }
+    function setFocus(sel, center) {
+      let s = sel && typeof sel === 'object' ? (sel.node != null ? { node: text(sel.node) } : sel.link != null ? { link: +sel.link } : null) : null;
+      if (s && s.node != null && !nodeEl.has(s.node)) s = null;
+      if (s && s.link != null && !labelEl.has(s.link)) s = null;
+      focus = s; paint();
+      if (s && s.node) nodeEl.get(s.node).scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      showDetail();
+      if (o.onFocus) o.onFocus(focus);
+    }
+    const walkIds = () => { const want = list(given.walk).map(text).filter(id => nodeEl.has(id)); return want.length ? want : (o.depth === 'groups' ? groupOrder : leafOrder.length ? leafOrder : groupOrder).filter(id => nodeEl.has(id)); };
+    function walk(step) {
+      const d = Math.sign(+step || 0), ids = walkIds();
+      if (!d || !ids.length) return setFocus(null);
+      const cur = focus && focus.node ? ids.indexOf(focus.node) : -1;
+      setFocus({ node: ids[cur < 0 ? (d > 0 ? 0 : ids.length - 1) : (cur + d + ids.length) % ids.length] }, true);
+    }
+
+    // every box against every other box, the smallest text, and any box whose real size differs from the placed one
+    function check() {
+      if (!placed) return { hits: [], out: [], resized: [], minFont: Infinity, W: 0, H: 0, boxes: 0 };
+      const boxes = [];
+      Object.keys(placed.nodes).forEach(id => boxes.push(Object.assign({ k: 'n:' + id }, placed.nodes[id])));
+      Object.keys(placed.labels).forEach(i => boxes.push(Object.assign({ k: 'l:' + i }, placed.labels[i])));
+      const hits = [], out = [], resized = [];
+      for (let i = 0; i < boxes.length; i++) {
+        const a = boxes[i];
+        if (a.x < 0 || a.y < 0 || a.x + a.w > placed.W + .5 || a.y + a.h > placed.H + .5) out.push(a.k);
+        for (let j = i + 1; j < boxes.length; j++) { const b = boxes[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) hits.push(a.k + ' x ' + b.k); }
+      }
+      const real = (e, p, k) => { const r = e.getBoundingClientRect(); if (Math.abs(r.width - p.w) > 1.5 || Math.abs(r.height - p.h) > 1.5) resized.push(`${k} ${Math.round(r.width)}x${Math.round(r.height)} placed ${p.w}x${p.h}`); };
+      Object.keys(placed.nodes).forEach(id => real(nodeEl.get(id), placed.nodes[id], 'n:' + id));
+      Object.keys(placed.labels).forEach(i => real(labelEl.get(+i), placed.labels[i], 'l:' + i));
+      let minFont = Infinity;
+      $$('.mm-node, .mm-node *, .mm-label, .mm-label *', stage).forEach(e => {
+        if (getComputedStyle(e).display === 'none') return;
+        if ([...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())) minFont = Math.min(minFont, parseFloat(getComputedStyle(e).fontSize));
+      });
+      return { hits, out, resized, minFont, W: placed.W, H: placed.H, boxes: boxes.length };
+    }
+
+    const off = new AbortController(), on = (target, type, fn) => target.addEventListener(type, fn, { signal: off.signal });
+    on(stage, 'click', e => {
+      const n = e.target.closest('.mm-node'), l = e.target.closest('.mm-label');
+      setFocus(n ? { node: n.dataset.id } : l ? { link: +l.dataset.link } : null);
+    });
+    on(detail, 'click', e => { const b = e.target.closest('[data-walk]'); if (b) walk(+b.dataset.walk); });
+    on(el, 'keydown', e => {
+      if (e.key === 'Escape') setFocus(null);
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { walk(e.key === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
+    });
+    build();
+    // the boxes are measured, so a font that arrives at any time changes them: place the map again, once for each batch of fonts
+    let again = 0;
+    const refit = () => {
+      cancelAnimationFrame(again);
+      again = requestAnimationFrame(() => {
+        if (off.signal.aborted || !el.isConnected) return;
+        // a font used elsewhere on the page also ends here: the reader keeps the place in the map and the focused box
+        const left = scroll.scrollLeft, at = document.activeElement, inMap = !!at && stage.contains(at), isNode = inMap && at.dataset.id != null;
+        const key = isNode ? at.dataset.id : inMap ? +at.dataset.link : null;
+        build(); scroll.scrollLeft = left;  // build() makes new boxes, so the focused one is found again by its id
+        const back = inMap && (isNode ? nodeEl : labelEl).get(key);
+        if (back) back.focus({ preventScroll: true });
+      });
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit, { signal: off.signal });
+    return (el.vaMindmap = {
+      set(more) {
+        const m = more && typeof more === 'object' ? more : {}, had = focus;
+        Object.keys(MM_PICKS).forEach(k => { if (k in m) o[k] = pick(k, m[k]); });
+        build();
+        if (focus) setFocus(focus); else if (had && o.onFocus) o.onFocus(null);  // the pick left the map
+      },
+      focus: setFocus, walk, check, dropped, off: () => off.abort(),
+      get placed() { return placed; }, get current() { return focus; }, get opts() { return Object.assign({}, o); },
+    });
+  }
+
   function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
-  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, init };
+  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, mindmap, init };
 })(window);
