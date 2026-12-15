@@ -3600,12 +3600,15 @@ the `attribution` key, for a session that does not read the user's settings.
   in an escaped form, and on GitHub it prints the hits between a
   `stop-commands` line with a random token and the line that ends it.
 
-- **A commit message is read from the bytes of the commit.** The header of
-  a commit can name an encoding, and `git log` then prints the message
-  converted, for some names as nothing (found by the adversary: the check
-  said "clean" for a commit with a trailer). The bytes are read as UTF-8 and
-  also in the named encoding. A name that is no text encoding ends the run
-  with 2.
+- **A commit that names an encoding other than UTF-8 is not read, and the
+  run ends with 2.** The header of a commit can name an encoding, and git
+  then converts the whole commit, the header too, before it shows the
+  message. The adversary broke two readings of such a commit: `git log`
+  prints nothing for some names, and with UTF-7 a header line turns into a
+  message of its own. No reading of the bytes is sure to be the text that
+  git and a host show, so the check reads UTF-8 only. To pass, write the
+  commit again without the `encoding` header (`git commit --amend` with
+  `i18n.commitEncoding` unset). The names `utf-8` and `utf8` are read.
 - **The base branch is named by its full ref**, `refs/remotes/origin/<base>`.
   git reads the short name as a tag first, so a tag `origin/dev` could empty
   the range or bring its own script (found by the adversary).

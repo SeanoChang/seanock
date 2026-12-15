@@ -225,44 +225,65 @@ def raw_commit(repo, parent, header, body):
 TRAILER = "Co-Authored-By: Claude <noreply@anthropic.com>"
 
 
-@pytest.mark.parametrize("name", ["UTF-16LE", "UTF-16", "UTF-32", "IBM037"])
-def test_a_message_that_git_cannot_convert_is_still_read(tmp_path, name):
-    """Found by the adversary: the header of a commit can name an encoding.
-    git then converts the message before it prints it, and for these names it
-    prints nothing at all. The check said "clean" for a commit that holds a
-    trailer. The bytes of the message are read now, not git's version of them."""
+@pytest.mark.parametrize("name", ["UTF-16LE", "UTF-16", "UTF-32", "IBM037", "ISO-8859-1", "UTF-7", "utf-16",
+                                  "X-NO-SUCH", "hex", "\x1b[31m", ""])
+def test_a_commit_that_names_an_encoding_is_not_a_pass(tmp_path, name):
+    """Found by the adversary, twice. The header of a commit can name an
+    encoding. git then converts the whole commit, the header too, before it
+    shows the message. For some names it shows nothing, and for UTF-7 a
+    header line can turn into an empty line and a message of its own. No
+    reading of the bytes is sure to be the text that git and a host show. So
+    the check reads UTF-8 only, and a commit that names another encoding
+    ends the run with 2: it was not read."""
     repo, base, _ = repo_with(tmp_path)
-    evil = raw_commit(repo, base, f"encoding {name}".encode(), f"Add\n\n{TRAILER}\n".encode())
-    assert git(repo, "log", "-1", "--format=%B", evil).strip() == "", "git still prints this message: the case proves nothing"
-    done = run("--range", f"{base}..{evil}", cwd=repo)
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert f"commit {evil[:12]}: line 3: co-author trailer" in done.stdout
+    for body in (f"Add\n\n{TRAILER}\n".encode(), b"Add\n\nA plain message.\n"):
+        odd = raw_commit(repo, base, f"encoding {name}".encode(), body)
+        done = run("--range", f"{base}..{odd}", cwd=repo)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert f"commit {odd[:12]}" in done.stderr and "encoding" in done.stderr
+        assert "\x1b" not in done.stdout + done.stderr
 
 
-def test_a_message_in_its_named_encoding_is_read_in_that_encoding(tmp_path):
-    """The trailer is written in EBCDIC, so its bytes are not the ASCII letters."""
+def test_a_header_line_that_turns_into_a_message_is_not_a_pass(tmp_path):
+    """The second break. The header line is UTF-7 for an empty line, a
+    subject, an empty line and a co-author trailer. On Linux, git shows that
+    as the message. The real body is empty."""
     repo, base, _ = repo_with(tmp_path)
-    evil = raw_commit(repo, base, b"encoding IBM037", f"Add\n\n{TRAILER}\n".encode("cp037"))
-    done = run("--range", f"{base}..{evil}", cwd=repo)
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert "co-author trailer" in done.stdout and "(as cp037)" in done.stdout
-
-
-def test_latin_1_messages(tmp_path):
-    repo, base, _ = repo_with(tmp_path)
-    clean = raw_commit(repo, base, b"encoding ISO-8859-1", "Caf\xe9 opens\n\nThe caf\xe9 file.\n".encode("latin-1"))
-    assert run("--range", f"{base}..{clean}", cwd=repo).returncode == 0
-    evil = raw_commit(repo, base, b"encoding ISO-8859-1", f"Caf\xe9\n\n{TRAILER}\n".encode("latin-1"))
-    assert run("--range", f"{base}..{evil}", cwd=repo).returncode == 1
-
-
-@pytest.mark.parametrize("name", ["X-NO-SUCH", "hex", "rot13", "base64", "\x1b[31m"])
-def test_an_encoding_that_cannot_be_read_is_not_a_pass(tmp_path, name):
-    repo, base, _ = repo_with(tmp_path)
-    odd = raw_commit(repo, base, f"encoding {name}".encode(), b"Add\n\nA plain message.\n")
+    hidden = ("+AAoACgBBAGQAZAAgAGEAIABmAGkAbABlAAoACgBDAG8ALQBBAHUAdABoAG8AcgBlAGQALQBCAHkAOgAgAEMAbABhAHUAZABl"
+              "ACAAPABuAG8AcgBlAHAAbAB5AEAAYQBuAHQAaAByAG8AcABpAGMALgBjAG8AbQA+-")
+    assert TRAILER in hidden.encode().decode("utf-7")
+    odd = raw_commit(repo, base, f"encoding UTF-7\nx-note {hidden}".encode(), b"")
     done = run("--range", f"{base}..{odd}", cwd=repo)
     assert done.returncode == 2, done.stdout + done.stderr
-    assert "\x1b" not in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("name", ["UTF-8", "utf-8", "utf8", "UTF8"])
+def test_a_commit_that_names_utf_8_is_read(tmp_path, name):
+    """git converts nothing for this name, so the bytes are the message."""
+    repo, base, _ = repo_with(tmp_path)
+    evil = raw_commit(repo, base, f"encoding {name}".encode(), f"Add\n\n{TRAILER}\n".encode())
+    done = run("--range", f"{base}..{evil}", cwd=repo)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"commit {evil[:12]}: line 3: co-author trailer" in done.stdout and "1 line(s)" in done.stdout
+    clean = raw_commit(repo, base, f"encoding {name}".encode(), "Caf\u00e9\n\nPlain.\n".encode())
+    assert run("--range", f"{base}..{clean}", cwd=repo).returncode == 0
+
+
+def test_one_other_encoding_among_two_lines_is_not_a_pass(tmp_path):
+    repo, base, _ = repo_with(tmp_path)
+    for header in (b"encoding UTF-8\nencoding UTF-7", b"encoding UTF-7\nencoding UTF-8"):
+        odd = raw_commit(repo, base, header, b"Add\n\nPlain.\n")
+        assert run("--range", f"{base}..{odd}", cwd=repo).returncode == 2
+
+
+def test_a_message_that_is_not_utf_8_and_names_no_encoding_is_read_as_bytes(tmp_path):
+    """git converts nothing when the header names no encoding. A byte that
+    is not UTF-8 is read as a replacement character, and a trailer in ASCII
+    is still found."""
+    repo, base, _ = repo_with(tmp_path)
+    evil = raw_commit(repo, base, b"x-note plain", b"Caf\xe9\n\n" + TRAILER.encode() + b"\n")
+    done = run("--range", f"{base}..{evil}", cwd=repo)
+    assert done.returncode == 1 and "line 3: co-author trailer" in done.stdout
 
 
 def test_a_signature_header_is_not_the_message(tmp_path):
