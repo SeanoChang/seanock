@@ -2705,3 +2705,217 @@ def test_a_gap_list_puts_the_evidence_under_the_name_and_the_risk_in_words(brows
     phone = load(browser, GAP_LIST, width=390)
     assert phone.evaluate("document.querySelector('#g dd').getBoundingClientRect().top >= document.querySelector('#g dt').getBoundingClientRect().bottom - 1")
     assert phone.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+# --- Kit.strip: a walk as a strip of blocks, read left to right ---------------------------------------------------
+
+STRIP_ROWS = [{"groups": [
+    {"name": "/", "cells": [{"kind": "inode", "title": "Inode of the root", "why": "It says where the data block of the root is."},
+                            {"kind": "data", "title": "Data block of the root", "why": "It lists the names in the root."}]},
+    {"name": "a", "cells": [{"kind": "inode", "title": "Inode of a", "why": "It says where the bytes are."},
+                            {"kind": "data", "title": "Data block of a", "why": "It holds the byte."}]}]},
+    {"note": "The link holds a path, so the walk starts again.", "groups": [
+        {"name": "/", "cells": [{"kind": "inode", "title": "Inode of the root", "why": "It says where the data block of the root is."}]}]}]
+
+
+def strip_page(browser, rows=STRIP_ROWS, cached=("Inode of the root",), width=1200, more=""):
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>', width=width)
+    pg.evaluate("([rows, cached, more]) => { window.api = Kit.strip(document.getElementById('s'), Object.assign({ rows, cached, label: 'Disk reads', each: { n: 10, unit: 'ms' } }, more)); }", [rows, list(cached), json.loads(more or "{}")])
+    return pg
+
+
+STRIP_STATE = "[...document.querySelectorAll('#s .strip-cell')].map(e => [e.dataset.state, e.querySelector('.strip-val').textContent, e.classList.contains('is-now')])"
+
+
+def reference_reads(rows, cached):
+    """The count by hand: a block costs one read the first time, and none when it is in memory."""
+    seen, reads, out = set(cached), 0, []
+    for row in rows:
+        for group in row["groups"]:
+            for cell in group["cells"]:
+                if cell["title"] in seen:
+                    out.append(0)
+                else:
+                    reads += 1
+                    seen.add(cell["title"])
+                    out.append(reads)
+    return out, reads
+
+
+@pytest.mark.slow
+def test_strip_counts_reads_like_a_count_by_hand_on_random_walks(browser):
+    import random
+
+    rng = random.Random(20261215)
+    pg = load(browser, '<body><div id="host"></div></body>')
+    for case in range(120):
+        pool = [f"Block {k}" for k in range(rng.randint(1, 7))]
+        rows = [{"groups": [{"name": f"n{g}", "cells": [{"kind": rng.choice(["inode", "data"]), "title": rng.choice(pool), "why": "Why."} for _ in range(rng.randint(0, 3))]}
+                            for g in range(rng.randint(0, 4))]} for _ in range(rng.randint(0, 3))]
+        cached = rng.sample(pool, rng.randint(0, len(pool))) + (["Not on the way"] if rng.random() < 0.3 else [])
+        got = pg.evaluate("""([rows, cached]) => { const el = document.createElement('div'); el.className = 'strip'; document.getElementById('host').replaceChildren(el);
+          const api = Kit.strip(el, { rows, cached });
+          return { reads: api.reads, each: api.cells.map(c => c.read), shown: [...el.querySelectorAll('.strip-val')].map(v => v.textContent), count: el.querySelector('.strip-count b').textContent }; }""", [rows, cached])
+        want, reads = reference_reads(rows, cached)
+        assert (got["each"], got["reads"]) == (want, reads), (case, rows, cached)
+        assert got["shown"] == [str(n) if n else "cached" for n in want] and got["count"] == str(reads), (case, rows, cached)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_at_rest_shows_the_whole_walk_with_its_count(browser):
+    pg = strip_page(browser)
+    assert pg.evaluate(STRIP_STATE) == [["cache", "cached", False], ["read", "1", False], ["read", "2", False], ["read", "3", False], ["cache", "cached", False]]
+    assert pg.evaluate("document.querySelector('#s .strip-count').textContent.replace(/\\s+/g, ' ').trim()") == "Disk reads 3 about 30 ms"
+    assert pg.evaluate("[...document.querySelectorAll('#s .strip-name')].map(e => e.textContent)") == ["/", "a", "/"]
+    assert pg.evaluate("document.querySelector('#s .strip-note').textContent") == "The link holds a path, so the walk starts again."
+    cap = pg.evaluate("document.querySelector('#s .strip-cap').textContent")
+    assert "5 blocks on the way" in cap and "2 in the cache" in cap and "3 disk reads" in cap and "30 ms" in cap
+    assert pg.evaluate("document.querySelector('#s .strip-cell').getAttribute('aria-label')") == "Inode of the root: in the cache, no read"
+    kinds = pg.evaluate("[...document.querySelectorAll('#s .strip-cell')].map(e => [e.querySelector('.strip-kind').textContent, e.dataset.hue])")
+    assert kinds[0][0] == "inode" and kinds[1][0] == "data" and kinds[0][1] != kinds[1][1] and kinds[0][1] == kinds[2][1]  # a kind keeps one hue, and its name is written
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_says_why_a_block_is_read_or_why_it_costs_nothing(browser):
+    pg = strip_page(browser)
+    pg.evaluate("api.show(1)")
+    assert pg.evaluate(STRIP_STATE)[1] == ["read", "1", True]
+    cap = pg.evaluate("[document.querySelector('#s .strip-cap dt').textContent, document.querySelector('#s .strip-cap dd').textContent]")
+    assert cap[0] == "Read 1" and "Data block of the root." in cap[1] and "It lists the names in the root." in cap[1]
+    pg.evaluate("api.show(0)")
+    assert "in memory from the start" in pg.evaluate("document.querySelector('#s .strip-cap dd').textContent")
+    late = strip_page(browser, cached=())
+    late.evaluate("api.show(4)")
+    assert late.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "In the cache"
+    assert "in memory since read 1" in late.evaluate("document.querySelector('#s .strip-cap dd').textContent")
+    late.evaluate("api.show(null)")
+    assert late.evaluate("document.querySelectorAll('#s .is-now').length") == 0 and "blocks on the way" in late.evaluate("document.querySelector('#s .strip-cap').textContent")
+    for bad in ("api.show(99)", "api.show(-1)", "api.show('x')"):
+        late.evaluate(bad)
+        assert late.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+    assert late.errors == []
+
+
+@pytest.mark.slow
+def test_strip_plays_one_block_at_a_time_and_stops_on_the_whole_walk(browser):
+    pg = strip_page(browser, cached=())
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play"
+    pg.click("#s .strip-play")
+    first = pg.evaluate(STRIP_STATE)
+    assert first[0] == ["read", "1", True] and all(c == ["wait", "", False] for c in first[1:])
+    assert pg.evaluate("document.querySelector('#s .strip-count b').textContent") == "1"
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Stop"
+    pg.wait_for_timeout(800)
+    second = pg.evaluate(STRIP_STATE)
+    assert second[1] == ["read", "2", True] and second[0] == ["read", "1", False] and second[2][0] == "wait"
+    pg.click("#s .strip-play")  # Stop
+    assert pg.evaluate(STRIP_STATE) == [["read", "1", False], ["read", "2", False], ["read", "3", False], ["read", "4", False], ["cache", "cached", False]]
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play"
+    pg.evaluate("api.play()")
+    pg.wait_for_timeout(4200)  # four reads and one cached block: it ends by itself
+    assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play" and pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0
+    pg.evaluate("api.play(); api.stop()")
+    assert all(c[0] != "wait" for c in pg.evaluate(STRIP_STATE))
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_is_used_with_the_pointer_and_with_the_keyboard(browser):
+    pg = strip_page(browser)
+    assert pg.evaluate("[...document.querySelectorAll('#s .strip-cell')].every(e => e.tagName === 'BUTTON' && e.type === 'button')")
+    pg.hover("#s .strip-cell >> nth=2")
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "Read 2"
+    pg.click("#s .strip-cell >> nth=3")  # a click pins the block
+    pg.mouse.move(5, 700)
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "Read 3"
+    pg.click("#s .strip-cell >> nth=3")  # a second click lets it go
+    pg.mouse.move(5, 700)
+    assert "blocks on the way" in pg.evaluate("document.querySelector('#s .strip-cap').textContent")
+    pg.focus("#s .strip-play")
+    pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.classList.contains('strip-cell') && document.activeElement.classList.contains('is-now')")
+    assert pg.evaluate("document.querySelector('#s .strip-cap dt').textContent") == "In the cache"
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_treats_every_value_as_text(browser):
+    bad = '<img src=x onerror="window.pwned=1"><b>x</b>'
+    rows = [{"note": bad, "groups": [{"name": bad, "cells": [{"kind": bad, "title": bad, "why": bad}, {"kind": 7, "title": 8, "why": None}]}]}, {"note": bad, "groups": [{"name": bad, "cells": [{"kind": "k", "title": bad, "why": bad}]}]}]
+    pg = strip_page(browser, rows=rows, cached=(bad,), more=json.dumps({"label": bad, "each": {"n": 10, "unit": bad}}))
+    for k in (0, 1, 2, None):
+        pg.evaluate("k => api.show(k)", k)
+        assert pg.evaluate("document.querySelectorAll('#s img, #s .strip-cap b b, #s .strip-name b, #s .strip-kind b, #s .strip-note b, #s .strip-count img').length") == 0
+    pg.wait_for_timeout(50)
+    assert pg.evaluate("window.pwned") is None and pg.errors == []
+    assert pg.evaluate("document.querySelector('#s .strip-name').textContent") == bad
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [390, 800, 1440])
+def test_strip_fits_its_column_and_wraps_on_a_phone(browser, width):
+    groups = [{"name": n, "cells": [{"kind": "inode", "title": f"Inode of {n}", "why": "Why."}, {"kind": "data", "title": f"Data block of {n}", "why": "Why."}]} for n in ["/", "a", "b", "c", "d.txt"]]
+    pg = strip_page(browser, rows=[{"groups": groups}], width=width)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    box = pg.evaluate("(() => { const s = document.getElementById('s').getBoundingClientRect(); return [...document.querySelectorAll('#s .strip-cell')].every(e => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.width >= 44; }); })()")
+    assert box
+
+
+@pytest.mark.slow
+def test_strip_with_no_rows_draws_an_empty_walk_and_does_not_throw(browser):
+    pg = strip_page(browser, rows=[])
+    pg.evaluate("api.play(); api.stop(); api.show(0)")
+    assert pg.evaluate("document.querySelector('#s .strip-count b').textContent") == "0" and pg.errors == []
+    again = strip_page(browser)
+    again.evaluate("window.api2 = Kit.strip(document.getElementById('s'), { rows: [] })")  # a second call replaces the first strip
+    assert again.evaluate("document.querySelectorAll('#s .strip-play').length") == 1 and again.evaluate("document.querySelectorAll('#s .strip-cell').length") == 0
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [390, 800])
+@pytest.mark.parametrize("blocks", [5, 6, 12])
+def test_strip_wraps_the_blocks_under_one_name(browser, width, blocks):
+    cells = [{"kind": "data", "title": f"Block {k}", "why": "Why."} for k in range(blocks)]
+    pg = strip_page(browser, rows=[{"groups": [{"name": "one long stop", "cells": cells}]}], cached=(), width=width)
+    assert pg.evaluate("document.documentElement.scrollWidth") <= width
+    assert pg.evaluate("(() => { const s = document.getElementById('s').getBoundingClientRect(); return [...document.querySelectorAll('#s .strip-cell')].every(e => { const r = e.getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1 && r.width >= 44; }); })()")
+
+
+STRIP_JUNK = ["null", "undefined", "5", "'abc'", "{}", "{ a: 1 }", "[null]", "[5, 'x', null, {}]", "true", "NaN", "[[1, 2], [3]]"]
+
+
+@pytest.mark.slow
+def test_strip_draws_and_does_not_throw_whatever_the_page_hands_it(browser):
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>')
+    calls = ["Kit.strip(el)", "Kit.strip(el, null)", "Kit.strip(el, 5)", "Kit.strip(el, 'x')"]
+    for junk in STRIP_JUNK:
+        calls += [f"Kit.strip(el, {{ rows: {junk} }})", f"Kit.strip(el, {{ rows: [{{ groups: {junk} }}] }})", f"Kit.strip(el, {{ rows: [{{ groups: [{{ name: {junk}, cells: {junk} }}] }}] }})",
+                  f"Kit.strip(el, {{ rows: [{{ note: {junk}, groups: [{{ cells: [{junk}, {{ kind: {junk}, title: {junk}, why: {junk} }}] }}] }}], cached: {junk}, hues: {junk}, each: {junk}, label: {junk} }})",
+                  f"Kit.strip(el, {{ rows: [{{ groups: [{{ name: 'a', cells: [{{ kind: 'k', title: 't', why: 'w' }}] }}] }}], each: {{ n: {junk}, unit: {junk} }}, hues: {{ k: {junk} }} }})"]
+    for call in calls:  # eval runs only the fixed call strings built above, inside the test page
+        out = pg.evaluate("call => { const el = document.getElementById('s'); try { const api = eval(call); api.show(0); api.play(); api.stop(); return { count: el.querySelector('.strip-count b').textContent, reads: api.reads, text: el.textContent }; } catch (e) { return { error: String(e) }; } }", call)
+        assert "error" not in out, (call, out)
+        assert out["count"] == str(out["reads"]) and "NaN" not in out["text"] and "undefined" not in out["text"], (call, out)
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+def test_strip_takes_cached_titles_from_a_list_only_and_a_cost_from_a_number_only(browser):
+    rows = [{"groups": [{"name": "n", "cells": [{"kind": "k", "title": t, "why": "w"} for t in "abcd"]}]}]
+    pg = load(browser, '<body><div class="strip" id="s"></div></body>')
+    reads = "([rows, more]) => Kit.strip(document.getElementById('s'), Object.assign({ rows }, more)).reads"
+    assert pg.evaluate(reads, [rows, {"cached": "abc"}]) == 4  # a string is not a list of titles
+    assert pg.evaluate(reads, [rows, {"cached": ["a", "a", "c"]}]) == 2
+    pg.evaluate("([rows]) => Kit.strip(document.getElementById('s'), { rows, each: { n: 'abc', unit: 'ms' } })", [rows])
+    assert "about" not in pg.evaluate("document.getElementById('s').textContent")
+    pg.evaluate("([rows]) => Kit.strip(document.getElementById('s'), { rows, each: { n: '2.5', unit: 'ms' } })", [rows])
+    assert "about 10 ms" in pg.evaluate("document.querySelector('#s .strip-count').textContent")
+
+
+@pytest.mark.slow
+def test_strip_show_during_play_leaves_no_pin_behind(browser):
+    pg = strip_page(browser, cached=())
+    pg.evaluate("api.play(); api.show(2); api.stop()")
+    assert pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0

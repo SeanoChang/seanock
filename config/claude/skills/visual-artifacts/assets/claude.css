@@ -542,6 +542,35 @@ mark { background: linear-gradient(transparent 56%, var(--marker) 56%); color: v
 .qz-sure-word { min-width: 96px; font-weight: 700; color: var(--i, var(--ink)); }
 .qz-verdict { margin: 0; padding: 12px 16px 13px; background: var(--f, var(--surface-2)); border: 1.5px solid color-mix(in srgb, var(--l, var(--line-strong)) 60%, var(--f, var(--surface-2))); border-radius: 12px; font: 400 var(--t-read)/1.55 var(--font-sans); color: var(--ink); }
 .qz-verdict:empty { display: none; }
+
+/* Kit.strip: a walk as a strip of blocks. Under each name sit the blocks that the walk touches there. The kind of a
+   block is written in it, and its hue repeats the kind. A block in the cache is dashed and says "cached". */
+.strip { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: 16px 20px 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.strip-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.strip-count { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 400 var(--t-read)/1.4 var(--font-sans); color: var(--ink); }
+.strip-count b { font-weight: 700; font-size: var(--t-xl); line-height: 1; }
+.strip-each { color: var(--ink-2); }
+.strip-rows { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.strip-row { --cw: clamp(56px, calc((100cqw - 164px) / 10), 100px); display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 0; }
+@media (max-width: 560px) { .strip-row { --cw: 80px; } }
+.strip-group { display: grid; gap: 8px; }
+.strip-name { margin: 0; padding-bottom: 4px; border-bottom: 2px solid var(--line-strong); font: 700 var(--t-read)/1.3 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.strip-pair { display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; }
+.strip-arrow { flex: none; width: 14px; height: 14px; color: var(--ink-3); }
+.strip-arrow.gap { width: 20px; margin-bottom: 26px; }
+.strip-cell { width: var(--cw); min-height: 66px; display: grid; align-content: center; justify-items: center; gap: 1px; padding: 6px 1px 7px; border: 2px solid var(--l, var(--line-strong)); border-radius: 10px; background: var(--f, var(--surface-2)); color: var(--ink); font: inherit; cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
+.strip-kind { max-width: 100%; font: 700 15px/1.3 var(--font-sans); color: var(--i, var(--ink)); overflow-wrap: anywhere; }
+.strip-val { min-height: 26px; font: 700 var(--t-xl)/26px var(--font-sans); }
+.strip-cell[data-state="cache"] { background: transparent; border-style: dashed; }
+.strip-cell[data-state="cache"] .strip-val { font: 600 15px/26px var(--font-sans); color: var(--ink-2); white-space: nowrap; }
+.strip-cell[data-state="wait"] { background: transparent; border-color: var(--line); }
+.strip-cell[data-state="wait"] .strip-kind { color: var(--ink-3); }
+.strip-cell.is-now { outline: 3px solid var(--ink); outline-offset: 2px; transform: translateY(-3px); }
+.strip-cell:focus-visible { box-shadow: var(--ring); }
+@media (prefers-reduced-motion: reduce) { .strip-cell { transition: none; } .strip-cell.is-now { transform: none; } }
+.strip-note { margin: 4px 0 0; font: 400 var(--t-base)/1.5 var(--font-sans); color: var(--ink-2); }
+.strip-cap.rows { --lab: 116px; border-bottom: 0; }
+.strip-cap.rows > dd { min-height: 3.1em; align-content: start; }
 @media (max-width: 560px) {
   .qz { padding: 16px 14px 18px; }
   .qz-opt { grid-template-columns: 28px minmax(0, 1fr); padding: 11px 12px 12px; }

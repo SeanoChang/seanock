@@ -3695,3 +3695,28 @@ the `attribution` key, for a session that does not read the user's settings.
   browser without `:has()` shows the terms one under the other.
 - **A study page with math.** The format takes the math lints of a Learn
   page; the template has no formula.
+
+## The strip (`Kit.strip`, 0.26.0, 2026-12-15)
+
+### By design
+
+- **A block is known by its title.** Two cells with one title are the same
+  block, and the second costs nothing. Two blocks that need the same name
+  must get different titles.
+- **One cost model: one read for each block not in the cache.** The strip
+  has no eviction, no cache size and no cost that differs by block.
+- **Play uses fixed times**: 700 ms for a read and 350 ms for a block in
+  the cache. With reduced motion the blocks do not move, and the walk still
+  steps.
+- **The words are fixed**: "Read N", "cached", "In the cache", "blocks on
+  the way". Only the name of the count (`label`) and the cost (`each`) are
+  the page's.
+
+### Not tested
+
+- **A walk with more than twelve blocks under one name, or more than twelve
+  names.** The names wrap, and so do the blocks under one name; the tests
+  go to twelve blocks under one name and to five names.
+- **Browsers other than Chromium, and a screen reader.** Each block has an
+  `aria-label` with its title and its state; no test runs assistive software.
+- **No mutation run was done for this change.**
