@@ -224,9 +224,11 @@ def check_static(html: str) -> list[Issue]:
     issues += _check_format(markup, own_scripts, fmt, is_plan)
     if is_plan:
         issues += _check_plan(markup) + _check_review(markup, html) + _check_task_code(markup)
+
     if 'class="docs' in markup:
         parts = re.split(r'(?=<section[^>]*class="[^"]*\bdoc-page\b)', markup)[1:]
-        if parts and not re.search(r'class="[^"]*\b(fig|trace|latex|table|table-wrap)\b', parts[0]):
+        opening = "fig|trace|latex|table|table-wrap" + ("|rows|note" if fmt[0] == "study" else "")  # a study page may open with its words
+        if parts and not re.search(rf'class="[^"]*\b({opening})\b', parts[0]):
             add("warn", "no-map", "the first section has no figure; open with a map of the whole, or with a worked example, a table or the answers")
         for k, part in enumerate(parts):
             head = re.match(r"<section[^>]*>", part).group(0)
@@ -234,7 +236,7 @@ def check_static(html: str) -> list[Issue]:
             title = (re.search(r'data-title="([^"]+)"', head) or [None, sid])[1]
             if is_plan or k == 0 or 'data-check="none"' in head or re.search(r"source|reference|notes", title, re.I):
                 continue
-            if fmt[0] not in ("guide", "quick") and not re.search(r'class="[^"]*\bdecide\b|<details[^>]*class="[^"]*\bcheck\b', part):
+            if fmt[0] not in ("guide", "quick", "study") and not re.search(r'class="[^"]*\bdecide\b|<details[^>]*class="[^"]*\bcheck\b', part):
                 add("warn", "no-check", f"section #{sid} ({title}) ends without a check question; add a .decide (or mark data-check=\"none\")")
             if _words(part) > 220 and not _tags_with(part, "openq") and not re.search(r'<(svg|canvas|table|img)\b', part) and not any(
                     _tags_with(part, c) for c in ("fig", "codeblock", "pane-fig", "derive", "tex")):
@@ -376,7 +378,7 @@ def _check_teaching(markup: str) -> list[Issue]:
     return out
 
 
-FORMATS = ("quick", "guide", "learn", "explorable", "prototype")
+FORMATS = ("quick", "guide", "learn", "study", "explorable", "prototype")
 QUICK_LIMITS = {"concept": (150, 1), "landscape": (400, 3)}  # words, screens
 QUICK_SCREEN = 900  # px: the height render() gives a page at laptop width
 # A structural fact (a control, hidden text) is an error. A wording guess only warns: "Exercise 3" is a homework
@@ -494,7 +496,7 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
         out.append(Issue("error", "depth-tabs", "remove the Skim / Read / Deep control; the request picks the depth before the page is built"))
     if name is None:
         if not is_plan:
-            out.append(Issue("warn", "no-format", 'declare the format the request asked for: <meta name="va:format" content="quick|guide|learn|explorable|prototype">'))
+            out.append(Issue("warn", "no-format", 'declare the format the request asked for: <meta name="va:format" content="quick|guide|learn|study|explorable|prototype">'))
         return out
     if name not in FORMATS:
         out.append(Issue("error", "format-unknown", f"va:format is '{name}'; use one of {', '.join(FORMATS)}"))
@@ -505,9 +507,9 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
             out.append(Issue("warn", "format-mismatch", f"a page with {sections} reading sections is a guide or a lesson; declare guide or learn, not {name}"))
         return out
     framed = [f for f in _framed_figures(visible) if _tags_with(f, "tex")]
-    if name in ("guide", "learn") and _redrawn_matrix(visible):
+    if name in ("guide", "learn", "study") and _redrawn_matrix(visible):
         out.append(Issue("warn", "math-redraw", "a matrix is redrawn for each operation; write the operation as one line of working, and redraw only at checkpoints"))
-    if name == "learn":
+    if name in ("learn", "study"):
         if framed:
             out.append(Issue("warn", "math-framed", "math sits in a stepper; write every step open in a .latex block"))
         if _tags_with(visible, "derive"):
@@ -517,6 +519,8 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
             if _tags_with(body, "derive") or _tags_with(body, "latex"):
                 out.append(Issue("warn", "math-collapsed", "a derivation sits in a collapsed block; write it open in a .latex block"))
                 break
+        if name == "study" and not (_tags_with(visible, "quiz") or re.search(r"\bKit\.quiz\s*\(", scripts)):
+            out.append(Issue("error", "study-no-question", "a study page ends in review questions; add an empty div.quiz and fill it with Kit.quiz"))
         return out
     prompt = _PROMPTS.search(visible)
     if (_tags_with(visible, "decide") or _tags_with(visible, "after-decide") or _tags_with(visible, "openq") or _tags_with(visible, "quiz") or _tags_with(visible, "qz")
@@ -930,6 +934,22 @@ _TALLEST = """() => Math.max(document.documentElement.scrollHeight, ...[...docum
 _NO_MATH_DOM = """() => { const c = document.body.cloneNode(true); c.querySelectorAll('.katex, style, script').forEach(e => e.remove()); return c.innerHTML; }"""
 _CLIPPED_MATH = """() => [...document.querySelectorAll('.latex .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length"""
 _CLIPPED_ANSWER = """() => [...document.querySelectorAll('.latex .answer .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1).length"""
+
+# The largest count of text-only .card boxes that share a parent and a row. A card that holds a picture, a table,
+# code, math or a control is not a text card.
+_CARD_ROW = """() => {
+  const rows = new Map();
+  for (const c of document.querySelectorAll('.card')) {
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height || !c.textContent.trim()) continue;
+    if (c.querySelector('svg, img, canvas, video, table, pre, figure, input, select, textarea, button, .tex, .katex, .card')) continue;
+    if (!rows.has(c.parentElement)) rows.set(c.parentElement, new Map());
+    const tops = rows.get(c.parentElement), top = Math.round(r.top);
+    tops.set(top, (tops.get(top) || 0) + 1);
+  }
+  return Math.max(0, ...[...rows.values()].flatMap(tops => [...tops.values()]));
+}"""
+READING_FORMATS = ("quick", "guide", "learn", "study")
 _TRACE_SPLIT = """() => [...document.querySelectorAll('.trace-split')].some(r => {
   const c = r.querySelector('.trace-code'), s = r.querySelector('.trace-state');
   if (!c || !s) return true;
@@ -1054,8 +1074,10 @@ def render(path, out_dir=None, widths=(390, 1000, 1440), schemes=("light", "dark
                             clipped = page.evaluate(_CLIPPED_MATH)
                             if clipped:
                                 note("warn", "math-clipped", f"{clipped} formulas are cut off at this width; break each long line inside an aligned block")
-                        if fmt_name in ("guide", "quick", "learn") and width < 800 and page.evaluate(_CLIPPED_ANSWER):
+                        if fmt_name in ("guide", "quick", "learn", "study") and width < 800 and page.evaluate(_CLIPPED_ANSWER):
                             note("warn", "math-clipped", "an answer box hides part of its result at this width; break it inside an aligned block")
+                        if fmt_name in READING_FORMATS and page.evaluate(_CARD_ROW) >= 3:
+                            note("warn", "card-row", "three or more text cards sit in one row; the eye has no order to follow. Write them as ruled rows (dl.rows) with the name on the left")
                         unrendered = page.evaluate("document.querySelectorAll('.tex-fallback').length")
                         if unrendered:
                             note("error", "math-unrendered", f"{unrendered} formulas show as LaTeX source; KaTeX failed to load or refused the page")
