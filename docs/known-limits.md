@@ -3586,14 +3586,29 @@ the `attribution` key, for a session that does not read the user's settings.
   `.claude/settings.json`, and the check reads what the session wrote.
 - **No concurrency group.** In a group, a run that waits is cancelled when a
   newer run joins, and the merge-gate hook reads a cancelled check as a check
-  that is not green. Each run goes to its end, in seconds. Two edits close
-  together start two runs, and the one that ends last is not always the one
-  of the last edit.
+  that is not green. Each run goes to its end, in seconds.
+- **Every run stays on the head commit, and the merge gate reads them all**
+  (seen on the pull request that added the workflow: four runs of the check
+  in the list for one commit). So a run that ended last cannot hide a red
+  one. It also means that a red run stays red after the text was fixed.
+  Start it again with `gh run rerun <id>`: the step reads the title and the
+  description from the API, as they are at that time. A new commit also
+  gives a new list, but a new commit needs a new review.
 - **The text of a hit is printed with the runner's commands stopped.** The
   runner reads `##[name]` as a command anywhere in a line, so a prefix on
   each line is not enough (found by the verifier). The script prints `##[`
   in an escaped form, and on GitHub it prints the hits between a
   `stop-commands` line with a random token and the line that ends it.
+
+### Pre-existing, not fixed
+
+- **The review checks print text of the pull request to the runner log with
+  no stop** (`.github/scripts/review_checks_ci.sh`, the `cat` of the output;
+  found by the verifier of this change). The comment check escapes control
+  characters and not `##[`, so a comment line in a pull request can give a
+  runner command in the `ci` job. The same pull request already decides the
+  code that this job runs, so the gain for it is small. The fix is the one
+  of this script: the escape, or the stop.
 
 ### Not covered
 

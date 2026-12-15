@@ -320,7 +320,7 @@ def test_the_workflow_runs_again_when_the_description_changes():
 
 def test_the_workflow_only_reads():
     wf = workflow()
-    assert wf["permissions"] == {"contents": "read"}
+    assert wf["permissions"] == {"contents": "read", "pull-requests": "read"}
     assert "pull_request_target" not in triggers(wf)
 
 
@@ -331,9 +331,27 @@ def test_the_text_reaches_the_script_through_variables_only():
         for step in job["steps"]:
             assert "${{" not in step.get("run", ""), step.get("name")
     step = next(s for job in workflow()["jobs"].values() for s in job["steps"] if "pr_text_check.py" in s.get("run", ""))
-    assert step["env"]["PR_TITLE"] == "${{ github.event.pull_request.title }}"
-    assert step["env"]["PR_BODY"] == "${{ github.event.pull_request.body }}"
     assert "--require-pr" in step["run"] and "--range" in step["run"]
+
+
+def test_the_text_is_the_one_of_now_and_not_the_one_of_the_event():
+    """Seen on the first pull request with this workflow: GitHub lists every
+    run of a check on the head commit, and the merge-gate hook reads them
+    all. A run that was red stays in that list after the text was fixed. A
+    run that reads the event would be red again when it is started again, so
+    only a new commit could clear it, and a new commit needs a new review.
+    The step reads the title and the description from the API, so the run
+    that is started again reads the fixed text."""
+    step = next(s for job in workflow()["jobs"].values() for s in job["steps"] if "pr_text_check.py" in s.get("run", ""))
+    assert step["env"] == {"GH_TOKEN": "${{ github.token }}", "PR_NUMBER": "${{ github.event.pull_request.number }}",
+                           "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}
+    run_text = step["run"]
+    assert "PR_TITLE=$(gh api \"repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER\" --jq '.title')" in run_text
+    assert "PR_BODY=$(gh api \"repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER\" --jq '.body // \"\"')" in run_text
+    assert "export PR_TITLE PR_BODY" in run_text
+    # a failed read of the API stops the step before the script runs
+    assert run_text.index("set -euo pipefail") < run_text.index("gh api") < run_text.index('python3 "$script" --require-pr')
+    assert "github.event.pull_request.title" not in WORKFLOW.read_text() and "github.event.pull_request.body" not in WORKFLOW.read_text()
 
 
 def test_the_range_starts_at_the_base_branch_as_it_is_now():

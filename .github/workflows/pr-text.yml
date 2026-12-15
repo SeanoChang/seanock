@@ -26,9 +26,11 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
 
-# The job only reads the repo. It gets no secret and no write token.
+# The job only reads: the repo, and the title and the description of the pull
+# request. It gets no secret, and its token cannot write.
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   text:
@@ -47,13 +49,23 @@ jobs:
 
       # The title and the description come from outside. They reach the
       # script as variables and never as part of the shell text.
+      #
+      # They are read from the API, as they are now, and not from the event.
+      # GitHub keeps every run of this check on the head commit, and the
+      # merge-gate hook reads them all. A run that was red is started again
+      # after the text was fixed (`gh run rerun <id>`), and it then reads the
+      # fixed text. With the text of the event it would be red for ever, and
+      # only a new commit could clear it.
       - name: Read the title, the description and the commit messages
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          PR_TITLE=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.title')
+          PR_BODY=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.body // ""')
+          export PR_TITLE PR_BODY
           script="$RUNNER_TEMP/pr_text_check.py"
           base="origin/$GITHUB_BASE_REF"
           if git cat-file -e "$base:.github/scripts/pr_text_check.py" 2>/dev/null; then
