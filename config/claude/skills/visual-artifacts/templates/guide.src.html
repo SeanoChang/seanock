@@ -20,7 +20,7 @@
   <aside class="docs-side" aria-label="Sections"></aside>
   <main class="docs-main">
     <!-- Plan: Guide, so it only tells: no questions, no gates, nothing collapsed.
-         Math uses .latex; code plays in Kit.trace. -->
+         Math is a .worked block; code plays in Kit.trace. -->
 
     <section class="doc-page" id="map" data-group="Start here" data-title="Map">
       <div class="doc-head">
@@ -58,13 +58,18 @@
     <section class="doc-page" id="load" data-group="Mechanism" data-title="How many callers wait">
       <div class="doc-head"><span class="eyebrow">Math</span><h1>Waiting callers grow with job time</h1></div>
       <p class="takeaway">At 100 requests a second and 2 s per job, 200 callers wait at once.</p>
-      <div class="latex">
-        <p>Little's law says the count in the system <span class="tex">L</span> is the arrival rate <span class="tex">\lambda</span> times the time each one stays, <span class="tex">W</span>.</p>
-        <span class="tex display">L = \lambda W</span>
-        <p>Substitute the arrival rate and the job time.</p>
-        <span class="tex display">L = 100\,\text{s}^{-1} \times 2\,\text{s}</span>
-        <p>The units cancel, so <span class="tex">L</span> is a plain count.</p>
+      <div class="worked">
+        <div class="statement"><b>Problem</b><p>Requests arrive at 100 a second, and each one stays for 2 s. Find the count of callers that wait at one time.</p></div>
+        <div class="work">
+          <span class="tex display">L = \lambda W</span>
+          <span class="tex display">L = 100\,\text{s}^{-1} \times 2\,\text{s} = 200</span>
+        </div>
         <div class="answer"><span class="tex display">L = 200</span></div>
+        <div class="notes"><b>Notes</b>
+          <p><b class="idea">Little's law.</b> The count in the system <span class="tex">L</span> is the arrival rate <span class="tex">\lambda</span> times the time each one stays, <span class="tex">W</span>.</p>
+          <p><b class="idea">Units.</b> The seconds cancel, so <span class="tex">L</span> is a plain count.</p>
+          <p><b class="trap">Trap.</b> <span class="tex">W</span> is the whole stay: the wait in the queue and the job itself. With the job time alone, the count comes out too low.</p>
+        </div>
       </div>
     </section>
 

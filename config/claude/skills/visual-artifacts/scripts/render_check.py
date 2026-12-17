@@ -222,12 +222,15 @@ def check_static(html: str) -> list[Issue]:
     without_kit = re.sub(r"<script[^>]*\bdata-va\b[^>]*>.*?</script>", "", html, flags=re.I | re.S)
     own_scripts = "\n".join(re.findall(r"<script[^>]*>(.*?)</script>", without_kit, re.I | re.S))
     issues += _check_format(markup, own_scripts, fmt, is_plan)
+
+    # a worked problem is the same in every format, so its lints do not ask which format the page is
+    issues += _check_worked(markup)
     if is_plan:
         issues += _check_plan(markup) + _check_review(markup, html) + _check_task_code(markup)
 
     if 'class="docs' in markup:
         parts = re.split(r'(?=<section[^>]*class="[^"]*\bdoc-page\b)', markup)[1:]
-        opening = "fig|trace|latex|table|table-wrap" + ("|rows|note" if fmt[0] == "study" else "")  # a study page may open with its words
+        opening = "fig|trace|worked|ideas|latex|table|table-wrap" + ("|rows|note" if fmt[0] == "study" else "")  # a study page may open with its words
         if parts and not re.search(rf'class="[^"]*\b({opening})\b', parts[0]):
             add("warn", "no-map", "the first section has no figure; open with a map of the whole, or with a worked example, a table or the answers")
         for k, part in enumerate(parts):
@@ -471,9 +474,9 @@ def _redrawn_matrix(visible: str) -> bool:
     A row operation leaves other rows alone, so a redraw shares rows with the display before it. Different
     matrices of one size (Cramer's A_x and A_y, separate minors) do not.
     """
-    for at, _ in _class_tags(visible, "latex", tag="div"):
+    for _, block in _math_blocks(visible):
         run, last = 0, None
-        for eq in re.findall(r"""class=["']tex display["'][^>]*>(.*?)</(?:span|div)>""", _element_body(visible, at, "div"), re.S):
+        for eq in re.findall(r"""class=["']tex display["'][^>]*>(.*?)</(?:span|div)>""", block, re.S):
             bodies = re.findall(r"\\begin\{(?:[vbpV]matrix|array)\}(?:\{[^}]*\})?(.*?)\\end\{(?:[vbpV]matrix|array)\}", eq, re.S)
             rows = [re.sub(r"\s+", "", r) for r in bodies[-1].split("\\\\")] if bodies else None
             if not rows or "&" not in rows[0]:
@@ -484,6 +487,90 @@ def _redrawn_matrix(visible: str) -> bool:
             if run >= 3:
                 return True
     return False
+
+
+_MATH_BLOCKS = ("worked", "latex")  # .latex is the retired style: older pages still hold it
+_WORK_LINE = re.compile(r"""<(span|div)\b(?=[^>]*\bclass=["'][^"']*["'])[^>]*>.*?</\1>""", re.S | re.I)
+_IDEA_CODE = re.compile(r"\b[A-Z]{1,3}\d{1,3}\b")
+
+
+def _math_blocks(markup: str):
+    """Yield the inside of every block that holds a solution: (class, body)."""
+    for m in re.finditer(r"<(\w+)\b[^>]*>", markup):
+        classes = re.search(r"""\bclass=["']([^"']*)["']""", m.group(0))
+        found = [c for c in _MATH_BLOCKS if classes and c in classes.group(1).split()]
+        if found:
+            yield found[0], _element_body(markup, m.start(), m.group(1))
+
+
+def _has_prose(work: str) -> bool:
+    """True when a .work block holds anything but lines for the paper.
+
+    A line is a display formula (.tex.display), a part label (p.part) or a statement to judge (p.tf).
+    """
+    def keep(m):
+        classes = re.search(r"""\bclass=["']([^"']*)["']""", re.match(r"<[^>]*>", m.group(0)).group(0)).group(1).split()
+        inner = re.sub(r"^<[^>]*>|</\w+>$", "", m.group(0))
+        return "" if {"tex", "display"} <= set(classes) and not re.search(r"<[A-Za-z/!]", inner) else m.group(0)  # LaTeX may hold a bare "<", as in 1<2
+
+    rest = _WORK_LINE.sub(keep, work)
+    rest = re.sub(r"""<p\b[^>]*\bclass=["'][^"']*\b(?:part|tf)\b[^"']*["'][^>]*>.*?</p>""", "", rest, flags=re.S | re.I)
+    return bool(rest.strip())
+
+
+def _labels(block: str) -> list[str]:
+    """The text of each idea or trap label in a notes block."""
+    return [re.sub(r"<[^>]+>", "", body) for body in re.findall(r"""<b\b[^>]*\bclass=["'][^"']*\b(?:idea|trap)\b[^"']*["'][^>]*>(.*?)</b>""", block, re.S | re.I)]
+
+
+def _check_worked(markup: str) -> list[Issue]:
+    """A worked problem holds the lines for the paper, then the answer, then the notes; the notes cite ideas the page lists."""
+    out: list[Issue] = []
+    visible = re.sub(r"<!--.*?-->|<title[^>]*>.*?</title>|<script\b.*?</script>|<style\b.*?</style>", "", markup, flags=re.S | re.I)
+    seen: set[str] = set()
+
+    def add(level: str, code: str, message: str) -> None:
+        if code not in seen:
+            seen.add(code)
+            out.append(Issue(level, code, message))
+
+    for kind, body in _math_blocks(visible):
+        if kind == "latex":
+            add("warn", "math-old-style", "a .latex block with words between the lines is the retired style; write the problem as a .worked block: the lines in .work, then .answer, then .notes")
+            continue
+        works: list[tuple[int, int]] = []
+        for at, _ in _class_tags(body, "work", tag="div"):
+            start = body.index(">", at) + 1
+            if not works or start >= works[-1][1]:  # a .work inside a .work belongs to the outer one
+                works.append((start, start + len(_element_body(body, at, "div"))))
+        if not works:
+            continue  # a problem with text only has nothing to write down
+        if any(_has_prose(body[a:b]) for a, b in works):
+            add("error", "worked-prose", "a .work block holds words between its lines; keep only what he writes on paper (.tex.display, p.part, p.tf) and move the words to .notes")
+        outside = body
+        for a, b in reversed(works):  # an answer or a note inside the work is not the problem's answer or notes
+            outside = outside[:a] + outside[b:]
+        answer = next((at for at, _ in _class_tags(outside, "answer", tag="div")), None)
+        notes = next((at for at, _ in _class_tags(outside, "notes", tag="div")), None)
+        first = next(at for at, _ in _class_tags(outside, "work", tag="div"))
+        if answer is None:
+            add("error", "worked-no-answer", "a worked problem has no answer box; end the work with div.answer")
+        if notes is None:
+            add("error", "worked-no-notes", "a worked problem has no notes; say which idea each line uses, and the traps, in div.notes after the answer")
+        if (answer is not None and answer < first) or (notes is not None and notes < first):
+            add("error", "worked-order", "the answer and the notes come after the work, in that order: statement, .work, .answer, .notes")
+    index: set[str] = set()
+    cited: set[str] = set()
+    for at, attrs in _class_tags(visible, "notes", tag="div"):
+        codes = {c for label in _labels(_element_body(visible, at, "div")) for c in _IDEA_CODE.findall(label)}
+        if "ideas" in attrs.get("class", "").split():
+            index |= codes
+        else:
+            cited |= codes
+    missing = sorted(cited - index)
+    if missing:
+        add("warn", "idea-unknown", f"a note cites {', '.join(missing)}, and the page's list of ideas (div.notes.ideas) does not hold it; add the idea to the list, or fix the label")
+    return out
 
 
 def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None], is_plan: bool) -> list[Issue]:
@@ -511,13 +598,13 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
         out.append(Issue("warn", "math-redraw", "a matrix is redrawn for each operation; write the operation as one line of working, and redraw only at checkpoints"))
     if name in ("learn", "study"):
         if framed:
-            out.append(Issue("warn", "math-framed", "math sits in a stepper; write every step open in a .latex block"))
+            out.append(Issue("warn", "math-framed", "math sits in a stepper; write every line open in a .worked block"))
         if _tags_with(visible, "derive"):
-            out.append(Issue("warn", "math-not-latex", "math reads like a paper in every format; replace the numbered .derive list with a .latex block"))
+            out.append(Issue("warn", "math-not-latex", "math reads like a paper in every format; replace the numbered .derive list with a .worked block"))
         for at, _ in _class_tags(visible, "deeper", tag="details"):
             body = _element_body(visible, at, "details")
-            if _tags_with(body, "derive") or _tags_with(body, "latex"):
-                out.append(Issue("warn", "math-collapsed", "a derivation sits in a collapsed block; write it open in a .latex block"))
+            if _tags_with(body, "derive") or any(_tags_with(body, c) for c in _MATH_BLOCKS):
+                out.append(Issue("warn", "math-collapsed", "a derivation sits in a collapsed block; write it open in a .worked block"))
                 break
         if name == "study" and not (_tags_with(visible, "quiz") or re.search(r"\bKit\.quiz\s*\(", scripts)):
             out.append(Issue("error", "study-no-question", "a study page ends in review questions; add an empty div.quiz and fill it with Kit.quiz"))
@@ -534,9 +621,9 @@ def _check_format(markup: str, scripts: str, fmt: tuple[str | None, str | None],
     if "<details" in visible:
         out.append(Issue("error", "format-collapsed", f"a {name} page keeps all of its content open; remove <details>"))
     if _tags_with(visible, "derive"):
-        out.append(Issue("error", "math-not-latex", f"a {name} page writes math like a paper; replace the numbered .derive list with a .latex block"))
+        out.append(Issue("error", "math-not-latex", f"a {name} page writes math like a paper; replace the numbered .derive list with a .worked block"))
     if framed:
-        out.append(Issue("error", "math-framed", "math sits in a stepper; write every step open in a .latex block"))
+        out.append(Issue("error", "math-framed", "math sits in a stepper; write every line open in a .worked block"))
     elif _FRAME_CONTROL.search(visible) or re.search(r"\bKit\.(?:stepper|scenarios)\s*\(", scripts):
         out.append(Issue("error", "format-stepper", f"a {name} page shows every state open; remove the frames. Only code may play, in Kit.trace"))
     if name == "guide" and _tags_with(visible, "codeblock") and not _tags_with(visible, "trace"):
@@ -932,8 +1019,8 @@ _HIDDEN_TEXT = """() => [...document.body.querySelectorAll('*')].filter(e => {
 _TALLEST = """() => Math.max(document.documentElement.scrollHeight, ...[...document.body.querySelectorAll('*')]
   .filter(e => getComputedStyle(e).overflowY !== 'visible' && e.scrollHeight > e.clientHeight + 1).map(e => e.scrollHeight))"""
 _NO_MATH_DOM = """() => { const c = document.body.cloneNode(true); c.querySelectorAll('.katex, style, script').forEach(e => e.remove()); return c.innerHTML; }"""
-_CLIPPED_MATH = """() => [...document.querySelectorAll('.latex .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length"""
-_CLIPPED_ANSWER = """() => [...document.querySelectorAll('.latex .answer .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1).length"""
+_CLIPPED_MATH = """() => [...document.querySelectorAll(':is(.worked, .latex) .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).length"""
+_CLIPPED_ANSWER = """() => [...document.querySelectorAll(':is(.worked, .latex) .answer .tex.display')].filter(e => e.scrollWidth > e.clientWidth + 1).length"""
 
 # The largest count of text-only .card boxes that share a parent and a row. A card that holds a picture, a table,
 # code, math or a control is not a text card.
@@ -1073,16 +1160,16 @@ def render(path, out_dir=None, widths=(390, 1000, 1440), schemes=("light", "dark
                         if fmt_name in ("guide", "quick") and width >= 800:
                             clipped = page.evaluate(_CLIPPED_MATH)
                             if clipped:
-                                note("warn", "math-clipped", f"{clipped} formulas are cut off at this width; break each long line inside an aligned block")
+                                note("warn", "math-clipped", f"{clipped} formulas are cut off at this width; break each long line at an equals sign, so that the next line starts with it")
                         if fmt_name in ("guide", "quick", "learn", "study") and width < 800 and page.evaluate(_CLIPPED_ANSWER):
-                            note("warn", "math-clipped", "an answer box hides part of its result at this width; break it inside an aligned block")
+                            note("warn", "math-clipped", "an answer box hides part of its result at this width; write it as several inline formulas, which wrap, or break it inside an aligned block")
                         if fmt_name in READING_FORMATS and page.evaluate(_CARD_ROW) >= 3:
                             note("warn", "card-row", "three or more text cards sit in one row; the eye has no order to follow. Write them as ruled rows (dl.rows) with the name on the left")
                         unrendered = page.evaluate("document.querySelectorAll('.tex-fallback').length")
                         if unrendered:
                             note("error", "math-unrendered", f"{unrendered} formulas show as LaTeX source; KaTeX failed to load or refused the page")
-                        if fmt_name == "guide" and page.evaluate("document.querySelectorAll('.tex.display:not(.latex .tex):not(.fig .tex)').length") >= 3:
-                            note("warn", "math-not-latex", "display equations sit outside a .latex block; write a derivation as a sentence and an equation in .latex")
+                        if fmt_name == "guide" and page.evaluate("document.querySelectorAll('.tex.display:not(.worked .tex):not(.latex .tex):not(.fig .tex)').length") >= 3:
+                            note("warn", "math-not-latex", "display equations sit outside a .worked block; write a derivation as lines in .work, with the words in .notes")
                         if fmt_name == "quick" and width >= 700:
                             limit_px = QUICK_LIMITS.get(fmt_size or "concept", QUICK_LIMITS["concept"])[1] * QUICK_SCREEN
                             tall = page.evaluate(_TALLEST)

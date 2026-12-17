@@ -52,7 +52,8 @@ one screen, then the claims and decisions, then tasks an agent can pick up.
   whole pipeline (`Kit.stageMap`). Learn also has one idea per step, a check question and a visible
   done / current / locked ladder. Plan pages keep the map first and skip the
   checks.
-- **Math reads like a LaTeX paper**, never framed. Every step is open, in `.latex`.
+- **Math reads like the paper he hands in**, never framed. Each problem is a `.worked` block:
+  the lines he writes, the answer, then the notes.
 - **Code plays.** `Kit.trace`, in Guide and Learn: the full code on the left, the
   running line lit, and the example's real state on the right. Never pair an
   algorithm with a separate abstract picture.
@@ -122,10 +123,12 @@ that format. Never build a control that switches between formats on the page.
 - **No format named means Learn.** State the choice in one line.
 - "Review" alone means Learn, because he wants drills. "Quick review" means Quick.
   A review of an exam or of a whole course means Study.
-- **Math in a Guide** reads like a typeset solution set (`.latex`): a statement box,
-  run-in `Step N:` labels, row operations as one line of working, matrices redrawn only
-  at checkpoints, then an answer box. Not one display per row operation. No side columns,
-  number circles, steppers or a separate "what to write on paper" block.
+- **Math in every format** is a worked problem (`.worked`): a statement box, then only the
+  lines he writes on paper, an answer box, and a notes block that names the idea of each line
+  and the traps. No words between the lines. A row operation is one line of working, and a
+  matrix is redrawn only at a checkpoint. No side columns, number circles or steppers. A
+  homework set, a past exam and a practice exam are Guide pages with one `.worked` block for
+  each problem. See `references/guide.md`, "Math".
 - **Algorithms and data structures:** `Kit.trace` shows the whole code, and Play or
   Next lights the line that runs. The right side shows the example's real values and
   tree after that line. Give one step per executed line, and jump buttons per
@@ -137,7 +140,7 @@ that format. Never build a control that switches between formats on the page.
   Sean removed it (2026-11-03).
 
 `render_check.py` enforces these rules. `format-question`, `format-collapsed`,
-`format-stepper`, `format-hidden`, `format-unknown`, `math-framed`, `math-not-latex` (a `.derive` list in Guide or Quick; a warning in Learn, or for three or more display equations outside `.latex` and figures in a Guide), `math-unrendered`, `depth-tabs`, `trace-layout`, `split-text` (a grid or flex row holds a sentence with inline `<code>`, `<b>` or a link, so each piece lands in its own cell; wrap the sentence in one `<span>`), `quick-long` and `quick-tall` are errors: fix them,
+`format-stepper`, `format-hidden`, `format-unknown`, `math-framed`, `math-not-latex` (a `.derive` list in Guide or Quick; a warning in Learn, or for three or more display equations outside `.worked` and figures in a Guide), `worked-prose`, `worked-no-answer`, `worked-no-notes`, `worked-order` (a worked problem holds words between its lines, or has no answer box or no notes, or has them before the work), `math-unrendered`, `depth-tabs`, `trace-layout`, `split-text` (a grid or flex row holds a sentence with inline `<code>`, `<b>` or a link, so each piece lands in its own cell; wrap the sentence in one `<span>`), `quick-long` and `quick-tall` are errors: fix them,
 do not publish over them. Errors come from what the page contains. Warnings
 such as `no-format`, `format-mismatch`, `format-prompt`, `format-rhetorical`, `code-no-state`, `math-redraw` and `math-clipped` are wording or
 fit guesses: read each one, and fix it or say why it stands. A Learn page may
@@ -280,7 +283,7 @@ compared or explored, do not summarize it in text.
 | a hierarchy, a set of decisions, a taxonomy | a tree | D3 (`d3.hierarchy`, `d3.tree`) |
 | how the topics of a course or a field hang together: one root fact, groups, the items in each group, and why each one follows the last | a mind map whose lines say why: a labelled line for every link, a letter badge on each group, a number on each item, a detail card for the pick | `Kit.mindmap` |
 | a network, flows between many parts | a force layout or Sankey | D3 |
-| a derivation or proof | like a typeset solution: named steps, compact working, matrices at checkpoints, an answer box | `.latex`, `.statement`, `.answer`, `.slip` |
+| a derivation, a proof, a homework or exam problem | a worked problem: the lines he writes on paper, an answer box, then notes that name the idea of each line and the traps | `.worked`, `.statement`, `.work`, `.answer`, `.notes` |
 | options against criteria, or the same facts about several things | a table, with the chosen row marked | `.table` |
 | a problem, its parts and what it costs; a list of terms; a list of gaps | ruled rows: a label column, and the text beside it | `.rows`, `.rows.terms` |
 | what must not be missed: traps, the words to know, an answer | a note: a tinted block with a full outline | `.note` |
@@ -512,7 +515,8 @@ detailed caption. Load `artifact-diagramming` for inline-SVG mechanics.
   page needs `<style data-va="katex.css"></style>` (fonts inlined by
   `assemble.py`) and
   `<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>`
-  before `kit.js`. Never set math as plain text, Unicode or code.
+  before `kit.js`. Never set math as plain text, Unicode or code. A page gives its
+  shorthand to KaTeX with `Kit.macros({ … })` before `Kit.init()`.
 - **3D.** three.js through an import map pinned to `three@0.170.0` on
   jsDelivr. The setup, theming and WebGL fallback are in
   `references/explorable.md`. Use it only when the rule below says so.
@@ -555,7 +559,9 @@ fallback.
    not apply. Besides the page contract, it warns about: long or chained
    sentences (`prose-long`, `prose-chained`), hype words (`hype`), a Learn
    step without a check question (`no-check`), a sectioned page without a map
-   (`no-map`), hand-set math (`hand-math`), math without KaTeX loaded
+   (`no-map`), hand-set math (`hand-math`), a note that cites an idea code which the
+   page's list of ideas does not hold (`idea-unknown`), the retired `.latex` solution
+   block (`math-old-style`), math without KaTeX loaded
    (`katex-missing`, an error), and Simplified characters on a Chinese page
    (`zh-simplified`). Teaching lints: code in a plain `<pre>` (`code-plain`),
    a prose-only "Go deeper" block (`deeper-prose`), a guide section over 220
@@ -626,6 +632,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `decide(root)` (run by `init`) | decision and check questions: pick, then "Right." / "Not quite. The answer is B.", explanations, `va:decided` event; `data-gate` reveals following `.after-decide` blocks |
 | `math(root)` (run by `init`) | renders `.tex` LaTeX with KaTeX; mono fallback without it |
 | `tex(el, latex)` | sets or replaces one formula, e.g. a calculator's live formula with the values substituted |
+| `macros(set)` | adds the page's KaTeX macros (`{ '\\T': '^{\\mathsf T}' }`) for every formula; call it before `init`. It returns a copy of the set |
 | `mark(el, state)` | marks a ladder item `done` / `locked` / `''` with icon + screen-reader word (tour steps; the docs sidebar uses it) |
 | `plan()` | Plan pages: task states from dependencies (icon + word), the task graph, Current / Proposed map, task ↔ block ↔ file selection said in words, "Brief" and "Copy all tasks" as agent-ready markdown (each Key change as a fenced block with its pins), claim numbers and the claim list, the change size, each task's Key change (copies of the claim code it names, then its own), a Code button on each file row that has code on the page (opens a copy linked to its claim or task) and Open all code; under review, numbered decisions, "N to answer", comments, struck calls and the Respond reply; returns `{select, brief, briefAll, response}` |
 | `code(fig)` (run by `init`) | `figure.codeblock`: line numbers (old and new in a diff), + and − signs, syntax colour (keywords purple, function names blue, constants and numbers orange, strings teal, comments gray; the language from `language-*` on the code or the file's extension, `language-pseudo` for pseudocode), highlighted lines, each pin's note (number, icon, word) in a row under its line |

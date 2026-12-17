@@ -299,7 +299,7 @@ EVERY_BLOCK = """
     <div class="table-wrap"><table class="table"><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table></div>
     <figure class="fig"><div class="fig-head"><div><h3 class="fig-title">A figure</h3></div></div><div class="fig-body">x</div></figure>
     <article class="adr"><div class="adr-head"><h3 class="adr-title">A decision</h3></div><p class="adr-why">Why.</p></article>
-    <div class="latex"><p>Working.</p></div><div class="quiz" id="q"></div><h2 id="h">A heading</h2><ul><li>An item.</li></ul></section>
+    <div class="latex"><p>Working.</p></div><div class="worked"><div class="statement"><b>Problem</b><p>A statement.</p></div><div class="work"><div class="tex display">x = 1</div></div><div class="answer">x = 1</div><div class="notes"><b>Notes</b><p>A note.</p></div></div><div class="notes ideas"><b>Ideas</b><p>An idea.</p></div><div class="quiz" id="q"></div><h2 id="h">A heading</h2><ul><li>An item.</li></ul></section>
   <section class="doc-page" id="two" data-title="Two"><h2>Two</h2><p>Text.</p></section>
 </main></div>
 """
@@ -3283,3 +3283,101 @@ def test_mindmap_card_buttons_keep_keyboard_focus_while_the_reader_walks(browser
     assert pg.evaluate("api.current") is None and pg.evaluate("document.activeElement.dataset.walk") == "1"
     pg.click("#m [data-id=L4]")
     assert pg.evaluate("document.activeElement.dataset.id") == "L4" and pg.errors == []  # a click on the map does not move focus into the card
+
+
+# ── a worked problem: the lines for the paper on the left, the answer, then the notes ─────────────
+
+WIDE_LINE = '<div class="tex display" id="wide"><span style="display:inline-block;width:1500px">a very long line of working</span></div>'
+WORKED_BLOCK = """<div class="notes ideas" id="ix"><b>Ideas the notes point to</b><p id="ixp"><b class="idea" id="ixi">L3 Find the eigenvalues.</b> Solve the characteristic equation.</p></div>
+<div class="worked" id="w"><div class="statement" id="st"><b>Problem</b><p id="stp">Find the eigenvalues of the matrix.</p></div>
+<div class="work" id="work"><p class="part" id="part">Eigenvalues</p><p class="tf" id="tf"><b>(a)</b> A statement to judge as true or false.</p>
+<div class="tex display" id="e">x = 1</div><span class="tex display" id="e2">y = 2</span>{wide}</div>
+<div class="answer" id="ans"><span class="tex display" id="anse">x = 1</span></div>
+<div class="notes" id="n"><b id="nh">Notes</b><p id="np"><b class="idea" id="idea">L3.</b> An idea. <b class="trap" id="trap">Trap.</b> A trap.</p></div></div>"""
+WORKED_PAGE = '<div class="docs"><aside class="docs-side"></aside><main class="docs-main"><section class="doc-page" id="one" data-title="One"><div class="doc-head"><h1 id="h1">Problem 1</h1></div>{}</section></main></div>'
+
+
+@pytest.mark.slow
+def test_the_lines_of_a_worked_problem_start_at_the_left_in_the_math_face(browser):
+    pg = load(browser, WORKED_BLOCK.format(wide=""))
+    got = pg.evaluate("""(() => { const g = id => document.getElementById(id), cs = id => getComputedStyle(g(id)), x = id => g(id).getBoundingClientRect();
+      return { div: [cs('e').display, cs('e').textAlign], span: [cs('e2').display, cs('e2').textAlign], indent: x('e').left - x('st').left, same: x('e').left === x('e2').left,
+               statement: cs('stp').fontFamily, part: +cs('part').fontWeight, notes: cs('np').fontFamily, order: [x('work').top, x('ans').top, x('n').top], answer: cs('ans').textAlign }; })()""")
+    assert got["div"] == ["block", "left"] and got["span"] == ["block", "left"], got  # a line is a block that starts at the left, as on paper
+    assert 8 <= got["indent"] <= 40 and got["same"], got
+    assert "KaTeX_Main" in got["statement"] and "KaTeX_Main" not in got["notes"], got  # what he writes is in the math face; what the page tells him is not
+    assert got["part"] >= 600 and got["answer"] == "center", got
+    assert got["order"] == sorted(got["order"]) and len(set(got["order"])) == 3, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_worked_problem_takes_its_colours_from_the_hue_tokens(browser, scheme):
+    pg = load(browser, "<body>" + WORKED_BLOCK.format(wide="") + "</body>", color_scheme=scheme)
+    got = pg.evaluate("""(() => { const probe = v => { const i = document.createElement('i'); i.style.color = `var(${v})`; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
+      const cs = id => getComputedStyle(document.getElementById(id));
+      return { answerLine: cs('ans').borderTopColor === probe('--hue-blue-line'), answerFill: cs('ans').backgroundColor === probe('--hue-blue-fill'),
+               notesFill: cs('n').backgroundColor === probe('--hue-violet-fill'), notesRule: cs('n').borderLeftColor === probe('--hue-violet-line'), indexFill: cs('ix').backgroundColor === probe('--hue-violet-fill'),
+               idea: cs('idea').color === probe('--hue-violet-ink'), trap: cs('trap').color === probe('--hue-orange-ink'), indexIdea: cs('ixi').color === probe('--hue-violet-ink'),
+               head: cs('nh').color === probe('--hue-violet-ink'), weights: [+cs('idea').fontWeight, +cs('trap').fontWeight], statement: cs('st').backgroundColor === probe('--bg-sunk'), tf: cs('tf').backgroundColor !== cs('work').backgroundColor }; })()""")
+    assert all(v is True for k, v in got.items() if k != "weights"), got
+    assert min(got["weights"]) >= 600, got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_text_of_a_worked_problem_keeps_its_contrast_in_both_themes(browser, scheme):
+    pg = load(browser, "<body>" + WORKED_BLOCK.format(wide="") + "</body>", color_scheme=scheme)
+    got = pg.evaluate("(() => {" + CONTRAST + """
+      const solid = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/, 0\\)$|transparent/.test(c)) return c; } return 'rgb(255, 255, 255)'; };
+      return ['stp', 'part', 'tf', 'e', 'anse', 'nh', 'np', 'idea', 'trap', 'ixp', 'ixi'].map(id => { const el = document.getElementById(id); return [id, ratio(getComputedStyle(el).color, solid(el))]; }); })()""")
+    assert all(r >= 4.5 for _, r in got), got
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("width", [390, 1000, 1440])
+@pytest.mark.parametrize("mode", ["narrow", "wide"])
+def test_a_long_line_of_working_scrolls_in_its_own_box_at_every_width(browser, width, mode):
+    pg = load(browser, WORKED_PAGE.format(WORKED_BLOCK.format(wide=WIDE_LINE)), width=width, script=f"document.documentElement.dataset.width = '{mode}'; window.d = Kit.docs();")
+    got = pg.evaluate("""(() => { const w = document.getElementById('wide'), col = document.getElementById('one').getBoundingClientRect(), box = id => document.getElementById(id).getBoundingClientRect();
+      return { page: document.documentElement.scrollWidth <= innerWidth + 1, scrolls: w.scrollWidth > w.clientWidth + 1 && getComputedStyle(w).overflowX === 'auto',
+               inside: ['st', 'work', 'wide', 'ans', 'n', 'ix'].every(id => box(id).left >= col.left - 1 && box(id).right <= col.right + 1),
+               full: ['st', 'ans', 'n', 'ix'].map(id => Math.round(box(id).width)), col: Math.round(document.getElementById('w').getBoundingClientRect().width) }; })()""")
+    assert got["page"] and got["scrolls"] and got["inside"], got
+    assert all(abs(v - got["col"]) <= 1 for v in got["full"][:3]), got  # the statement, the answer and the notes share one width
+
+
+@pytest.mark.slow
+def test_a_section_that_holds_a_worked_problem_sets_its_title_in_the_math_face(browser):
+    pg = load(browser, WORKED_PAGE.format(WORKED_BLOCK.format(wide="")), script="window.d = Kit.docs();")
+    assert "KaTeX_Main" in pg.evaluate("getComputedStyle(document.getElementById('h1')).fontFamily")
+
+
+@pytest.mark.slow
+def test_the_page_can_give_the_kit_its_own_math_macros(browser):
+    fake = "window.seen = []; window.katex = { render(src, el, o) { seen.push(Object.assign({}, o.macros)); o.macros['\\\\leak'] = 'x'; el.textContent = 'ok'; } };"
+    pg = load(browser, '<span class="tex" id="a">A\\T</span><span class="tex display" id="b">\\so x</span>',
+              script=fake + "window.back = Kit.macros({ '\\\\T': '^{\\\\mathsf T}', '\\\\so': '\\\\therefore\\\\ ' }); Kit.math(); Kit.tex(document.getElementById('a'), 'B\\\\T');")
+    seen = pg.evaluate("seen")
+    assert len(seen) == 3 and all(m["\\T"] == "^{\\mathsf T}" and m["\\so"] == "\\therefore\\ " for m in seen), seen
+    assert all("\\leak" not in m for m in seen), seen  # a macro that one formula defines does not reach the next one
+    assert pg.evaluate("back['\\\\T']") == "^{\\mathsf T}" and pg.evaluate("Object.keys(Kit.macros()).sort().join()") == "\\T,\\so"
+    assert pg.errors == []
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("bad", ["null", "undefined", "'x'", "7", "[]", "{ '\\\\T': 5, '\\\\ok': 'y', 'plain': 'z' }"])
+def test_macros_of_the_wrong_shape_are_left_out(browser, bad):
+    pg = load(browser, '<span class="tex" id="a">x</span>', script=f"window.seen = []; window.katex = {{ render(src, el, o) {{ seen.push(o.macros); }} }}; window.back = Kit.macros({bad}); Kit.math();")
+    assert pg.errors == []
+    assert pg.evaluate("Object.keys(seen[0]).join()") in ("", "\\ok")
+
+
+@pytest.mark.slow
+def test_an_answer_of_several_parts_wraps_between_its_parts_on_a_phone(browser):
+    part = '<span class="tex"><span style="display:inline-block;width:70px">q</span> <span style="display:inline-block;width:70px">= 1</span></span>'
+    pg = load(browser, f'<div class="worked" style="width:330px"><div class="answer" id="a">{part} {part} {part}</div></div>', width=390)
+    got = pg.evaluate("""(() => { const a = document.getElementById('a'), tops = [...a.querySelectorAll(':scope > .tex')].map(t => Math.round(t.getBoundingClientRect().top));
+      const whole = [...a.querySelectorAll(':scope > .tex')].every(t => { const k = [...t.children].map(c => Math.round(c.getBoundingClientRect().top)); return k[0] === k[1]; });
+      return { rows: new Set(tops).size, whole, fits: a.scrollWidth <= a.clientWidth + 1 }; })()""")
+    assert got["rows"] >= 2 and got["whole"] and got["fits"], got

@@ -382,11 +382,19 @@
   /** Render LaTeX with KaTeX: <span class="tex">\eta < 2/\lambda_{\max}</span>, <div class="tex display">…</div>.
       Needs katex.min.js (cdnjs, pinned) and the katex.css asset placeholder (see SKILL.md).
       Without KaTeX the source stays, in mono. */
+  let texMacros = {};
+  /** Give the page's own macros to every formula: Kit.macros({ '\\T': '^{\\mathsf T}', '\\so': '\\therefore\\ ' }), before the page calls init.
+      Returns a copy of the set. A name must start with a backslash and its body must be a string; other entries are left out.
+      Each formula gets its own copy of the set, because KaTeX writes \\gdef into the object it is given. */
+  function macros(set) {
+    if (set && typeof set === 'object') for (const [name, body] of Object.entries(set)) if (name[0] === '\\' && typeof body === 'string') texMacros[name] = body;
+    return { ...texMacros };
+  }
   function renderTex(el) {
     const src = el.dataset.tex || el.textContent.trim();
     el.dataset.tex = src;
     if (global.katex) {
-      try { global.katex.render(src, el, { displayMode: el.classList.contains('display'), throwOnError: false }); el.dataset.texDone = '1'; return; } catch (e) { /* fall through */ }
+      try { global.katex.render(src, el, { displayMode: el.classList.contains('display'), throwOnError: false, macros: { ...texMacros } }); el.dataset.texDone = '1'; return; } catch (e) { /* fall through */ }
     }
     el.textContent = src;
     el.classList.add('tex-fallback');
@@ -2533,5 +2541,5 @@
 
   function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
 
-  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, mindmap, init };
+  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, macros, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, mindmap, init };
 })(window);

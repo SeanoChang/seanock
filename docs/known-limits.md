@@ -4046,3 +4046,25 @@ thread.
 - **Older evidence in the `codex-exec` skill names GPT-6.1 Sol and GPT-6
   Astra 6.2.** Those lines are the record of runs made before every role
   moved to GPT-6.3 Astra. No instruction sends work to those models.
+
+## The worked problem (`.worked`, `Kit.macros`, 0.31.0, 2026-12-16)
+
+- **The lints read the page source.** A worked problem that a script builds
+  in the browser is not checked for words between its lines, for its answer
+  or for its notes.
+- **`worked-prose` knows a line by its class.** A display formula whose
+  LaTeX holds a `<` directly before a letter (`a<b`) reads as markup, to
+  the check and to the browser. Write `a < b` or `a \lt b`.
+- **An idea code is one to three capital letters and one to three digits**
+  (`L3`, `HW12`). A code of another form is not checked. A label that
+  holds such a word for another reason ("A2 is wrong") gets the warning.
+- **`.latex` pages are not converted.** The class still renders, and
+  `math-old-style` warns. The older worked examples that SKILL.md links to
+  still show the retired style.
+- **Long lines.** In the narrow mode at about 1000 px, the column is about
+  620 px, so a line of working longer than that must be broken by the
+  writer. On a phone a long line scrolls in its own box.
+- **The trap label and the idea label differ by colour and by their
+  words.** The check does not test that a trap label says that it is a trap.
+- **Not covered by tests:** Safari and Firefox, print, and a screen reader.
+  The mutation run was ten planted faults, not every line.
