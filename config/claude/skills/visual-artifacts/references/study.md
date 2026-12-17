@@ -87,8 +87,8 @@ no quiz is an error (`study-no-question`). Mark that section
 
 - **Facts come from the course material.** A section built from a textbook and
   not from the lecture says so in a `.note`.
-- **Math** follows the rules of a Learn page: every step open, in a `.latex`
-  block, never in a stepper.
+- **Math** is a `.worked` block (`references/guide.md`, "Math"): every line open, never
+  in a stepper. A past exam or a practice exam is one `.worked` block for each problem.
 - **A mechanism** is a figure, not a list of steps in a code font.
 - **No decisions on the way.** A Study page does not gate sections or ask
   before it tells; `.decide` is for a Learn page. The questions come at the

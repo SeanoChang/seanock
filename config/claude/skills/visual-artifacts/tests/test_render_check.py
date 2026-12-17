@@ -1372,3 +1372,161 @@ def test_a_mind_map_is_allowed_in_every_reading_format(tmp_path, name):
     html = GOOD + MAP_PAGE.format(name=name, css=(ASSETS / "claude.css").read_text(encoding="utf-8"), kit=(ASSETS / "kit.js").read_text(encoding="utf-8")) + (STUDY_QUIZ if name == "study" else "")
     found = rendered(tmp_path, html, widths=(390, 1280))
     assert not found & {"format-stepper", "format-hidden", "format-question", "format-collapsed", "format-rhetorical", "h-overflow", "page-error", "console"}, found
+
+
+# ── a worked problem: the lines for the paper, then the answer, then the notes ────────────────────
+
+LINE = '<div class="tex display">\\det(A-\\lambda I)=0</div>'
+ANSWER = '<div class="answer"><span class="tex display">\\lambda=2</span></div>'
+NOTES = '<div class="notes"><b>Notes</b><p><b class="idea">Check.</b> The trace is the sum of the eigenvalues.</p></div>'
+WORKED_CODES = {"worked-prose", "worked-no-answer", "worked-no-notes", "worked-order", "idea-unknown", "math-old-style"}
+
+
+def worked(work=LINE, answer=ANSWER, notes=NOTES, name="guide", before="", tag="div", lead=""):
+    block = f'<{tag} class="worked"><div class="statement"><b>Problem</b><p>Find the eigenvalues.</p></div>{before}<div class="work">{work}</div>{answer}{notes}</{tag}>'
+    return fmt(name, lead + block + (STUDY_QUIZ if name == "study" else ""))
+
+
+@pytest.mark.parametrize("name", ["quick", "guide", "learn", "study"])
+@pytest.mark.parametrize("tag", ["div", "section"])
+def test_a_worked_problem_with_lines_an_answer_and_notes_is_clean(name, tag):
+    assert not codes(worked(name=name, tag=tag)) & WORKED_CODES
+
+
+@pytest.mark.parametrize("extra", [
+    "<p>Subtract the first row from the second.</p>",
+    "Subtract the first row.",
+    "<ul><li>Subtract the rows.</li></ul>",
+    '<p class="lede">Subtract the rows.</p>',
+    '<div class="notes"><b>Notes</b><p>A note between the lines.</p></div>',
+    '<div class="slip">A common mistake.</div>',
+])
+def test_prose_between_the_lines_of_the_work_is_an_error(extra):
+    assert "worked-prose" in codes(worked(work=LINE + extra + LINE), "error")
+    assert "worked-prose" in codes(worked(work=extra + LINE), "error")
+
+
+@pytest.mark.parametrize("extra", [
+    '<p class="part">Singular values</p>',
+    '<p class="tf"><b>(a)</b> If <span class="tex">A</span> has orthonormal columns, then it is invertible.</p>',
+    '<span class="tex display">\\so \\lambda=2</span>',
+    "<!-- a comment for the next writer -->",
+    "\n   \n",
+])
+def test_part_labels_true_false_rows_and_lines_are_not_prose(extra):
+    assert not codes(worked(work=extra + LINE + extra + LINE)) & WORKED_CODES
+
+
+def test_a_worked_problem_without_an_answer_or_without_notes_is_an_error():
+    assert "worked-no-answer" in codes(worked(answer=""), "error") and "worked-no-notes" not in codes(worked(answer=""))
+    assert "worked-no-notes" in codes(worked(notes=""), "error") and "worked-no-answer" not in codes(worked(notes=""))
+    both = codes(worked(answer="", notes=""), "error")
+    assert {"worked-no-answer", "worked-no-notes"} <= both
+
+
+def test_each_worked_problem_is_checked_on_its_own():
+    good = '<div class="worked"><div class="work">' + LINE + "</div>" + ANSWER + NOTES + "</div>"
+    bare = '<div class="worked"><div class="work">' + LINE + "</div></div>"
+    assert not codes(fmt("guide", good + good)) & WORKED_CODES
+    assert {"worked-no-answer", "worked-no-notes"} <= codes(fmt("guide", good + bare), "error")  # the answer of one problem does not count for the next
+    assert {"worked-no-answer", "worked-no-notes"} <= codes(fmt("guide", bare + good), "error")
+
+
+def test_a_problem_with_text_only_needs_no_answer_and_no_notes():
+    html = fmt("guide", '<div class="worked"><p>Go over the homework on this topic. There is nothing to compute here.</p></div>')
+    assert not codes(html) & WORKED_CODES
+
+
+def test_notes_or_an_answer_before_the_work_is_an_error():
+    assert "worked-order" in codes(worked(before=NOTES, notes=""), "error")
+    assert "worked-order" in codes(worked(before=ANSWER, answer=""), "error")
+    assert "worked-order" not in codes(worked())
+
+
+IDEAS = '<div class="notes ideas"><b>Ideas</b><p><b class="idea">L3 Find the eigenvalues.</b> Solve the characteristic equation.</p><p><b class="idea">L10 SVD.</b> The same machine.</p><p><b class="idea">Free check.</b> The trace.</p></div>'
+
+
+def cites(label, cls="idea"):
+    return f'<div class="notes"><b>Notes</b><p><b class="{cls}">{label}</b> A note.</p></div>'
+
+
+@pytest.mark.parametrize("label", ["L3.", "(g)(j) L10.", "L3, L10.", "Check.", "Trap.", "If asked for more.", "(b) Pairs."])
+def test_a_note_may_cite_an_idea_that_the_index_holds(label):
+    assert "idea-unknown" not in codes(worked(notes=cites(label), lead=IDEAS))
+
+
+@pytest.mark.parametrize("label,cls", [("L7.", "idea"), ("(g)(j) L7.", "idea"), ("L3, L9.", "idea"), ("L7 Trap.", "trap")])
+def test_a_note_that_cites_an_idea_the_index_does_not_hold_gets_a_warning(label, cls):
+    assert "idea-unknown" in codes(worked(notes=cites(label, cls), lead=IDEAS), "warn")
+
+
+def test_a_note_that_cites_a_code_on_a_page_with_no_index_gets_a_warning():
+    assert "idea-unknown" in codes(worked(notes=cites("L3.")), "warn")
+    assert "idea-unknown" not in codes(worked(notes=cites("Check.")))
+
+
+def test_a_code_in_the_text_of_a_note_is_not_a_citation():
+    notes = '<div class="notes"><b>Notes</b><p><b class="idea">Check.</b> Lecture L7 covers this, and so does HW4.</p></div>'
+    assert "idea-unknown" not in codes(worked(notes=notes))
+
+
+def test_the_retired_step_style_gets_a_warning():
+    old = fmt("guide", '<div class="latex"><p><b>Step 1: row operation.</b> Add the rows.</p><span class="tex display">x</span></div>')
+    assert "math-old-style" in codes(old, "warn")
+    assert "math-old-style" not in codes(worked())
+
+
+def test_a_worked_block_counts_as_the_math_block_for_the_older_lints():
+    assert "math-redraw" in codes(worked(work=MAT * 3), "warn")
+    assert "math-redraw" not in codes(worked(work=MAT + LINE + MAT + LINE + MAT))
+    collapsed = fmt("learn", '<details class="deeper"><summary>Proof</summary><div class="worked"><div class="work">' + LINE + "</div>" + ANSWER + NOTES + "</div></details>")
+    assert "math-collapsed" in codes(collapsed, "warn")
+    first = fmt("guide", '<div class="docs"><section class="doc-page" id="a" data-title="A"><div class="worked"><div class="work">' + LINE + "</div>" + ANSWER + NOTES + "</div></section></div>")
+    assert "no-map" not in codes(first, "warn")
+
+
+def test_the_messages_of_the_math_lints_name_the_worked_block():
+    said = " ".join(i.message for i in rc.check_static(fmt("guide", '<ol class="derive"><li>x</li></ol>')) + rc.check_static(fmt("learn", '<ol class="derive"><li>x</li></ol>')))
+    assert ".worked" in said and ".latex" not in said
+
+
+def test_the_prose_check_agrees_with_a_page_built_from_known_pieces():
+    """Each random work body is built from pieces that are known to be lines or known to be prose."""
+    import random
+    rnd = random.Random(511)
+    fine = [LINE, '<span class="tex display">x=1</span>', '<p class="part">Eigenvalues</p>', '<p class="tf"><b>(a)</b> A <span class="tex">2\\times2</span> matrix.</p>',
+            "<!-- <p>not shown</p> -->", "\n  ", "<div class='tex display'>y=2</div>", '<p class="tf part">(b) Both.</p>', '<div class="tex display" id="e1" data-n="1">z</div>']
+    prose = ["<p>Now subtract.</p>", "so", "<b>Step 1.</b>", "<ol><li>one</li></ol>", '<p class="note">Careful.</p>', '<div class="notes"><p>x</p></div>',
+             '<span class="tex">x</span>', "<p class='lede'>Then.</p>", '<div class="answer">3</div>', "&there4;"]
+    for _ in range(300):
+        pieces = [rnd.choice(fine) for _ in range(rnd.randint(1, 6))]
+        bad = rnd.random() < 0.5
+        if bad:
+            for _ in range(rnd.randint(1, 2)):
+                pieces.insert(rnd.randint(0, len(pieces)), rnd.choice(prose))
+        got = "worked-prose" in codes(worked(work="".join(pieces)), "error")
+        assert got == bad, pieces
+
+
+@pytest.mark.slow
+def test_render_accepts_equations_inside_a_worked_block_and_reports_a_clipped_line(tmp_path):
+    eq = '<span class="tex display">x = 1</span>'
+    block = '<div class="worked"><div class="work">{}</div>' + ANSWER + NOTES + "</div>"
+    assert "math-not-latex" not in rendered(tmp_path, fmt("guide", block.format(eq * 3)))
+    wide = '<span class="tex display" style="display:block;overflow-x:auto;width:200px"><span style="display:inline-block;width:900px">x</span></span>'
+    assert "math-clipped" in rendered(tmp_path, fmt("guide", block.format(wide)))
+
+
+def test_a_bare_less_than_sign_in_a_line_is_still_a_line():
+    assert not codes(worked(work='<div class="tex display">\\dim E_1=2-1=1<2</div><div class="tex display">a < b \\le c</div>')) & WORKED_CODES
+
+
+def test_an_answer_or_notes_inside_the_work_do_not_count_for_the_problem():
+    found = codes(worked(work=LINE + ANSWER + NOTES, answer="", notes=""), "error")
+    assert {"worked-prose", "worked-no-answer", "worked-no-notes"} <= found
+
+
+def test_a_problem_set_may_open_with_its_list_of_ideas():
+    page = '<div class="docs"><section class="doc-page" id="a" data-title="A">{}</section></div>'
+    assert "no-map" not in codes(fmt("guide", page.format(IDEAS)), "warn")
+    assert "no-map" in codes(fmt("guide", page.format("<p>Only words here.</p>")), "warn")

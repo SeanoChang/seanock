@@ -79,8 +79,8 @@ a method, a paper) before the problem and the mental model.
    `.after-decide` blocks that open once he has chosen.
 4. The figure: a diagram, step-through, chart or mini-interactive, with a title,
    a "What to notice" caption, and a legend.
-5. `.prose`: at most three short paragraphs. A derivation stays open in
-   `.latex`. `details.deeper` holds only a figure; edge cases become
+5. `.prose`: at most three short paragraphs. A derivation stays open, as
+   a `.worked` block (`references/guide.md`, "Math"). `details.deeper` holds only a figure; edge cases become
    scenarios on the step's figure (`Kit.scenarios`). Put its content in one
    wrapper: `<details class="deeper"><summary>Go deeper: …</summary><div
    class="deeper-body prose">…</div></details>`.

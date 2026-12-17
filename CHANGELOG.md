@@ -6,6 +6,32 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.31.0 (2026-12-16)
+
+Added:
+
+- `visual-artifacts`: the worked problem (`.worked`), the one way a page
+  writes a solution. A problem is a statement box, then only the lines he
+  writes on paper (`.work`, each line starts at the left), an answer box,
+  and a notes block after the answer. A note starts with a label: violet
+  for the idea that a line uses, orange for a trap. `p.part` names a part of
+  the work, `p.tf` holds a statement to judge as true or false, and
+  `div.notes.ideas` lists the ideas once, with a short code that the notes
+  cite. It works in Quick, Guide, Learn and Study pages.
+- `Kit.macros(set)`: a page gives its KaTeX shorthand to every formula.
+- `render_check.py`: `worked-prose`, `worked-no-answer`, `worked-no-notes`
+  and `worked-order` (errors), `idea-unknown` and `math-old-style`
+  (warnings). A list of ideas counts as the opening of a page.
+
+Changed:
+
+- The older solution style (`.latex`, with "Step N:" labels and words
+  between the lines) is retired. The guidance, the Guide template and the
+  messages of the math lints name the worked problem. The stylesheet keeps
+  the `.latex` rules, so a page made before this version still looks right
+  when it is assembled again, and the older math lints read both blocks.
+- `math-clipped` tells the writer to break a long line at an equals sign.
+
 ## 0.30.0 (2026-12-15)
 
 Added:

@@ -1257,7 +1257,9 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 .derive .katex-display, .derive .katex-display > .katex { text-align: left; }
 .derive .katex-display { margin: 0.4em 0; }
 
-/* math guide: reads like a LaTeX paper. The face is a token, so pages with no math never ask for it. */
+/* The retired solution style (.latex, with words between the lines), kept so that a page made before 0.31.0 still
+   looks right when it is assembled again. New pages use .worked below. The face is a token, so pages with no math
+   never ask for it. */
 .latex { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: var(--measure-math, 44em); }
 .latex p { margin: .75em 0; text-wrap: pretty; }
 .latex .tex.display { display: block; margin: .45em 0; padding: .45em 0; text-align: center; overflow-x: auto; overflow-y: hidden; font: inherit; }
@@ -1272,6 +1274,33 @@ details.rubric-d ol { margin: var(--sp-2) 0 0; padding-left: 1.3em; display: gri
 @media (max-width: 559px) { .latex .tex.display .katex { font-size: .96em; } .latex .answer { padding: .3em .5em; } }
 .latex .slip { margin: .6em 0; border: 1px dashed var(--line-strong); border-radius: var(--r); padding: .3em .9em; }
 .doc-page:has(> .latex) > .doc-head h1 { font-family: var(--tex-face); font-weight: 700; letter-spacing: 0; }
+
+/* A worked problem (.worked): the statement, the lines he writes on paper (.work), the answer, then the notes.
+   The work holds no words of the page: every line starts at the left, as on paper. What the page tells him sits in
+   .notes, in the reading face and in violet, so the two never mix. A trap label is orange and says that it is a trap. */
+.worked { font-family: var(--tex-face); font-size: 1.125rem; line-height: 1.5; color: var(--ink); max-width: var(--measure-math, 44em); }
+.worked p { margin: .75em 0; text-wrap: pretty; }
+.worked .katex { font-size: 1.04em; } /* KaTeX's default 1.21em reads larger than the words around it */
+.worked .statement { margin: .5em 0 1em; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--bg-sunk); padding: .55em .9em; }
+.worked .statement > b:first-child { display: block; margin: -.55em -.9em .55em; padding: .25em .9em; border-bottom: 1px solid var(--line-strong); background: var(--surface-3); border-radius: var(--r) var(--r) 0 0; }
+.worked .statement p { margin: .3em 0; }
+.worked .work { margin: .9em 0; }
+.worked .work .tex.display { display: block; margin: .1em 0 .1em 1em; padding: .4em 0; text-align: left; overflow-x: auto; overflow-y: hidden; font: inherit; } /* the padding holds the tall parts of a formula, which reach past its line box */
+.worked .work .katex-display { margin: 0; text-align: left; }
+.worked .work .katex-display > .katex { text-align: left; }
+.worked .part { margin: 1.1em 0 .1em; font-weight: 700; }
+.worked .tf { margin: 1.2em 0 0; padding: .35em .8em; border-radius: var(--r-sm); background: var(--bg-sunk); font-size: .95em; }
+.worked .answer { margin: .9em 0; border: 1.5px solid var(--hue-blue-line); border-radius: var(--r); background: var(--hue-blue-fill); padding: .3em .9em; text-align: center; overflow-x: auto; }
+.worked .answer .tex.display { margin: 0; padding: .4em 0; text-align: center; font: inherit; }
+.worked .answer > .tex:not(.display) { display: inline-block; margin: .3em .5em; white-space: nowrap; } /* a result of several parts wraps between its parts, never inside one */
+.notes { margin: 1em 0; padding: .7em 1em .8em; border-left: 3px solid var(--hue-violet-line); border-radius: 0 var(--r) var(--r) 0; background: var(--hue-violet-fill); font: 400 var(--t-base)/1.55 var(--font-sans); color: var(--ink); overflow-x: auto; }
+.notes > b:first-child { display: block; margin-bottom: .35em; font: 600 var(--t-sm)/1.3 var(--font-sans); color: var(--hue-violet-ink); }
+.notes p { margin: .3em 0 .5em; text-wrap: pretty; }
+.notes .idea { font-weight: 700; color: var(--hue-violet-ink); }
+.notes .trap { font-weight: 700; color: var(--hue-orange-ink); }
+.notes .katex { font-size: 1.04em; }
+@media (max-width: 559px) { .worked .work .tex.display { margin-left: 0; } .worked .tex.display .katex { font-size: .96em; } .worked .answer { padding: .3em .5em; } }
+.doc-page:has(> .worked) > .doc-head h1 { font-family: var(--tex-face); font-weight: 700; letter-spacing: 0; }
 
 /* the final line of a Report or a table note */
 

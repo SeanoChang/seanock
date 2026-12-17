@@ -32,34 +32,59 @@ is the determinant 0 here?" is not (`format-rhetorical`).
 
 ## Math
 
-Math reads like a LaTeX paper. For homework and derivations, each problem is one
-section: the statement, named steps, then the answer box. Model it on a typeset solution
-set, not on a slide per operation. Show every operation, and keep routine arithmetic
-inline, in one line of working.
+A solution reads like the paper he hands in. Each problem is one `.worked` block: the
+statement, the lines he writes (`.work`), the answer box, then the notes. The work holds
+none of your words. What you want to tell him goes in the notes, after the answer.
 
 ```html
-<div class="latex">
-  <div class="statement"><b>Statement</b><p>Compute <span class="tex">\begin{vmatrix}1 & 2\\3 & 4\end{vmatrix}</span>.</p></div>
-  <p><b>Step 1: row operation.</b> Adding a multiple of a row leaves det unchanged.</p>
-  <span class="tex display">R_2 - 3R_1 = (3-3,\ 4-6) = (0, -2)</span>
-  <p><b>Step 2: triangular form.</b> The determinant is the product of the diagonal.</p>
-  <span class="tex display">\det = \begin{vmatrix}1 & 2\\0 & -2\end{vmatrix} = 1 \cdot (-2)</span>
-  <div class="answer"><span class="tex display">\det = -2</span></div>
+<div class="worked">
+  <div class="statement"><b>Problem</b><p>Find the eigenvalues of <span class="tex">A=\begin{bmatrix}2&1\\1&2\end{bmatrix}</span>.</p></div>
+  <div class="work">
+    <div class="tex display">\det(A-\lambda I)=(2-\lambda)^2-1=(\lambda-1)(\lambda-3)</div>
+    <div class="tex display">\therefore\ \lambda=1,\ 3</div>
+  </div>
+  <div class="answer"><span class="tex display">\lambda=1,\ 3</span></div>
+  <div class="notes"><b>Notes</b>
+    <p><b class="idea">L3.</b> <span class="tex">A-\lambda I</span> sends a direction to zero, so its determinant is 0.</p>
+    <p><b class="trap">Trap.</b> The eigenvalues add up to the trace, which is 4. A sign slip in the determinant shows here.</p>
+  </div>
 </div>
 ```
 
-- Each step is a run-in bold label, `<b>Step N: what it does.</b>`, with a short reason.
+- **The work is what he writes.** A line is a display formula (`.tex.display`). Write it the way
+  a grader reads it: `\therefore`, `\Rightarrow`, "s.t.", `\sim` for "row-reduces to", and short
+  words inside `\text{}`. No sentence of yours sits between two lines (`worked-prose`, an error).
+- **Parts, and true or false.** `p.part` names a part of the work ("Singular values"). For a
+  true-or-false item, `p.tf` holds the statement, and the line under it starts with
+  `\textbf{T}` or `\textbf{F}` and gives the reason in one line.
+- **Every problem ends with `.answer`, then `.notes`** (`worked-no-answer`, `worked-no-notes`
+  and `worked-order` are errors). A problem with nothing to compute is a `.worked` block with
+  text only.
+- **A note starts with a label.** `b.idea` names the idea that a line uses, or the part it is
+  about ("(b) Pairs."). `b.trap` marks a trap and says so in words ("Trap."), because colour
+  alone must not carry it. A note is one or two sentences. It says which entry drives an
+  expansion, why a step is allowed, and a cross-check when one is cheap ("Check.").
+- **List the ideas once.** When problems share ideas, open the page with `div.notes.ideas`: one
+  paragraph for each idea, and a short code at the start of its label ("L3 Find the
+  eigenvalues." for lecture 3). A note cites the code. `idea-unknown` warns when a note cites a
+  code that the list does not hold. The same block names the symbols of the work (∴, ∵, s.t.).
+- **Say how to read the page** in the lede of a problem set: the lines are what to write, the
+  violet block says which idea a line uses, and an orange label is a trap.
 - **Not row by row.** Write a row operation as one line of working, `R_2 + 3R_1 = (…)`.
   Group the operations that belong together in one `aligned` block. Redraw the matrix
   only at a checkpoint, such as after a column is cleared (`math-redraw` warns on three
   displays in a row that repeat most of one matrix).
-- Say which entry drives an expansion and its sign. Add a cross-check when one is cheap.
-- `.slip` holds a common mistake, as a statement. `.answer` holds the result.
-- A set of problems opens with the tools it uses and ends with a summary table: problem,
-  answer, key move.
-- Break a long line inside an `aligned` block, not into extra steps (`math-clipped` warns at laptop widths, and on an answer box at phone widths).
+- A set of problems ends with a summary table: problem, answer, key move.
+- **Shorthand.** Give the page its macros before `Kit.init()`:
+  `Kit.macros({ '\\T': '^{\\mathsf T}', '\\so': '\\therefore\\ ', '\\st': '\\ \\text{s.t.}\\ ', '\\vect': '\\begin{bmatrix}#1\\end{bmatrix}' })`.
+- **Long lines.** Break a long line at an equals sign, so that the next line starts with `=`, as on
+  paper (`math-clipped` warns at laptop widths). On a phone, a long line scrolls in its own box. An
+  answer of several parts is several inline formulas in `.answer`, which wrap between the parts
+  (`math-clipped` warns on an answer box at phone widths).
 - Never use side columns, number circles, a stepper, a Next button, `details`
   or "Try first". Verify every result by computing it before publishing.
+- The older `.latex` block, with "Step N:" labels and words between the lines, is retired
+  (`math-old-style` warns). Its words become notes.
 
 ## Code
 
