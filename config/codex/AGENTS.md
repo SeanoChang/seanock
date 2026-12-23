@@ -79,6 +79,7 @@
 - PRs and commits: state what changed and why, not the diff. PR bodies include
   Testing, Risk, and How to revert. No AI attribution of any kind (trailers,
   footers, Co-Authored, "generated with").
+- Docs (.md, .html): read ~/.poseidon/docs.md
 
 ## Main worker mode
 

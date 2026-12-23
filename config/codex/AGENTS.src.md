@@ -43,6 +43,7 @@
 
 {{rule: comm.style}}
 {{rule: comm.commits}}
+- Docs (.md, .html): read ~/.poseidon/docs.md
 
 ## Main worker mode
 

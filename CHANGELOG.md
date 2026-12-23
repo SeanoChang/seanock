@@ -6,6 +6,15 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.31.0 (2026-12-23)
+
+Added:
+
+- Codex rules: one line points Codex to `~/.poseidon/docs.md` when it writes a
+  document. Poseidon keeps that file: it says how to write Markdown and HTML
+  that look right in Poseidon. The line needs Poseidon PR 73, and does nothing
+  while the file is not there.
+
 ## 0.30.0 (2026-12-15)
 
 Added:
