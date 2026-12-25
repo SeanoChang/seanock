@@ -7,7 +7,7 @@ The content is still the real one. Only how often it is fetched changes.
 """
 from urllib.parse import urlsplit
 
-TRIES, SECONDS = 3, 10
+TRIES, SECONDS = 3, 8     # together below the 30 seconds that render_check waits for a page
 PACKING = ("content-encoding", "content-length", "transfer-encoding")
 
 
@@ -18,19 +18,19 @@ class Outside:
 
     def answer(self, route):
         url = route.request.url
-        if url not in self.files:
-            self.files[url] = self._fetch(route)
-        if self.files[url] is None:     # no answer in any try: the page sees a failed request, and the check names it
+        got = self.files.get(url) or self._fetch(route)
+        if got is None:     # no answer in any try: the page sees a failed request, and the check names it
             route.abort()
-        else:
-            route.fulfill(**self.files[url])
+            return
+        self.files[url] = got
+        route.fulfill(**got)
 
     def _fetch(self, route):
         for _ in range(TRIES):
             self.fetched += 1
             try:
                 got = route.fetch(timeout=SECONDS * 1000)
-                if got.status < 500:
+                if got.status < 500 and got.status != 429:
                     # The body is unpacked already, so the headers about its packing go.
                     headers = {k: v for k, v in got.headers.items() if k.lower() not in PACKING}
                     return {"status": got.status, "headers": headers, "body": got.body()}

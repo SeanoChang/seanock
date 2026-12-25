@@ -45,18 +45,20 @@ def test_a_file_is_fetched_once():
 
 
 def test_a_slow_or_broken_host_is_tried_again():
-    store, route = Outside(), Route("https://a/x", TimeoutError(), Got(503), Got())
+    store, route = Outside(), Route("https://a/x", TimeoutError(), Got(429), Got())
     store.answer(route)
     assert route.end["status"] == 200 and store.fetched == 3
 
 
-def test_a_host_that_never_answers_fails_the_request_and_does_not_hang():
+def test_a_host_that_never_answers_fails_the_request_before_the_page_gives_up():
+    """render_check waits 30 seconds for a page. A failure is not kept: the
+    next page asks again, since the host may be back."""
     store = Outside()
-    route, again = Route("https://a/x", *[TimeoutError()] * TRIES), Route("https://a/x")
+    route, later = Route("https://a/x", *[TimeoutError()] * TRIES), Route("https://a/x", Got())
     store.answer(route)
-    store.answer(again)
-    assert route.end == again.end == "aborted" and store.fetched == TRIES
-    assert max(route.timeouts) <= 10_000
+    assert route.end == "aborted" and sum(route.timeouts) <= 25_000
+    store.answer(later)
+    assert later.end["status"] == 200
 
 
 @pytest.mark.parametrize("url, outside", [("https://fonts.googleapis.com/css2", True), ("http://127.0.0.1:4000/a.html", False),
