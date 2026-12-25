@@ -92,9 +92,9 @@ workflow file.
   `config/claude/CLAUDE.md` a change to CI is tier 2, so a verifier and an
   adversary read the diff before the review line is written. The gate does
   not hold a pull request to that tier: it does not read which files
-  changed. To close it further: name `checks` as a required status
-  check in the branch protection of `dev` and `main` (a setting of the
-  owner), and let the gate ask for that check by name. A required name
+  changed. To close it further: name `checks` and `hooks and skills` as required
+  status checks in the branch protection of `dev` and `main` (a setting of the
+  owner), and let the gate ask for them by name. A required name
   stops a pull request that drops or renames the job. It does not stop one
   that keeps the name and weakens the steps; only the review does.
 - **A green result is for the base as it was when CI ran.** A

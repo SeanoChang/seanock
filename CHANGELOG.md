@@ -6,6 +6,20 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.35.0 (2026-12-25)
+
+Changed:
+
+- CI runs its tests in two jobs side by side: `checks` (the review checks and
+  `tests/`) and `hooks and skills` (the hooks and the three skill suites).
+  Every step is the same as before. Only the second job installs the browser,
+  because only its tests open pages.
+- A test holds that each test file is run by exactly one step, and that no
+  job or step can pass without running.
+
+Why: the one job took 21 minutes on a normal machine and has a limit of 25.
+On 2026-12-25 a slow machine passed the limit with every step green so far.
+
 ## 0.34.0 (2026-12-25)
 
 Changed:

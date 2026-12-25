@@ -17,6 +17,7 @@ The first pull request with this step shows it.
 Run: python3 -m pytest tests/test_ci_review_checks.py -q -p no:cacheprovider
 """
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -194,6 +195,39 @@ def test_the_checkout_fetches_the_base_branch():
     assert len(checkout) == 1
     assert checkout[0]["with"]["fetch-depth"] == 0, "a shallow checkout has no base to compare with"
     assert checkout[0]["with"]["persist-credentials"] is False
+
+
+NOT_IN_CI = (
+    "bench/",                 # seeds and hidden graders of the bench: tests/test_codex_bench.py runs what it needs
+    "config/claude/mods/",    # they need the Claude Code CLI (see the top of the workflow)
+)
+
+
+def test_every_test_file_is_run_by_exactly_one_step():
+    """The tests are split over two jobs. A folder that no job names would be lost without a word."""
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    commands = [line.split() for job in jobs.values() for step in job["steps"] for line in str(step.get("run", "")).splitlines()]
+    folders = [words[3] + "/" for words in commands if words[:3] == ["python3", "-m", "pytest"]]
+    scripts = [words[1] for words in commands if words[:1] == ["bash"]]
+    listed = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
+    tests = [f for f in listed if re.fullmatch(r"(test_.*\.py|test-.*\.sh)", Path(f).name) and not f.startswith(NOT_IN_CI)]
+    assert len(tests) > 40, "the search for test files found too few"
+    runs = {f: scripts.count(f) if f.endswith(".sh") else sum(map(f.startswith, folders)) for f in tests}
+    assert {f: times for f, times in runs.items() if times != 1} == {}
+
+
+def test_no_job_can_pass_without_its_steps():
+    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    for name, job in jobs.items():
+        assert not {"if", "needs", "continue-on-error", "permissions"} & set(job), name
+        assert job["timeout-minutes"] <= 25, name
+        for step in job["steps"]:
+            assert "continue-on-error" not in step, (name, step)
+            assert "if" not in step or "review_checks_ci.sh" in step["run"], (name, step)
+            if "uses" in step:
+                assert re.search(r"@[0-9a-f]{40}$", step["uses"]), (name, step["uses"])
+            if str(step.get("uses", "")).startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False, name
 
 
 def test_the_script_takes_no_value_from_a_workflow_expression():

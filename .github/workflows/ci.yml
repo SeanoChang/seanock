@@ -3,12 +3,16 @@
 #
 # The merge-gate hook (config/claude/hooks/merge-gate.py) reads the checks on
 # the head commit of a pull request. It lets a merge through only when every
-# check is green and at least one succeeded. The job below is that check. The
-# gate does not ask for it by name; see docs/known-limits.md.
+# check is green and at least one succeeded. The two jobs below are such
+# checks. The gate does not ask for them by name; see docs/known-limits.md.
+#
+# Why two jobs: in one job the tests took 21 minutes, and a slow machine
+# passed the limit of 25. Each test file is run by one step of one job, which
+# tests/test_ci_review_checks.py holds.
 #
 # Not run here:
 #   - the mod tests (config/claude/mods/*/tests), which need the Claude Code CLI;
-#   - the tests behind an environment switch. The job sets none of them, so
+#   - the tests behind an environment switch. No job sets one of them, so
 #     pytest reports these tests as skipped:
 #       DESIGN_GATE_LIVE    starts three live Claude sessions, which costs model calls;
 #       WORKER_CAST_SOURCE  needs a file that is not in the repo;
@@ -18,9 +22,9 @@
 #       REFERENCE_RULE_LIVE starts five live Claude sessions, for the same reason;
 #       UNATTENDED_LIVE     starts five live Claude sessions, for the same reason;
 #       CODEX_PROMPT        needs the Codex CLI.
-# The job runs on macOS only, the system this harness is for.
+# The jobs run on macOS only, the system this harness is for.
 #
-# On a pull request the job also runs the review checks (the floor guard and
+# On a pull request the job `checks` also runs the review checks (the floor guard and
 # the comment check) and prints their hits. See .github/scripts/review_checks_ci.sh.
 name: ci
 
@@ -29,7 +33,7 @@ on:
   push:
     branches: [dev, main]
 
-# The job only reads the repo. It gets no secret and no write token.
+# The jobs only read the repo. They get no secret and no write token.
 permissions:
   contents: read
 
@@ -71,11 +75,31 @@ jobs:
       - name: Install the test packages
         run: python3 -m pip install -r .github/ci-requirements.txt
 
-      - name: Install Chromium for the page tests
-        run: python3 -m playwright install chromium
-
       - name: Rules, skills and workers (tests/)
         run: python3 -m pytest tests -q -p no:cacheprovider
+
+  hooks-and-skills:
+    name: hooks and skills
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the test packages
+        run: python3 -m pip install -r .github/ci-requirements.txt
+
+      - name: Install Chromium for the page tests
+        run: python3 -m playwright install chromium
 
       - name: Hooks (pytest)
         run: python3 -m pytest config/claude/hooks/tests -q -p no:cacheprovider
