@@ -109,7 +109,11 @@ def test_compaction_is_left_to_claude_code():
 def test_auto_mode_keeps_the_defaults():
     """A list without "$defaults" replaces the trust list of Claude Code. A
     copy of that list then stays as it was on the day of the copy."""
-    for name, entries in settings().get("autoMode", {}).items():
+    auto = settings().get("autoMode", {})
+    assert "environment" in auto, "the template gives the trust list by name, so an added entry has its place"
+    for name in ("environment", "allow", "soft_deny", "hard_deny"):
+        entries = auto.get(name, ["$defaults"])
+        assert isinstance(entries, list), f"autoMode.{name} is not a list, and Claude Code ignores it"
         assert "$defaults" in entries, (
             f"autoMode.{name} replaces Claude Code's own list: put \"$defaults\" in it "
             "and add only your own entries"

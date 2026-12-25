@@ -3227,8 +3227,12 @@ Not tested:
   default names the repo that the session started in. To add a trusted host
   or service, put your entry after `"$defaults"`.
 - There is no compaction setting. Claude Code compacts the 1M models near
-  400K tokens on its own. `/autocompact 1m` changes that for one model, in
-  the live file only (see "Minor" below).
+  400K tokens on its own. `/autocompact 1m` changes that for one model. It
+  is saved in the live file, not in the template (see "Minor" below).
+- A session that starts in a folder with no git repo, such as `~/.claude`,
+  has no trusted repo in the default list. By that wording, auto mode may
+  stop a push to another repo that it let through before (not seen). Start the session in the repo, or
+  add the repo after `"$defaults"`.
 
 ### Minor, not fixed
 
