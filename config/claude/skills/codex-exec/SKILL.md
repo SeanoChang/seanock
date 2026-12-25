@@ -43,8 +43,10 @@ the role's instructions with the run and sets its model and effort.
   after a run that failed its check (see Verify). Run it at `low` for a batch of
   mechanical items. (On 2026-12-15, GPT-6.3 Astra passed every hidden test
   of four build tasks at `medium`, and of two at `low`: see Evidence.)
-- Effort levels: `low · medium · high · xhigh · max · ultra`. `xhigh` only
-  with a measured gain; never `max` or `ultra` unless the user asks.
+- Effort levels: `low · medium · high · xhigh · max · ultra · persistent`.
+  `xhigh` only with a measured gain; never `max` or `ultra` unless the user
+  asks. `persistent` has no use here: it did not clear the bar set for it on
+  a task with an open score, which left little room (see Evidence).
 - A Codex review never replaces the review for the tier. Claude's `verifier`
   and `adversary` write the lines the merge gate reads; the Codex roles are
   told not to. Each Codex finding goes through an Opus refuter before the
@@ -265,6 +267,27 @@ of changes that are not committed. Treat its output as extra findings from
 another model family: each goes through an Opus refuter before the user sees
 it.
 
+## Evidence (2026-12-25, `persistent` and an open score)
+
+The task `t9-schedule` of the repo's bench: plan 150 jobs on 5 machines in
+two seconds, the last one done as early as possible. Three runs per arm, the
+`builder` role on GPT-6.3 Astra, codex-cli 0.180.0. No plan can score more
+than 103.98.
+
+| Effort       | Score of each run        | Mean time | Mean plan credits |
+| ------------ | ------------------------ | --------- | ----------------- |
+| `medium`     | 103.17 · 103.19 · 103.48 | 793 s     | 77                |
+| `high`       | 103.34 · 103.50 · 103.56 | 1,404 s   | 173               |
+| `persistent` | 103.48 · 103.56 · 103.58 | 1,741 s   | 196               |
+
+- The rule set before the runs: `persistent` gets a use of its own only when
+  its worst run beats the best run of `high`. It does not.
+- All three `persistent` runs used almost the whole Budget of 30 minutes. The
+  runs at `high` took 19 to 28 minutes, and at `medium` 12 to 14.
+- `medium` reached almost the same score for less than half the credits of
+  `high`. So the builder stays at `medium`, also for a brief with a score.
+- Not shown: work of several hours, for which `persistent` is made.
+
 ## Evidence (2026-12-15, GPT-6.3 Astra)
 
 Runs through `codex-run` in the week GPT-6.3 Astra came out, one run per
@@ -396,7 +419,7 @@ defects, which passed its own tests.
   `~/.codex/sessions`, and to the record of its own thread, was refused.
 
 What this does not show: a task that some arm failed; a second run of any arm; work longer than
-20 minutes; the `persistent` effort; the adversary role on 6.3. Since 0.30.0
+20 minutes; the adversary role on 6.3. Since 0.30.0
 the tasks and the graders are in the repo, under `bench/codex/`.
 
 ## Evidence (2026-11-17, GPT-6.2)

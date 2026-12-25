@@ -6,6 +6,27 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.37.0 (2026-12-25)
+
+Added:
+
+- The bench task `t9-schedule`: plan jobs on machines, the last one done
+  early. It has an open score in place of full marks. `g9.py --limit` prints
+  the score that no plan can pass.
+- `grade.py` shows the score of a run.
+- The results of nine runs, three each at `medium`, `high` and `persistent`.
+
+Changed:
+
+- `codex-exec` names the effort `persistent` and says that it has no use
+  here. The builder stays at `medium`.
+
+Why: GPT-6.3 came with `persistent`, and the older tasks could not say
+whether it helps, because every effort got full marks on them. The rule was
+set before the runs: a use of its own only when its worst run beats the best
+run of `high`. It does not (103.48 against 103.56), for 13% more credits and
+24% more time.
+
 ## 0.36.0 (2026-12-25)
 
 Added:

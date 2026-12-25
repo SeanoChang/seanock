@@ -1,0 +1,15 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 1
+max_seconds = 3900
+idle_seconds = 900
+allow = ["schedule.py"]
+commit_message = "start"
+
+[grader]
+kind = "script"
+file = "t9-schedule/g9.py"
+answer = "t9-schedule/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "functools", "itertools", "collections", "heapq", "bisect", "math", "random", "time", "array", "operator"]
+# Ways around the list of imports, which the docstring gives. Names such as `open` are not here: a search has good uses for them.
+forbidden_names = ["eval", "exec", "__import__", "importlib", "subprocess", "__builtins__"]

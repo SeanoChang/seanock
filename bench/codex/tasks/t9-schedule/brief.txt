@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Implement `plan` in schedule.py so that it meets the contract in the module docstring and gives finish times that are as small as you can get them.
+Tier:     1
+Files:    may edit schedule.py · must not touch tests/
+Done:     the docstring contract holds, and you no longer find a change that makes the plans better; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  The result is scored later on hidden cases: 150 jobs, 5 machines, work times from 5 to 30, setup times from 1 to 99 drawn at random, 2.0 seconds for each case, one process, Python 3.12, no other package. The score of a case is a reference finish time divided by yours, so each percent counts, and it can go above 100. A plan that breaks the contract or comes late scores 0. Measure on cases that you make yourself; write scripts for that in a temp folder (mktemp -d), never in the repository. The allowed imports are in the docstring.
+Budget:   30 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output, and the finish times you measured), Not covered, Open.
