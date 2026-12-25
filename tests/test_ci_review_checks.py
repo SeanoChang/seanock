@@ -210,20 +210,28 @@ def test_every_test_file_is_run_by_exactly_one_step():
     folders = [words[3] + "/" for words in commands if words[:3] == ["python3", "-m", "pytest"]]
     scripts = [words[1] for words in commands if words[:1] == ["bash"]]
     listed = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
-    tests = [f for f in listed if re.fullmatch(r"(test_.*\.py|test-.*\.sh)", Path(f).name) and not f.startswith(NOT_IN_CI)]
+    tests = [f for f in listed if re.fullmatch(r"(test_.*|.*_test)\.py|test-.*\.sh", Path(f).name) and not f.startswith(NOT_IN_CI)]
     assert len(tests) > 40, "the search for test files found too few"
     runs = {f: scripts.count(f) if f.endswith(".sh") else sum(map(f.startswith, folders)) for f in tests}
     assert {f: times for f, times in runs.items() if times != 1} == {}
 
 
+# Each command line of the workflow has one of these forms. So an option that leaves tests out,
+# or a tail such as `|| true`, needs a change here.
+COMMANDS = re.compile(r"python3 -m pytest [\w./-]+ -q -p no:cacheprovider|bash [\w./-]+\.sh"
+                      r"|python3 -m pip install -r \.github/ci-requirements\.txt|python3 -m playwright install chromium")
+
+
 def test_no_job_can_pass_without_its_steps():
-    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    for name, job in jobs.items():
-        assert not {"if", "needs", "continue-on-error", "permissions"} & set(job), name
-        assert job["timeout-minutes"] <= 25, name
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow[True] == {"pull_request": None, "push": {"branches": ["dev", "main"]}}   # YAML reads the key `on` as true
+    assert set(workflow) == {"name", True, "permissions", "concurrency", "jobs"} and workflow["permissions"] == {"contents": "read"}
+    for name, job in workflow["jobs"].items():
+        assert set(job) == {"name", "runs-on", "timeout-minutes", "env", "steps"}, name
+        assert job["timeout-minutes"] <= 25 and job["env"] == {"PYTHONDONTWRITEBYTECODE": "1"}, name
         for step in job["steps"]:
-            assert "continue-on-error" not in step, (name, step)
-            assert "if" not in step or "review_checks_ci.sh" in step["run"], (name, step)
+            assert set(step) in ({"name", "run"}, {"name", "uses", "with"}) or "review_checks_ci.sh" in step["run"], (name, step)
+            assert all(COMMANDS.fullmatch(line) for line in step.get("run", "").splitlines()), (name, step["run"])
             if "uses" in step:
                 assert re.search(r"@[0-9a-f]{40}$", step["uses"]), (name, step["uses"])
             if str(step.get("uses", "")).startswith("actions/checkout@"):

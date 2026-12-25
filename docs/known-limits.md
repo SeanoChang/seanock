@@ -111,8 +111,8 @@ workflow file.
 Two wording points from the adversary's pass on the workflow (2026-11-11,
 at `d76ffa2`). Neither lets a bad merge through.
 
-- **"It gets no secret and no write token" (a comment in `ci.yml`) is too
-  short.** The job gets GitHub's automatic token, and both actions receive
+- **"They get no secret and no write token" (a comment in `ci.yml`) is too
+  short.** A job gets GitHub's automatic token, and both actions receive
   it. The log of run 43111198048 gives its rights as `Contents: read` and
   `Metadata: read`, and then the line `Cache mode: write`. So the token
   cannot write to the repo. No step of the workflow uses the Actions cache,

@@ -14,8 +14,9 @@ Changed:
   `tests/`) and `hooks and skills` (the hooks and the three skill suites).
   Every step is the same as before. Only the second job installs the browser,
   because only its tests open pages.
-- A test holds that each test file is run by exactly one step, and that no
-  job or step can pass without running.
+- A test holds that each test file is run by exactly one step, and that every
+  job, step and command line has one of a few plain forms. So a condition, a
+  `|| true` or an option that leaves tests out fails it.
 
 Why: the one job took 21 minutes on a normal machine and has a limit of 25.
 On 2026-12-25 a slow machine passed the limit with every step green so far.
