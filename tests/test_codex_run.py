@@ -277,10 +277,10 @@ def test_the_callers_model_and_effort_win_over_the_roles(box, effort_args):
 
 
 @pytest.mark.parametrize("field", ["model", "model_reasoning_effort"])
-@pytest.mark.parametrize("value", ["", "-c", "two\nlines", 3])
+@pytest.mark.parametrize("value", ["", "  ", "-c", "two\nlines", "\0", "\0-c", 3], ids=repr)
 def test_a_role_value_that_is_not_one_word_of_its_option_ends_with_2(box, field, value):
-    """An empty value would leave its option with no value, and the option
-    would take the next word. A value with a dash would be an option itself."""
+    """An empty value would leave its option bare, and Codex then ends with an
+    error about the option. A value with a dash would be an option itself."""
     done = box("--log", box.log, "--role", "builder", "--", "prompt", agents=agent_dir(box.tmp, **{field: value}))
     assert done.returncode == 2 and field in done.stderr
     assert box.args() is None, "codex was started"
@@ -1778,7 +1778,8 @@ def test_the_skill_ties_the_time_limit_to_the_budget_of_the_brief():
 
 def test_the_skill_gives_the_effort_through_its_flag():
     assert "--effort high" in GUIDE
-    assert "-c model_reasoning_effort" not in GUIDE.split("\n## Evidence")[0]
+    commands = [line for line in GUIDE.splitlines() if line.startswith("    -c ") or line.startswith("  -c ")]
+    assert not commands, "an example gives a setting in the form that Codex calls deprecated"
 
 
 # ── a Codex that no longer takes the role's settings ─────────────────────────

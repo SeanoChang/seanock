@@ -51,7 +51,8 @@
 #               sandbox and its folder, so the codex args of a round are
 #               only three options and the instruction: -o FILE (or
 #               --output-last-message), -m MODEL (or --model) and
-#               -c model_reasoning_effort=LEVEL, then the instruction as the
+#               --effort LEVEL (or, from before 0.34.0,
+#               -c model_reasoning_effort=LEVEL), then the instruction as the
 #               last word. Every other word is refused. A relative FILE is
 #               read from the caller's folder. The files are compared for
 #               this round alone, and --allow is read against them.
@@ -257,9 +258,10 @@ if not isinstance(text, str) or not text.strip():
     sys.exit(f"{path}: no developer_instructions")
 for key in ("model", "model_reasoning_effort"):
     # Each value is one word after its option. An empty one would leave the
-    # option to take the next word, and one with a dash would be an option.
+    # option bare, and one with a dash would be an option itself. isprintable
+    # also stops a line end and a NUL, which bash drops without a word.
     if key in agent and (not isinstance(agent[key], str) or not agent[key].strip()
-                         or agent[key].startswith("-") or "\n" in agent[key]):
+                         or agent[key].startswith("-") or not agent[key].isprintable()):
         sys.exit(f"{path}: {key} must be one line of text that starts with no dash")
 if "model" in agent and not has_model:
     print("-m"); print(agent["model"])

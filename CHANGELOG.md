@@ -22,8 +22,8 @@ Changed:
 Fixed:
 
 - `codex-run` refuses a role file whose model or effort is empty or starts
-  with a dash. An empty value left its option with no value, and the option
-  took the next word.
+  with a dash. An empty model left `-m` bare, and Codex ended with an error
+  that did not name the role file.
 
 Why: with one limit of 30 minutes, a task with a budget of an hour was
 stopped inside its budget. And the effort of a role must keep working on the

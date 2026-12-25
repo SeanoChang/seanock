@@ -241,7 +241,8 @@ Return:   Fill the reply: result, changes, evidence (each check command
     codex-cli 0.177.4).
   - The codex args of a round are only three options and the instruction:
     `-o <file>` (or `--output-last-message`), `-m <model>` (or `--model`)
-    and `--effort <level>`, then the instruction as the
+    and `--effort <level>` (an older command may still have
+    `-c model_reasoning_effort=<level>`), then the instruction as the
     last word, which must not start with a dash. `codex-run` refuses every other
     word: an option of Codex can name another thread (`--last`), start the
     session somewhere else, or lift the sandbox. The thread keeps its
