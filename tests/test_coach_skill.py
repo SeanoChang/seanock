@@ -720,11 +720,7 @@ real_run = subprocess.run
 
 def _real_git(run, folder, *args):
     """fixture.git with the real process call, for the tests that replace it."""
-    done = run(
-        ["git", "-c", "user.name=Student", "-c", "user.email=student@example.edu", *args],
-        cwd=folder, check=True, capture_output=True, text=True,
-    )
-    return done.stdout
+    return run([*fixture.GIT, *args], cwd=folder, check=True, capture_output=True, text=True).stdout
 
 
 def fake_claude(monkeypatch, events, touch=None, code=0):

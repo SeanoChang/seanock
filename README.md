@@ -148,6 +148,7 @@ and `correct`:
 | Skill                   | What it's for                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `premise-check`         | Traces each part of an idea to who asked for it, before any design or build                                    |
+| `finish-line`           | Writes the goal, the kind of check, the score, what must not change and the trap, before work starts           |
 | `shape`                 | A time-boxed system design session, from a rough idea to a design doc                                          |
 | `codex-exec`            | Hands checkable execution work to the Codex CLI, with a watchdog and a scope check                             |
 | `verify-current`        | Checks the current state of anything fast-moving (model ids, CLI flags, prices) before stating it             |

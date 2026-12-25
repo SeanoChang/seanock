@@ -26,7 +26,9 @@ import pytest
 GUARD = Path(__file__).resolve().parent.parent / "floor-guard.py"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
        "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false",
-       "-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
+       "-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false",
+       # The clean-up git starts in the background leaves a lock file for a moment, and one test compares the whole folder.
+       "-c", "maintenance.auto=false", "-c", "gc.auto=0"]
 
 SKIP = ["pytest.mark." + "skip", "pytest" + ".skip(", "unittest" + ".skip",
         "pytest.mark" + ".xfail", "it" + ".skip", "describe" + ".skip",

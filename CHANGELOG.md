@@ -6,6 +6,40 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.36.0 (2026-12-25)
+
+Added:
+
+- The skill `finish-line`: five lines before a piece of work starts. Goal,
+  Kind (`fixed`, `contract` or `judgment`), Score, Keep and Trap, the result
+  that would look done but be wrong. The line may get stricter at any time;
+  to loosen it, the report shows the old line, the new one and the reason.
+- `bench/finish-line/`: the jobs, the graders and the results of the trial
+  that decided about the rule. They work for another rule text too.
+
+Changed:
+
+- The rule `working.expectation`: before a build, show the finish line in
+  five lines and go on. It said "restate the outcome I expect and the check
+  that will prove it". Codex has the same rule with the meaning of the five
+  lines. Its model table lost its padding to make room.
+- A test holds the third try of the page-test store, and the note that a time
+  limit such as `5m` turns itself off is gone: 0.34.0 refuses it.
+
+Fixed:
+
+- A test of the floor guard failed at random in CI. After a commit, git
+  starts a clean-up of its own, which holds a lock file in `.git` for a
+  moment. The test compared the whole folder and took that file for one the
+  guard had touched. Four test files had this gap: floor guard, handoff, repo
+  doctor and coach. The clean-up is now off in their repos.
+
+Why: the check that an agent names for itself can be too weak, and nothing
+said what would look done but be wrong. In the trial the new rule gave a
+better result in 9 of 12 pairs, which is just the bar set before it, for 18%
+more output tokens. Three of the six jobs gained clearly. In the other three
+the difference is too small to matter.
+
 ## 0.35.0 (2026-12-25)
 
 Changed:

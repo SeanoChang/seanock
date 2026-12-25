@@ -12,12 +12,13 @@
 ## Working
 
 <!-- rule: working.expectation -->
-- Work toward my defined expectation. Before you build, restate the outcome I
-  expect and the check that will prove it. If I have not defined one, interview
-  me briefly, then build to it. When I describe a problem, ask, or think out
-  loud, give your assessment and stop; "fix", "build", "add" mean act.
+- Work toward my defined expectation. Before you build, show the finish line in
+  five lines (Goal, Kind, Score, Keep, Trap: skill `finish-line`) and go on.
+  If you cannot name the goal, interview me briefly. Questions and small edits
+  need none. When I describe a problem, ask, or think out loud, give your
+  assessment and stop; "fix", "build", "add" mean act.
 <!-- rule: working.expectation.why -->
-  Why restate first: a wrong reading then shows before the work, not after it.
+  Why show it first: a wrong reading then shows before the work, not after it.
 <!-- rule: working.checkpoints -->
 - Checkpoints: I say where I review, and a plan lists those points. The
   standing ones are the design gate, a release PR, and Safety. Once work has
