@@ -21,6 +21,10 @@ Fixed:
 - The price of a cold prompt cache in the status line, in the terminal and in
   the desktop mod: Opus 5.6 at $8 per million tokens (it showed $10), Fable
   5.2 at $16 ($20), and Haiku 5.5 at $0.20, or $1 above 100,000 tokens ($2).
+- The page tests of `visual-artifacts` fetch each outside file (a font, a
+  library) once for a run, with three tries, and then serve it from memory.
+  Each browser test fetched them again, and one slow answer failed the whole
+  CI run (twice on 2026-12-25).
 
 Why: sessions moved to Opus 5.6, and the rules, the settings and the prices
 still named the models before it.
