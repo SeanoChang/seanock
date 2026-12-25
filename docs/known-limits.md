@@ -3218,27 +3218,35 @@ Not tested:
   call, the `model` of the worker file, the variable, the lead's model
   (docs, `sub-agents`, "Choose a model", read on 2026-12-09). The variable
   is the default for an agent that names no model.
-- The entry for Fable 5.1 stays. It applies when a session runs that model.
+- The entries for Fable 5.1 and Opus 5.5 stay. Each applies when a session
+  runs that model.
 
 ### Minor, not fixed
 
 - The top-level `effortLevel` (`xhigh`) in the template has no effect on the
-  5.5 models and Fable 5.2: Claude Code ignores the key in the user settings
-  file for them. It still applies to an older model with no saved level.
+  5.5 models, Opus 5.6, Sonnet 5.6 and Fable 5.2: Claude Code ignores the key
+  in the user settings file for them. It still applies to an older model with no saved level.
 - The built-in Explore and Plan agents do not take
   `CLAUDE_CODE_SUBAGENT_MODEL`. They run on the lead's model unless the call
   passes `model`. The rule "Set `model` on every Agent call" covers them; no
   code does.
 - The live settings file is a rendered copy that Claude Code also writes to
-  (`/model`, `/effort`). On 2026-12-09 it saved `high` for Opus 5.5, and the
-  template and the model table say `medium`. `install.sh` stops on that
-  difference; `--force` puts the template's value back.
+  (`/model`, `/effort`). `install.sh` stops when a saved level differs from
+  the template; `--force` puts the template's value back. The template holds
+  `high` for Opus 5.6 by the user's choice of 2026-12-25 (Claude Code's own
+  default is `medium`), and `high` for Opus 5.5, which is what the live file
+  had saved.
 
 ### Not tested
 
 - What Claude Code does with these keys. `tests/test_settings_models.py`
   reads the template and the rules only. The order of the model sources and
   the ignored key are taken from the docs of v2.1.337, not from a session.
+
+- That the live status line shows the new prices. The tests run the price
+  block of the script and the price function of the mod, not a session. The
+  prices are those of Anthropic's pricing page on 2026-12-25; no code reads
+  the page, so a price change shows as a wrong estimate.
 
 ## Review checks (`config/claude/hooks/review-checks.py`, `.github/scripts/review_checks_ci.sh`, 2026-12-09)
 

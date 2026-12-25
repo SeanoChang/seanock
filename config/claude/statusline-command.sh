@@ -325,10 +325,14 @@ eval "$(printf '%s' "$input" | jq -r '
   @sh "cost_usd=\(.cost.total_cost_usd // "")"
 ')"
 
-# 1h-write price per MTok by model (2x base input), for the rebuild estimate
+# 1h-write price per MTok by model (2x base input), for the rebuild estimate.
+# Haiku 5.5 costs five times as much for a prompt above 100K tokens.
 case "$model_id" in
-  *fable*) wprice=20 ;; *opus-5-5*) wprice=8 ;; *opus*) wprice=10 ;;
-  *sonnet*) wprice=4 ;; *haiku*) wprice=2 ;; *) wprice=8 ;;
+  *fable-5-2*) wprice=16 ;; *fable*) wprice=20 ;;
+  *opus-5-[56]*) wprice=8 ;; *opus*) wprice=10 ;;
+  *sonnet*) wprice=4 ;;
+  *haiku-5-5*) [ "${pc_rebuild:-0}" -gt 100000 ] && wprice=1 || wprice=0.2 ;; *haiku*) wprice=2 ;;
+  *) wprice=8 ;;
 esac
 
 # seconds → 42m / 1h05m

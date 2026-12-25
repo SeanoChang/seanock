@@ -97,7 +97,7 @@
 
 ### Models
 
-<!-- adapts: models@563b2f02b8 -->
+<!-- adapts: models@9ee17271b0 -->
 | Model           | Use for                                                                                                         | Effort                                                |
 | --------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `gpt-6.3-astra` | everything: main thread, design, review, refuting, fresh checks, the `builder` agent, batches of mechanical items | `medium` to build, `high` to review, `low` for batches |

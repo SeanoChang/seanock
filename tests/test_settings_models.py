@@ -8,7 +8,8 @@ effort level for Fable 5.1 only until 2026-12-09. A model with no saved level
 runs at its own default (`medium` for the 5.5 models and Fable 5.2), not at the
 level in the table.
 
-What Claude Code does with these keys (docs read on 2026-12-09, v2.1.337):
+What Claude Code does with these keys (docs read on 2026-12-09, v2.1.337,
+and again on 2026-12-25):
 
 - `modelSettings.<id>.effortLevel` is the saved level of one model, by its
   full name. An entry for another version of the model does not apply.
@@ -41,7 +42,7 @@ RULES = ROOT / "config" / "claude" / "skills" / "delegate" / "SKILL.md"
 # A model that can be the lead of a session: its name in the table -> the name
 # under which Claude Code saves its effort level.
 LEADS = {
-    "Opus 5.5": "claude-opus-5-5",
+    "Opus 5.6": "claude-opus-5-6",
     "Fable 5.2": "claude-fable-5-2",
 }
 
@@ -56,7 +57,7 @@ def settings():
 def table_efforts():
     """Model name -> the first effort level of its row in the model table.
 
-    A row can name several levels ("`medium` build · `high` verify/review").
+    A row can name several levels ("`high` lead/review · `medium` builder").
     The first one is the level for the lead's own work."""
     efforts = {}
     for row in ROW.finditer(RULES.read_text(encoding="utf-8")):

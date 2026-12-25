@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { meter, until } from '../hooks/register'
+import { meter, until, writePrice } from '../hooks/register'
 
 const NOW = Date.parse('2026-10-06T12:00:00Z')
 const USAGE = {
@@ -38,6 +38,19 @@ describe('statusline-bridge', () => {
     expect(until('2026-10-06T12:20:00Z', nowS)).toBe('20m')
     expect(until('2026-10-06T11:00:00Z', nowS)).toBe('now')
     expect(until(undefined, nowS)).toBe('')
+  })
+
+  test('a cache write has the price of its model version', async () => {
+    expect(writePrice('claude-opus-5-6', 1)).toBe(8)
+    expect(writePrice('Opus 5.6', 1)).toBe(8)
+    expect(writePrice('claude-opus-5-5', 1)).toBe(8)
+    expect(writePrice('claude-opus-5', 1)).toBe(10)
+    expect(writePrice('claude-fable-5-2', 1)).toBe(16)
+    expect(writePrice('claude-fable-5-1', 1)).toBe(20)
+    expect(writePrice('claude-sonnet-5-6', 1)).toBe(4)
+    expect(writePrice('claude-haiku-5-5', 100_000)).toBe(0.2)
+    expect(writePrice('claude-haiku-5-5', 100_001)).toBe(1)
+    expect(writePrice('claude-haiku-4-5', 1)).toBe(2)
   })
 
   for (const surface of ['desktop', 'terminal'] as const) {
