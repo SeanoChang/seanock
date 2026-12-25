@@ -22,7 +22,7 @@ Changed:
 Fixed:
 
 - `codex-run` refuses an `--idle` or a `--max` that is not a whole number of
-  seconds. With `--max 30m` the run had no limit at all.
+  seconds. With `--max 30m` the run had no total limit.
 - `codex-run` refuses a role file whose model or effort is empty or starts
   with a dash. An empty model left `-m` bare, and Codex ended with an error
   that did not name the role file.

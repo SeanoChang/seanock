@@ -118,7 +118,7 @@ while [ $# -gt 0 ]; do
 done
 if [ -z "$log" ] || [ $# -eq 0 ]; then usage; fi
 # bash cannot compare a value such as 30m, and the watch loop would then run
-# with no limit. The digits are written out: a range can take more in some locales.
+# without that limit. The digits are written out: a range can take more in some locales.
 for limit in "--idle=$idle" "--max=$max"; do
   [[ "${limit#*=}" =~ ^[123456789][0123456789]{0,8}$ ]] || fail "${limit%%=*} needs a whole number of seconds above 0, not '$(shown "${limit#*=}")'"
 done

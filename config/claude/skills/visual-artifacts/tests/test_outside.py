@@ -44,10 +44,11 @@ def test_a_file_is_fetched_once():
     assert store.fetched == 2
 
 
-def test_a_slow_or_broken_host_is_tried_again():
-    store, route = Outside(), Route("https://a/x", Got(503), Got(429), Got())
+@pytest.mark.parametrize("first", [TimeoutError(), Got(503), Got(429)], ids=["timeout", "503", "429"])
+def test_a_slow_or_broken_host_is_tried_again(first):
+    store, route = Outside(), Route("https://a/x", first, Got())
     store.answer(route)
-    assert route.end["status"] == 200 and store.fetched == 3
+    assert route.end["status"] == 200 and store.fetched == 2
 
 
 def test_a_host_that_never_answers_fails_the_request_before_the_page_gives_up():
