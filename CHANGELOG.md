@@ -6,6 +6,29 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.32.0 (2026-12-25)
+
+Changed:
+
+- The model table (`delegate`) names Opus 5.6 and Sonnet 5.6. The lead runs
+  Opus 5.6 at `high`; the `builder` worker stays at `medium`.
+- The settings template saves `high` for Opus 5.6. Claude Code saves a level
+  for each model version, so the entry for 5.5 did nothing for 5.6. The entry
+  for 5.5 goes from `medium` to `high`, the level that the live file had.
+
+Fixed:
+
+- The price of a cold prompt cache in the status line, in the terminal and in
+  the desktop mod: Opus 5.6 at $8 per million tokens (it showed $10), Fable
+  5.2 at $16 ($20), and Haiku 5.5 at $0.20, or $1 above 100,000 tokens ($2).
+- The page tests of `visual-artifacts` fetch each outside file (a font, a
+  library) once for a run, with three tries, and then serve it from memory.
+  Each browser test fetched them again, and one slow answer failed the whole
+  CI run (twice on 2026-12-25).
+
+Why: sessions moved to Opus 5.6, and the rules, the settings and the prices
+still named the models before it.
+
 ## 0.31.0 (2026-12-23)
 
 Added:

@@ -75,15 +75,15 @@ description: Sean's rules for handing work to another agent or to Codex. They sa
   them in the background and wait for the notification; never poll either.
 
 <!-- rule: models -->
-Ranking for now: Opus 5.5 > GPT-6.3 Astra ≥ Sonnet 5.5.
+Ranking for now: Opus 5.6 > GPT-6.3 Astra ≥ Sonnet 5.6.
 
 | Model                     | Use for                                                                                                                                         | Effort                                                         |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| **Opus 5.5**              | default: writing code, reviewing, design calls, refuting                                                                                        | `medium` build · `high` verify/review · `xhigh` extremely hard |
+| **Opus 5.6**              | default: writing code, reviewing, design calls, refuting                                                                                        | `high` lead/review · `medium` builder · `xhigh` extremely hard |
 | **GPT-6.3 Astra** (Codex) | checkable execution: multi-file edits, test/lint fixes, migrations, ops scaffolding, frontend builds; a second-opinion review or adversary pass | `medium` build · `high` review · `low` batches                 |
-| **Sonnet 5.5**            | scoped exploration, small edits, tests, first-pass review, volume work that needs some judgment                                                 | `low`–`medium`                                                 |
+| **Sonnet 5.6**            | scoped exploration, small edits, tests, first-pass review, volume work that needs some judgment                                                 | `low`–`medium`                                                 |
 | **Haiku 5.5**             | bulk: extract, classify, summarize. Haiku never reviews findings                                                                                | `low`                                                          |
-| **Fable 5.2**             | rarely: only after Opus 5.5 `xhigh` has fallen short                                                                                            | `high`                                                         |
+| **Fable 5.2**             | rarely: only after Opus 5.6 `xhigh` has fallen short                                                                                            | `high`                                                         |
 
 - Don't use `max` unless I ask. Effort catches edge cases; it does not fix a
   wrong approach.
