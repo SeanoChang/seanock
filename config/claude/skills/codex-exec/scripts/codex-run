@@ -51,7 +51,8 @@
 #               sandbox and its folder, so the codex args of a round are
 #               only three options and the instruction: -o FILE (or
 #               --output-last-message), -m MODEL (or --model) and
-#               -c model_reasoning_effort=LEVEL, then the instruction as the
+#               --effort LEVEL (or, from before 0.34.0,
+#               -c model_reasoning_effort=LEVEL), then the instruction as the
 #               last word. Every other word is refused. A relative FILE is
 #               read from the caller's folder. The files are compared for
 #               this round alone, and --allow is read against them.
@@ -116,6 +117,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ -z "$log" ] || [ $# -eq 0 ]; then usage; fi
+# bash cannot compare a value such as 30m, and the watch loop would then run
+# without that limit. The digits are written out: a range can take more in some locales.
+for limit in "--idle=$idle" "--max=$max"; do
+  [[ "${limit#*=}" =~ ^[123456789][0123456789]{0,8}$ ]] || fail "${limit%%=*} needs a whole number of seconds above 0, not '$(shown "${limit#*=}")'"
+done
 # This script makes its log (see "The log" below). What is at the path now
 # must be nothing, or a plain file, which is replaced. The look here only
 # comes early, before a worktree is made, and it gives the refusal its code
@@ -151,11 +157,11 @@ if [ -n "$resume" ]; then
   # (--last), start the session somewhere else (--worktree, --cloud,
   # --remote) or lift the sandbox, and this script does not know every
   # option of every Codex. So it does not look for the bad ones: it takes the
-  # three options below (two of them under a long name as well), each as two
-  # words, then the instruction as the last word.
+  # three options below (the output file, the model and the effort, each in
+  # two spellings), each as two words, then the instruction as the last word.
   # An instruction that starts with a dash would be read by Codex as an
   # option, and a lone dash as "read it from stdin".
-  round="with --resume the codex args are only: -o FILE (or --output-last-message), -m MODEL (or --model), -c model_reasoning_effort=LEVEL, then the instruction as the last word, which must not start with a dash"
+  round="with --resume the codex args are only: -o FILE (or --output-last-message), -m MODEL (or --model), --effort LEVEL (or -c model_reasoning_effort=LEVEL), then the instruction as the last word, which must not start with a dash"
   az='[abcdefghijklmnopqrstuvwxyz]'
   args=("$@")
   n=${#args[@]} i=0
@@ -171,6 +177,8 @@ if [ -n "$resume" ]; then
         # itself, outside its sandbox. A relative name is the caller's: it is
         # read from the caller's folder, as it is on a first run.
         case "$value" in /*) ;; *) args[$((i + 1))]="$PWD/$value" ;; esac ;;
+      --effort)
+        [[ "$value" =~ ^$az+$ ]] || fail "$round. Not a level: '$(shown "$value")'" ;;
       -c)
         [[ "$value" =~ ^model_reasoning_effort=(\"$az+\"|$az+)$ ]] || fail "$round. Not taken: -c '$(shown "$value")'" ;;
       *) fail "$round. Not taken: '$(shown "${args[$i]}")'" ;;
@@ -219,6 +227,7 @@ has_model=0 has_effort=0 has_cd=0
 for arg in "$@"; do
   case "$arg" in
     -m*|--model|--model=*)       has_model=1 ;;   # -m takes a value, so -mX and -m=X are the model too
+    --effort|--effort=*)         has_effort=1 ;;
     *model_reasoning_effort*)    has_effort=1 ;;
   esac
   case "$arg" in
@@ -253,12 +262,16 @@ text = agent.get("developer_instructions")
 if not isinstance(text, str) or not text.strip():
     sys.exit(f"{path}: no developer_instructions")
 for key in ("model", "model_reasoning_effort"):
-    if key in agent and (not isinstance(agent[key], str) or "\n" in agent[key]):
-        sys.exit(f"{path}: {key} must be one line of text")
+    # Each value is one word after its option. An empty one would leave the
+    # option bare, and one with a dash would be an option itself. isprintable
+    # also stops a line end and a NUL, which bash drops without a word.
+    if key in agent and (not isinstance(agent[key], str) or not agent[key].strip()
+                         or agent[key].startswith("-") or not agent[key].isprintable()):
+        sys.exit(f"{path}: {key} must be one line of text that starts with no dash")
 if "model" in agent and not has_model:
     print("-m"); print(agent["model"])
 if "model_reasoning_effort" in agent and not has_effort:
-    print("-c"); print("model_reasoning_effort=" + json.dumps(agent["model_reasoning_effort"]))
+    print("--effort"); print(agent["model_reasoning_effort"])
 print("-c"); print("developer_instructions=" + json.dumps(text.strip("\n"), ensure_ascii=False))
 PY
   ) || fail "cannot read the agent file $file"
@@ -637,7 +650,7 @@ PY
 thread_id="${thread_seen#* }"
 [ -z "$thread_id" ] || echo "codex-run: thread $thread_id" >&2
 if [ -n "$role" ] && [ "${thread_seen%% *}" = "0" ] && [ "$code" -ne 0 ] && [ "$code" -ne 124 ] && [ "$code" -ne 127 ]; then
-  echo "codex-run: Codex ended before a thread started. See the end of $log. This script gives Codex the role's effort and instructions as -c values, a form Codex calls deprecated: if the log names -c or a config key, see 'the role's settings go to Codex as -c values' in docs/known-limits.md of the harness." >&2
+  echo "codex-run: Codex ended before a thread started. See the end of $log. This script gives Codex the role's effort as --effort, which an older Codex does not know, and its instructions as a -c value, a form Codex calls deprecated: if the log names one of them, see 'How the role's settings go to Codex' in docs/known-limits.md of the harness." >&2
 fi
 
 if [ -n "$worktree" ]; then

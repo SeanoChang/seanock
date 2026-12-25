@@ -113,7 +113,7 @@ git -C "$src" -c user.name=bench -c user.email=bench@localhost -c core.hooksPath
 
 cmd=("$runner" --log "$out/$id.jsonl" --idle "$idle" --max "$max" --role "$role"
      --worktree "$out/wt/$id" --repo "$src" ${allow[@]+"${allow[@]}"} --
-     -c "model_reasoning_effort=\"$effort\"" -s workspace-write --ephemeral
+     --effort "$effort" -s workspace-write --ephemeral
      -o "$out/$id.md" ${extra[@]+"${extra[@]}"} "$(cat "$taskdir/brief.txt")")
 
 if [ "$dry" -eq 1 ]; then
