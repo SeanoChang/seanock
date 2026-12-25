@@ -218,7 +218,7 @@ def test_dry_run_prints_the_command_and_starts_nothing(tmp_path):
         str(runner), "--log", f"{o}/t8-expr-a63h.jsonl", "--idle", str(s["idle_seconds"]),
         "--max", str(s["max_seconds"]), "--role", "builder", "--worktree", f"{o}/wt/t8-expr-a63h",
         "--repo", f"{o}/src/t8-expr-a63h", "--allow", "pyexpr.py", "--",
-        "-c", 'model_reasoning_effort="high"', "-s", "workspace-write", "--ephemeral",
+        "--effort", "high", "-s", "workspace-write", "--ephemeral",
         "-o", f"{o}/t8-expr-a63h.md", "--json", brief,
     ]
     assert "-m" not in argv and "--model" not in argv

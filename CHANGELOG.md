@@ -6,6 +6,29 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.34.0 (2026-12-25)
+
+Changed:
+
+- `codex-run` gives Codex the effort of a role as `--effort`, a flag of the
+  Codex CLI, in place of a `-c` value, a form Codex calls deprecated. A caller
+  can pass `--effort` too, on a first run and in a fix round. The old form
+  still works.
+- `codex-exec`: the time limit of a run follows its brief. `--max` is twice
+  the Budget plus five minutes. Codex is told to stop itself at twice the
+  budget, so the watchdog acts only when that fails.
+- `bench/codex/run.sh` passes the effort as `--effort`.
+
+Fixed:
+
+- `codex-run` refuses a role file whose model or effort is empty or starts
+  with a dash. An empty value left its option with no value, and the option
+  took the next word.
+
+Why: with one limit of 30 minutes, a task with a budget of an hour was
+stopped inside its budget. And the effort of a role must keep working on the
+day Codex drops the old form.
+
 ## 0.33.0 (2026-12-25)
 
 Changed:

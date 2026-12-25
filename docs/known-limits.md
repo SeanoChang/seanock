@@ -3929,7 +3929,7 @@ thread.
   script takes the 36 characters of an id and nothing else.
 - **A round takes three options and the instruction.** `-o` (or
   `--output-last-message`) with a file, `-m` (or `--model`) with a model,
-  and `-c model_reasoning_effort=<level>`, then the instruction as the last
+  and `--effort <level>`, then the instruction as the last
   word.
   Every other word ends with 2, also a spelling that Codex itself would
   take (`--model=x`, `-oout.md`), an image, and an instruction that starts
@@ -3951,14 +3951,21 @@ thread.
 - **The builder example of the skill has no `--ephemeral` now.** A fix round
   needs the thread on disk. Each such run leaves one session record under
   `~/.codex/sessions`, and Codex's own lists show it.
-- **The role's settings go to Codex as -c values.** Codex has called `-c`
-  deprecated since 0.175 and still takes the two keys of this script
-  (`model_reasoning_effort`, `developer_instructions`). The other way is a
-  profile, a file `~/.codex/<role>.config.toml` for each role, which needs a
-  change to the installer. The user chose on 2026-12-15 to leave it. Two
-  things show the day Codex refuses a key: the script prints where to look
-  when a run with a role ends before its thread starts, and
+- **How the role's settings go to Codex.** Since 0.34.0 the effort goes as
+  `--effort`, seen on codex-cli 0.180.0. A Codex that does not know the flag
+  ends the run at once. The instructions still go as a `-c` value
+  (`developer_instructions`), a form Codex has called deprecated since 0.175:
+  no flag for them was found. The other way for those is a profile, a file
+  `~/.codex/<role>.config.toml` for each role, which needs a change to the
+  installer. The user chose on 2026-12-15 to leave it. Two things show the
+  day Codex refuses one: the script prints where to look when a run with a
+  role ends before its thread starts, and
   `test_live_a_role_a_reply_and_a_resumed_round` fails.
+- **A caller can still give the effort as `-c model_reasoning_effort=`**, on
+  a first run and in a round. Commands that were saved before 0.34.0 use it.
+- **The script does not check `--max` against the brief.** The skill says how
+  to work it out: twice the budget plus five minutes. A call with no `--max`
+  still gets 1,800 seconds.
 
 ### Pre-existing, not fixed
 

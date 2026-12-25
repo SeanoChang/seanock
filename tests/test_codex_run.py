@@ -40,6 +40,7 @@ import fnmatch
 import json
 import os
 import random
+import re
 import shlex
 import shutil
 import subprocess
@@ -260,16 +261,29 @@ def test_a_role_gives_the_model_the_effort_and_the_instructions(box):
     args = box.args()
     assert args[:2] == ["exec", "--json"] and args[-3:] == ["-s", "workspace-write", "prompt"]
     assert args[args.index("-m") + 1] == "role-model"
-    assert config_values(args) == {"model_reasoning_effort": "low", "developer_instructions": TRICKY}
+    assert args[args.index("--effort") + 1] == "low"
+    assert config_values(args) == {"developer_instructions": TRICKY}
 
 
-def test_the_callers_model_and_effort_win_over_the_roles(box):
-    box("--log", box.log, "--role", "builder", "--", "-m", "mine", "-c", 'model_reasoning_effort="high"', "prompt",
-        agents=agent_dir(box.tmp))
+@pytest.mark.parametrize("effort_args", [["--effort", "high"], ["--effort=high"], ["-c", 'model_reasoning_effort="high"']], ids=" ".join)
+def test_the_callers_model_and_effort_win_over_the_roles(box, effort_args):
+    """The old form of the effort (-c) still works for a caller."""
+    box("--log", box.log, "--role", "builder", "--", "-m", "mine", *effort_args, "prompt", agents=agent_dir(box.tmp))
     args = box.args()
     assert args.count("-m") == 1 and args[args.index("-m") + 1] == "mine"
-    assert sum("model_reasoning_effort" in arg for arg in args) == 1, "the effort was sent twice"
-    assert config_values(args) == {"model_reasoning_effort": "high", "developer_instructions": TRICKY}
+    assert args[-len(effort_args) - 1:] == [*effort_args, "prompt"]
+    assert sum(arg.startswith("--effort") or "model_reasoning_effort" in arg for arg in args) == 1, "the effort was sent twice"
+    assert config_values(args)["developer_instructions"] == TRICKY
+
+
+@pytest.mark.parametrize("field", ["model", "model_reasoning_effort"])
+@pytest.mark.parametrize("value", ["", "-c", "two\nlines", 3])
+def test_a_role_value_that_is_not_one_word_of_its_option_ends_with_2(box, field, value):
+    """An empty value would leave its option with no value, and the option
+    would take the next word. A value with a dash would be an option itself."""
+    done = box("--log", box.log, "--role", "builder", "--", "prompt", agents=agent_dir(box.tmp, **{field: value}))
+    assert done.returncode == 2 and field in done.stderr
+    assert box.args() is None, "codex was started"
 
 
 @pytest.mark.parametrize("model_args", [["-m", "mine"], ["-mmine"], ["-m=mine"], ["--model", "mine"], ["--model=mine"]],
@@ -313,9 +327,9 @@ def test_each_agent_file_in_the_repo_reaches_codex_whole(box, role):
     args = box.args()
     assert args[args.index("-m") + 1] == agent["model"]
     assert config_values(args) == {
-        "model_reasoning_effort": agent["model_reasoning_effort"],
         "developer_instructions": agent["developer_instructions"].strip("\n"),
     }
+    assert args[args.index("--effort") + 1] == agent["model_reasoning_effort"]
 
 
 # ── --worktree and --allow ───────────────────────────────────────────────────
@@ -960,7 +974,8 @@ def test_a_resumed_run_takes_the_role_again(box, lead):
     args = box.args()
     assert args[:3] == ["exec", "resume", "--json"] and args[-2:] == [THREAD, "the fix"]
     assert args[args.index("-m") + 1] == "role-model"
-    assert config_values(args) == {"model_reasoning_effort": "low", "developer_instructions": TRICKY}
+    assert args[args.index("--effort") + 1] == "low"
+    assert config_values(args) == {"developer_instructions": TRICKY}
 
 
 def test_a_killed_resumed_run_still_has_its_files_checked(box, lead):
@@ -1511,7 +1526,7 @@ def test_an_id_of_another_form_is_refused_even_when_a_record_has_it(box, lead):
 
 def test_a_resumed_round_takes_a_model_an_effort_an_output_file_and_the_instruction(box, lead):
     wt = first_run(box, lead)
-    codex_args = ["-m", "some-model", "-c", 'model_reasoning_effort="high"', "-o", "out.json", "--output-last-message", "o2.md",
+    codex_args = ["-m", "some-model", "--effort", "high", "-o", "out.json", "--output-last-message", "o2.md",
                   "--model", "m2", "-c", "model_reasoning_effort=low", "fix it\n--last is only a word here"]
     done = resume(box, wt, codex_args=codex_args)
     assert done.returncode == 0, done.stderr
@@ -1543,6 +1558,12 @@ NOT_FOR_A_ROUND = [
     ["--dangerously-bypass-hook-trust", "the fix"],
     ["-c", 'sandbox_mode="danger-full-access"', "the fix"],
     ["-c", 'model_reasoning_effort="high"\nsandbox_mode="danger-full-access"', "the fix"],
+    ["--effort", "HIGH", "the fix"],
+    ["--effort", "high\n--last", "the fix"],
+    ["--effort", "--last", "the fix"],
+    ["--effort", "", "the fix"],
+    ["--effort=high", "the fix"],
+    ["--effort", "the fix"],                    # no value
     ["-c", "developer_instructions=mine", "the fix"],
     ["--worktree", "the fix"],                  # Codex's own: a new managed worktree
     ["--add-dir", "/", "the fix"],
@@ -1577,7 +1598,7 @@ def test_a_resumed_round_takes_no_other_codex_argument(box, lead, codex_args):
     """An option of Codex can name another thread (--last), start a session
     somewhere else (--worktree, --cloud, --remote) or lift the sandbox. This
     script does not know every option of every Codex, so it does not list
-    the bad ones: it takes four it knows, and refuses the rest."""
+    the bad ones: it takes those it knows, and refuses the rest."""
     wt = first_run(box, lead)
     done = resume(box, wt, codex_args=codex_args)
     assert done.returncode == 2, done.stderr
@@ -1598,6 +1619,9 @@ def round_args_ok(args):
             return False
         if word in ("-o", "--output-last-message", "-m", "--model"):
             if value == "" or value.startswith("-"):
+                return False
+        elif word == "--effort":
+            if not value or not all("a" <= ch <= "z" for ch in value):
                 return False
         elif word == "-c":
             name, _, effort = value.partition("=")
@@ -1621,7 +1645,7 @@ def round_args_passed_on(args, here):
 def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time(box, lead):
     wt = first_run(box, lead)
     here = str(box.tmp.resolve())
-    words = ["-o", "--output-last-message", "-m", "--model", "-c", "out.md", "gpt-x", 'model_reasoning_effort="high"',
+    words = ["-o", "--output-last-message", "-m", "--model", "-c", "--effort", "high", "HIGH", "out.md", "gpt-x", 'model_reasoning_effort="high"',
              "model_reasoning_effort=low", "model_reasoning_effort=", 'model_reasoning_effort="HIGH"', 'model_reasoning_effort="a b"',
              'model_reasoning_effort="high', 'sandbox_mode="x"', "--last", "--all", "-s", "-C", "--", "-", "", "the fix", "fix\n--last",
              "-oout.md", "--model=x", "x=y"]
@@ -1633,7 +1657,8 @@ def test_random_argument_lists_of_a_round_against_the_rule_written_a_second_time
             args = []
             for _ in range(rng.randint(0, 3)):
                 args += rng.choice([["-o", "out.md"], ["-o", "/x/out.md"], ["--output-last-message", "o.md"], ["-m", "gpt-x"], ["--model", "m"],
-                                    ["-c", 'model_reasoning_effort="high"'], ["-c", "model_reasoning_effort=low"]])
+                                    ["-c", 'model_reasoning_effort="high"'], ["-c", "model_reasoning_effort=low"],
+                                    ["--effort", "high"], ["--effort", "persistent"]])
             args.append(rng.choice(["the fix", "fix\n--last", "a -o b"]))
             if rng.random() < 0.4:
                 args[rng.randrange(len(args))] = rng.choice(words)
@@ -1682,6 +1707,7 @@ def test_a_text_that_is_no_thread_id_is_not_printed_as_one(box, says):
 # ── --reply ──────────────────────────────────────────────────────────────────
 
 SKILL = RUN.parent.parent
+GUIDE = (SKILL / "SKILL.md").read_text(encoding="utf-8")
 SCHEMAS = {"builder": SKILL / "reply.schema.json", "review": SKILL / "findings.schema.json"}
 
 
@@ -1740,13 +1766,28 @@ def test_a_schema_is_one_that_codex_takes(kind):
         assert set(finding) == {"severity", "file", "line", "summary", "failure_scenario"}
 
 
+# ── what the skill tells the lead ────────────────────────────────────────────
+
+def test_the_skill_ties_the_time_limit_to_the_budget_of_the_brief():
+    """The builder stops itself at twice its budget. With one fixed limit a
+    long task was killed inside its budget, and a short one ran on."""
+    limits = re.findall(r"--max (\S+)", GUIDE)
+    assert limits and set(limits) == {"<limit>"}, limits
+    assert "`<limit>` is twice the Budget of the brief plus five minutes, in seconds" in " ".join(GUIDE.split())
+
+
+def test_the_skill_gives_the_effort_through_its_flag():
+    assert "--effort high" in GUIDE
+    assert "-c model_reasoning_effort" not in GUIDE.split("\n## Evidence")[0]
+
+
 # ── a Codex that no longer takes the role's settings ─────────────────────────
 
 def test_a_run_that_ends_before_its_thread_starts_points_at_the_role_settings(box):
-    """The role's effort and instructions go to Codex as -c values, a form it
-    calls deprecated (0.175 and later). The day it refuses one, the run ends
-    at once with Codex's own message in the log. The lead is told where to
-    look."""
+    """The role's instructions go to Codex as a -c value, a form it calls
+    deprecated (0.175 and later), and the effort as --effort, which an older
+    Codex does not know. The day it refuses one, the run ends at once with
+    Codex's own message in the log. The lead is told where to look."""
     done = box("--log", box.log, "--role", "builder", "--", "prompt", do="exit:2", agents=agent_dir(box.tmp),
                env={"FAKE_CODEX_SAYS": "error: unexpected argument"})
     assert done.returncode == 2 and "-c" in done.stderr and "known-limits" in done.stderr
@@ -1764,7 +1805,8 @@ LIVE = pytest.mark.skipif(os.environ.get("CODEX_LIVE") != "1" or shutil.which("c
 
 @LIVE
 def test_live_a_role_a_reply_and_a_resumed_round(tmp_path, lead):
-    """The real Codex takes the role's settings as -c values, answers in the
+    """The real Codex takes the role's settings, records the effort of each
+    round (seen in its session record), answers in the
     schema, and a second round goes to the same thread in the same worktree
     with its files checked. Run it after each Codex update."""
     wt, log, out = tmp_path / "wt", tmp_path / "log.jsonl", tmp_path / "out.json"
@@ -1774,7 +1816,7 @@ def test_live_a_role_a_reply_and_a_resumed_round(tmp_path, lead):
              "Do not:   Make reasonable assumptions; do not ask questions.\nReturn:   the fields of the schema.")
     first = subprocess.run([str(RUN), "--log", str(log), "--idle", "200", "--max", "400", "--role", "builder", "--reply", "builder",
                             "--worktree", str(wt), "--repo", str(lead), "--allow", "src/*", "--",
-                            "-c", 'model_reasoning_effort="low"', "-s", "workspace-write", "-o", str(out), brief],
+                            "--effort", "low", "-s", "workspace-write", "-o", str(out), brief],
                            capture_output=True, text=True, env=env, timeout=600)
     assert first.returncode == 0, first.stderr
     assert json.loads(out.read_text())["result"] in ("done", "partial", "blocked")
@@ -1789,3 +1831,10 @@ def test_live_a_role_a_reply_and_a_resumed_round(tmp_path, lead):
     assert (wt / "src" / "a.py").read_text().splitlines() == ["a = 1", "b = 2", "c = 3"]
     assert outside(second) == ["NOTES.txt"] and "2 file(s) changed" in second.stderr
     assert json.loads(out.read_text())["result"] in ("done", "partial", "blocked")
+    # The first round had the caller's effort, the second the role's.
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    record = next((home / "sessions").rglob(f"rollout-*{thread}.jsonl"))
+    turns = [json.loads(line)["payload"] for line in record.read_text().splitlines() if '"turn_context"' in line]
+    efforts = [t["effort"] for t in turns if "effort" in t]
+    role = tomllib.loads((AGENTS / "builder.toml").read_text(encoding="utf-8"))["model_reasoning_effort"]
+    assert efforts and efforts[0] == "low" and efforts[-1] == role, efforts

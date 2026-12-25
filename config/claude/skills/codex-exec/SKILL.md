@@ -38,9 +38,8 @@ the role's instructions with the run and sets its model and effort.
 | `adversary` | a second attack on tier 2 work that Claude's adversary held    | `gpt-6.3-astra`, `high`   | a new worktree at that commit |
 
 - Every role runs on GPT-6.3 Astra. No work goes to another Codex model.
-- To change the effort for one run, pass
-  `-c model_reasoning_effort='"high"'` in the codex args: it wins over the
-  role's. Run the builder at `high` for tier 2 work, and for the fix round
+- To change the effort for one run, pass `--effort high` in the codex args:
+  it wins over the role's. Run the builder at `high` for tier 2 work, and for the fix round
   after a run that failed its check (see Verify). Run it at `low` for a batch of
   mechanical items. (On 2026-12-15, GPT-6.3 Astra passed every hidden test
   of four build tasks at `medium`, and of two at `low`: see Evidence.)
@@ -59,7 +58,7 @@ native: the harness tracks them, so they need no watchdog.)
 
 ```bash
 ~/.claude/skills/codex-exec/scripts/codex-run \
-  --log <scratchpad>/codex-<task>.jsonl --idle 300 --max 1800 \
+  --log <scratchpad>/codex-<task>.jsonl --idle 300 --max <limit> \
   --role builder --reply builder \
   --worktree <scratchpad>/wt-<task> --repo <repo> \
   --allow 'src/billing/*' --allow 'tests/test_billing.py' -- \
@@ -67,6 +66,10 @@ native: the harness tracks them, so they need no watchdog.)
   -o <scratchpad>/codex-<task>.json "<brief>"
 ```
 
+- `<limit>` is twice the Budget of the brief plus five minutes, in seconds: a
+  budget of 15 minutes gives 2100. Codex is told to stop itself at twice the
+  budget, so the watchdog acts only when that fails. A fix round has a budget
+  of its own.
 - `--reply builder` makes the answer a JSON object with the five parts of a
   builder's report: `result` (`done`, `partial` or `blocked`), `changes`,
   `evidence` (each check command and its output), `not_covered` and `open`.
@@ -217,11 +220,11 @@ Return:   Fill the reply: result, changes, evidence (each check command
 
   ```bash
   ~/.claude/skills/codex-exec/scripts/codex-run \
-    --log <scratchpad>/codex-<task>-2.jsonl --idle 300 --max 1800 \
+    --log <scratchpad>/codex-<task>-2.jsonl --idle 300 --max <limit> \
     --role builder --reply builder \
     --resume <thread id> --worktree <scratchpad>/wt-<task> \
     --allow 'src/billing/*' --allow 'tests/test_billing.py' -- \
-    -c model_reasoning_effort='"high"' \
+    --effort high \
     -o <scratchpad>/codex-<task>-2.json "<the check output that failed, and what must hold>"
   ```
 
@@ -238,7 +241,7 @@ Return:   Fill the reply: result, changes, evidence (each check command
     codex-cli 0.177.4).
   - The codex args of a round are only three options and the instruction:
     `-o <file>` (or `--output-last-message`), `-m <model>` (or `--model`)
-    and `-c model_reasoning_effort=<level>`, then the instruction as the
+    and `--effort <level>`, then the instruction as the
     last word, which must not start with a dash. `codex-run` refuses every other
     word: an option of Codex can name another thread (`--last`), start the
     session somewhere else, or lift the sandbox. The thread keeps its
