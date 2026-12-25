@@ -3220,6 +3220,13 @@ Not tested:
   is the default for an agent that names no model.
 - The entries for Fable 5.1 and Opus 5.5 stay. Each applies when a session
   runs that model.
+- `autoMode.environment` is `"$defaults"` and nothing else. Until 0.33.0 the
+  template held a copy of the default list from an older version. Its
+  "Trusted repo" line said that no local checkout is trusted, and the default
+  trusts the repo that the session started in. To add a trusted host or
+  service, put your entry after `"$defaults"`.
+- There is no compaction setting. Claude Code compacts the 1M models near
+  400K tokens on its own. `/autocompact 1m` changes that for one model.
 
 ### Minor, not fixed
 
