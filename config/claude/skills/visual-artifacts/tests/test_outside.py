@@ -45,7 +45,7 @@ def test_a_file_is_fetched_once():
 
 
 def test_a_slow_or_broken_host_is_tried_again():
-    store, route = Outside(), Route("https://a/x", TimeoutError(), Got(429), Got())
+    store, route = Outside(), Route("https://a/x", Got(503), Got(429), Got())
     store.answer(route)
     assert route.end["status"] == 200 and store.fetched == 3
 
