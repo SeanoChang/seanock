@@ -3220,6 +3220,19 @@ Not tested:
   is the default for an agent that names no model.
 - The entries for Fable 5.1 and Opus 5.5 stay. Each applies when a session
   runs that model.
+- `autoMode.environment` is `"$defaults"` and nothing else. Until 0.33.0 the
+  template held a list that was made once and kept. Its "Trusted repo" line
+  was written for a folder with no repo ("treat no local checkout as trusted
+  by default; scope trust to whatever repo is opened once one exists"). The
+  default names the repo that the session started in. To add a trusted host
+  or service, put your entry after `"$defaults"`.
+- There is no compaction setting. Claude Code compacts the 1M models near
+  400K tokens on its own. `/autocompact 1m` changes that for one model. It
+  is saved in the live file, not in the template (see "Minor" below).
+- A session that starts in a folder with no git repo, such as `~/.claude`,
+  has no trusted repo in the default list. By that wording, auto mode may
+  stop a push to another repo that it let through before (not seen). Start the session in the repo, or
+  add the repo after `"$defaults"`.
 
 ### Minor, not fixed
 
@@ -3231,7 +3244,7 @@ Not tested:
   passes `model`. The rule "Set `model` on every Agent call" covers them; no
   code does.
 - The live settings file is a rendered copy that Claude Code also writes to
-  (`/model`, `/effort`). `install.sh` stops when a saved level differs from
+  (`/model`, `/effort`, `/autocompact`). `install.sh` stops when a saved level differs from
   the template; `--force` puts the template's value back. The template holds
   `high` for Opus 5.6 by the user's choice of 2026-12-25 (Claude Code's own
   default is `medium`), and `high` for Opus 5.5, which is what the live file

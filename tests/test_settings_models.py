@@ -98,3 +98,25 @@ def test_the_subagent_default_does_not_override_a_worker_file():
         "with CLAUDE_CODE_SUBAGENT_MODEL_FORCE the default goes before the "
         "`model` of a worker file, and the reviewers run on Sonnet"
     )
+
+
+def test_compaction_is_left_to_claude_code():
+    """The percent override makes the window 1M on the 1M models, so a session
+    compacted near 500K tokens in place of Claude Code's own point near 400K."""
+    assert "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" not in settings().get("env", {})
+
+
+def test_auto_mode_keeps_the_defaults():
+    """A list without "$defaults" replaces the trust list of Claude Code. A
+    copy of that list then stays as it was on the day of the copy."""
+    auto = settings().get("autoMode", {})
+    assert "environment" in auto, "the template gives the trust list by name, so an added entry has its place"
+    for name in ("environment", "allow", "soft_deny", "hard_deny"):
+        entries = auto.get(name, ["$defaults"])
+        assert isinstance(entries, list), f"autoMode.{name} is not a list, and Claude Code ignores it"
+        assert "$defaults" in entries, (
+            f"autoMode.{name} replaces Claude Code's own list: put \"$defaults\" in it "
+            "and add only your own entries"
+        )
+        copied = [e for e in entries if e.startswith("###") or "None configured" in e]
+        assert not copied, f"autoMode.{name} holds a copy of the default text: {copied[:3]}"

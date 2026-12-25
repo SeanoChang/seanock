@@ -6,6 +6,21 @@ the tag `vX.Y.Z`. The number is in `VERSION`, and
 [docs/architecture.md](docs/architecture.md) says how it moves. The newest
 entry is first.
 
+## 0.33.0 (2026-12-25)
+
+Changed:
+
+- The settings template no longer sets `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`. On
+  the 1M models the override made the window 1M, so a session compacted near
+  500K tokens. Claude Code's own point is near 400K.
+- `autoMode.environment` is `"$defaults"` in place of a list that was made
+  once and kept. That list had older text for some entries, and its "Trusted
+  repo" line was written for a folder with no repo: "treat no local checkout
+  as trusted by default". The default names the repo that the session started
+  in and its remotes. The rules that block or allow an action do not change.
+
+Why: both held back defaults that Claude Code has improved since.
+
 ## 0.32.0 (2026-12-25)
 
 Changed:

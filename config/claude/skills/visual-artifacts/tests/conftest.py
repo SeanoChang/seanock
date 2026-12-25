@@ -9,7 +9,9 @@ def pytest_configure(config):
 
 @pytest.fixture(scope="session", autouse=True)
 def outside():
-    """Every browser context of the run takes outside files from one store."""
+    """Each context made with `new_context`, as render_check makes them, takes
+    outside files from one store. `browser.new_page()` in test_kit.py does not:
+    its pages load nothing from outside."""
     try:
         from playwright.sync_api import Browser
     except ImportError:     # the tests that need no browser still run
