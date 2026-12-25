@@ -68,8 +68,8 @@ native: the harness tracks them, so they need no watchdog.)
 
 - `<limit>` is twice the Budget of the brief plus five minutes, in seconds: a
   budget of 15 minutes gives 2100. Codex is told to stop itself at twice the
-  budget, so the watchdog acts only when that fails. A fix round has a budget
-  of its own.
+  budget, so the watchdog acts only when that fails. When there is no Budget
+  line (a review, a fix round), take the minutes you expect as the budget.
 - `--reply builder` makes the answer a JSON object with the five parts of a
   builder's report: `result` (`done`, `partial` or `blocked`), `changes`,
   `evidence` (each check command and its output), `not_covered` and `open`.

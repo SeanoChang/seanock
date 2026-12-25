@@ -229,6 +229,16 @@ def test_bad_usage_ends_with_2_and_starts_nothing(box, argv):
     assert box.args() is None, "codex was started"
 
 
+@pytest.mark.parametrize("option", ["--idle", "--max"])
+@pytest.mark.parametrize("value", ["1s", "30m", "1.0", "0", "-5", "1e3", " 5", "0x10", "99999999999"])
+def test_a_limit_that_is_not_a_number_of_seconds_ends_with_2(box, option, value):
+    """Found by the adversary: with `--max 1s` bash could not compare the
+    time, said so on stderr, and the run went on with no limit."""
+    done = box("--log", box.log, option, value, "--", "prompt")
+    assert done.returncode == 2 and option in done.stderr
+    assert box.args() is None, "codex was started"
+
+
 # ── --role ───────────────────────────────────────────────────────────────────
 
 TRICKY = 'Line one.\nA "quoted" word, a $HOME, a back\\slash, a `tick`, an é and a 中.\n\n- last line'
