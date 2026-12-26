@@ -92,9 +92,9 @@ workflow file.
   `config/claude/CLAUDE.md` a change to CI is tier 2, so a verifier and an
   adversary read the diff before the review line is written. The gate does
   not hold a pull request to that tier: it does not read which files
-  changed. To close it further: name `checks` as a required status
-  check in the branch protection of `dev` and `main` (a setting of the
-  owner), and let the gate ask for that check by name. A required name
+  changed. To close it further: name `checks` and `hooks and skills` as required
+  status checks in the branch protection of `dev` and `main` (a setting of the
+  owner), and let the gate ask for them by name. A required name
   stops a pull request that drops or renames the job. It does not stop one
   that keeps the name and weakens the steps; only the review does.
 - **A green result is for the base as it was when CI ran.** A
@@ -111,8 +111,8 @@ workflow file.
 Two wording points from the adversary's pass on the workflow (2026-11-11,
 at `d76ffa2`). Neither lets a bad merge through.
 
-- **"It gets no secret and no write token" (a comment in `ci.yml`) is too
-  short.** The job gets GitHub's automatic token, and both actions receive
+- **"They get no secret and no write token" (a comment in `ci.yml`) is too
+  short.** A job gets GitHub's automatic token, and both actions receive
   it. The log of run 43111198048 gives its rights as `Contents: read` and
   `Metadata: read`, and then the line `Cache mode: write`. So the token
   cannot write to the repo. No step of the workflow uses the Actions cache,
