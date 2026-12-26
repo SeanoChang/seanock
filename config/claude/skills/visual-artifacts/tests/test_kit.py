@@ -30,6 +30,17 @@ def browser():
         b.close()
 
 
+# Two frames after the wait, what a scroll, a click or a resize starts has run, also when the
+# machine draws late. A fixed wait alone read the page before its first frame (CI, 2026-12-25).
+# The limit is for a page that draws no more: the test then reads it as it is.
+SETTLE = """ms => new Promise(done => { setTimeout(done, ms + 5000);
+  setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), ms); })"""
+
+
+def settle(pg, ms):
+    pg.evaluate(SETTLE, ms)
+
+
 def load(browser, body, width=1200, script="", color_scheme="light", html_attrs=""):
     pg = browser.new_page(viewport={"width": width, "height": 800}, color_scheme=color_scheme)
     errors = []
@@ -138,7 +149,7 @@ def docs_page(browser, hash_=""):
     pg = load(browser, DOCS, script="window.d = Kit.docs({ mode: 'paged' });")
     if hash_:
         pg.evaluate(f"location.hash = '{hash_}'")
-        pg.wait_for_timeout(50)
+        settle(pg, 50)
     return pg
 
 
@@ -155,10 +166,10 @@ def test_docs_builds_grouped_sidebar_and_shows_first_page(browser):
 def test_docs_link_and_deep_link_switch_pages(browser):
     pg = docs_page(browser)
     pg.click(".side-link[href='#methods']")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("[...document.querySelectorAll('.doc-page')].map(p => p.hidden)") == [True, True, False]
     pg.evaluate("location.hash = 'fig-ruler'")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("document.getElementById('idea').hidden") is False
 
 
@@ -168,7 +179,7 @@ def test_docs_outline_pager_and_summary(browser):
     assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
     assert pg.evaluate("[...document.querySelectorAll('#methods .pager a')].map(a => a.className)") == ["prev"]
     assert pg.evaluate("[...document.querySelectorAll('#idea .pager a')].map(a => a.className)") == ["prev", "next"]
-    pg.evaluate("location.hash = 'overview'"); pg.wait_for_timeout(50)  # the summary lives on the overview page; read it while it is shown
+    pg.evaluate("location.hash = 'overview'"); settle(pg, 50)  # the summary lives on the overview page; read it while it is shown
     cards = pg.evaluate("[...document.querySelectorAll('[data-docs-summary] .card-link')].map(a => a.getAttribute('href') + ' ' + a.innerText.replace(/\\s+/g, ' ').trim())")
     assert cards == ["#idea START HERE The idea Store fewer bits.", "#methods MECHANISM Methods Protect the outliers."]
 
@@ -178,7 +189,7 @@ def test_docs_outline_lists_deeper_blocks_and_is_left_out_when_empty(browser):
     pg = docs_page(browser, "idea")
     assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["The idea", "Go deeper: zero points", "A ruler with fewer marks"]
     pg.evaluate("location.hash = 'overview'")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 0
 
 
@@ -190,7 +201,7 @@ def test_docs_menu_opens_sidebar_drawer_on_phones(browser):
     assert pg.evaluate("getComputedStyle(document.querySelector('.docs-side')).display") == "block"
     assert pg.evaluate("!!document.querySelector('.scrim')")
     pg.click(".side-link[href='#methods']")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("document.body.classList.contains('docs-menu-open')") is False
     assert pg.evaluate("document.getElementById('methods').hidden") is False
 
@@ -212,7 +223,7 @@ def test_docs_scroll_mode_tracks_the_section_in_view(browser):
     pg = load(browser, TALL + DOCS, script="window.d = Kit.docs();")
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Overview"
     pg.click(".side-link[href='#methods']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     assert pg.evaluate("document.getElementById('methods').getBoundingClientRect().top") < 200
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Methods"
     assert pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)") == ["Methods", "GPTQ"]
@@ -234,7 +245,7 @@ def test_docs_puts_the_outline_of_the_current_part_under_its_link_indented(brows
     assert got["hrefs"][2] == "#fig-ruler" and got["shown"], got
     assert got["link"] < got["left"][0] < got["left"][1] == got["left"][2], got  # each depth starts further right
     pg.evaluate("location.hash = 'overview'")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub').length") == 0  # a part with fewer than two anchors has no outline
 
 
@@ -253,11 +264,11 @@ def test_docs_has_no_right_rail_and_the_page_takes_its_room(browser):
 def test_docs_marks_the_heading_on_screen_in_the_outline(browser):
     pg = load(browser, TALL + DOCS, script="window.d = Kit.docs();")
     pg.click(".side-link[href='#methods']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     current = "[...document.querySelectorAll('.docs-side .side-sub-link[aria-current=true]')].map(a => a.textContent)"
     assert pg.evaluate(current) == ["Methods"]
     pg.click(".side-sub-link[href='#gptq']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     assert pg.evaluate("document.getElementById('gptq').getBoundingClientRect().top") < 200
     assert pg.evaluate(current) == ["GPTQ"]
     weight = "+getComputedStyle(document.querySelector('.side-sub-link[aria-current=true]')).fontWeight - +getComputedStyle(document.querySelector('.side-sub-link:not([aria-current=true])')).fontWeight"
@@ -283,7 +294,7 @@ def test_docs_gives_a_part_the_icon_of_its_kind_and_the_hue_of_its_topic(browser
     assert first["iconColour"][1] == first["violetLine"] != first["iconColour"][0], first
     assert first["fill"][0] == first["pill"] and first["weight"][0] > first["weight"][1], first  # the part on screen with no hue: the grey pill, and bold
     pg.evaluate("location.hash = 'idea'")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     second = pg.evaluate(look)
     assert second["fill"][1] == second["violetFill"] != second["pill"] and second["weight"][1] > second["weight"][0], second  # with a hue: its fill
     plain = load(browser, DOCS, script="window.d = Kit.docs({ mode: 'paged' });").evaluate("document.querySelectorAll('.side-link svg.ic').length")
@@ -330,7 +341,7 @@ def test_docs_has_one_column_for_every_block_narrow_in_the_centre_and_wide_to_th
     wide = pg.evaluate(BLOCK_WIDTHS)
     assert wide["mode"] == "wide" and wide["off"] == [] and wide["page"] == wide["room"] and wide["over"] <= 0, wide
     pg.reload()
-    pg.wait_for_timeout(100)
+    settle(pg, 100)
     kept = pg.evaluate(BLOCK_WIDTHS)
     assert kept["mode"] == "wide" and kept["page"] == kept["room"], kept  # the pick is kept for the next visit
     assert pg.evaluate("document.querySelector('.side-width [aria-pressed=true]').dataset.value") == "wide"
@@ -345,7 +356,7 @@ def test_the_width_control_is_in_the_sidebar_and_never_over_the_page(browser):
       return { shown: c.width > 0, inSide: c.left >= s.left && c.right <= s.right + 1, overMain: c.right > m.left && c.left < m.right, inView: c.top >= 0 && c.bottom <= innerHeight }; }"""
     for y in (0, 900, 99999):
         pg.evaluate(f"scrollTo(0, {y})")
-        pg.wait_for_timeout(100)
+        settle(pg, 100)
         got = pg.evaluate(over)
         assert got["shown"] and got["inSide"] and not got["overMain"] and got["inView"], (y, got)
     phone = load(browser, EVERY_BLOCK, width=390, script="document.documentElement.dataset.width = 'wide'; window.d = Kit.docs();")
@@ -1237,7 +1248,7 @@ def test_the_outline_never_lists_the_file_copies(browser):
     pg = review_page(browser, TALL + titled)
     pg.click("[data-file-code-all]")
     pg.click(".side-link[href='#files']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     assert pg.evaluate("document.querySelector('.side-link[aria-current=page]').textContent") == "Files"
     assert "Router chain" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
     assert pg.evaluate("document.querySelectorAll('.file-code [id]').length") == 0
@@ -1345,7 +1356,7 @@ def test_a_code_title_keeps_its_comment_button_on_its_row_on_phones(browser):
 def test_the_outline_never_lists_task_code(browser):
     pg = review_page(browser, TALL + KEYED)
     pg.click(".side-link[href='#tasks']")
-    pg.wait_for_timeout(300)
+    settle(pg, 300)
     assert "Fail open" not in pg.evaluate("[...document.querySelectorAll('.docs-side .side-sub-link')].map(a => a.textContent)")
 
 
@@ -1455,11 +1466,11 @@ PANE_ITEMS = "[{key:'a', eyebrow:'Part 1', title:'Alpha', html:'<p id=pa>A</p>'}
 @pytest.mark.slow
 def test_pane_opens_steps_and_closes_on_escape(browser):
     pg = load(browser, '<button id="o">open</button>', script=f"window.sel = []; document.getElementById('o').onclick = () => Kit.pane.open({PANE_ITEMS}, 0, {{ onSelect: it => sel.push(it ? it.key : null) }});")
-    pg.click("#o"); pg.wait_for_timeout(300)
+    pg.click("#o"); settle(pg, 300)
     assert pg.evaluate("!!document.getElementById('pa') && !document.querySelector('.pane').hidden")
     pg.click(".pane [data-pane-next]")
     assert pg.evaluate("!!document.getElementById('pb')")
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.keyboard.press("Escape"); settle(pg, 300)
     assert pg.evaluate("document.querySelector('.pane').hidden")
     assert pg.evaluate("sel") == ["a", "b", None]
     assert pg.evaluate("document.activeElement.id") == "o"
@@ -1469,7 +1480,7 @@ def test_pane_opens_steps_and_closes_on_escape(browser):
 @pytest.mark.slow
 def test_pane_with_one_item_hides_its_arrows(browser):
     pg = load(browser, "<main></main>", script="Kit.pane.open([{key:'a', eyebrow:'', title:'Only', html:'x'}]);")
-    pg.wait_for_timeout(100)
+    settle(pg, 100)
     assert pg.evaluate("document.querySelectorAll('.pane [data-pane-prev], .pane [data-pane-next]').length") == 2
     assert pg.evaluate("[...document.querySelectorAll('.pane [data-pane-prev], .pane [data-pane-next]')].every(b => getComputedStyle(b).display === 'none')")
 
@@ -1549,7 +1560,7 @@ def test_open_questions_show_one_bar_only_when_every_answer_has_text(browser):
 @pytest.mark.slow
 def test_a_closing_pane_ignores_keys_and_reports_closed(browser):
     pg = load(browser, '<button id="o">open</button>', script=f"window.sel = []; document.getElementById('o').onclick = () => Kit.pane.open({PANE_ITEMS}, 0, {{ onSelect: it => sel.push(it ? it.key : null) }});")
-    pg.click("#o"); pg.wait_for_timeout(50)
+    pg.click("#o"); settle(pg, 50)
     pg.keyboard.press("Escape")
     assert pg.evaluate("Kit.pane.isOpen") is False
     pg.keyboard.press("ArrowRight")
@@ -1559,10 +1570,10 @@ def test_a_closing_pane_ignores_keys_and_reports_closed(browser):
 @pytest.mark.slow
 def test_reopening_during_the_close_animation_returns_focus_to_the_new_opener(browser):
     pg = load(browser, '<button id="o">one</button><button id="o2">two</button>', script=f"for (const id of ['o', 'o2']) document.getElementById(id).onclick = () => Kit.pane.open({PANE_ITEMS});")
-    pg.click("#o"); pg.wait_for_timeout(50)
+    pg.click("#o"); settle(pg, 50)
     pg.keyboard.press("Escape")
-    pg.click("#o2"); pg.wait_for_timeout(50)
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.click("#o2"); settle(pg, 50)
+    pg.keyboard.press("Escape"); settle(pg, 300)
     assert pg.evaluate("document.activeElement.id") == "o2"
 
 
@@ -1570,7 +1581,7 @@ def test_reopening_during_the_close_animation_returns_focus_to_the_new_opener(br
 def test_an_arrow_key_handled_inside_the_pane_does_not_also_flip_it(browser):
     items = "[{key:'a', title:'A', html:'<div id=\"in\" tabindex=0>x</div>', after: b => b.querySelector('#in').addEventListener('keydown', e => e.preventDefault())}, {key:'b', title:'B', html:'<p id=\"pb\">b</p>'}]"
     pg = load(browser, "<main></main>", script=f"Kit.pane.open({items});")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     pg.focus("#in"); pg.keyboard.press("ArrowRight")
     assert pg.evaluate("!!document.getElementById('in') && !document.getElementById('pb')")
 
@@ -1606,7 +1617,7 @@ def _grade_vis(pg):
 @pytest.mark.slow
 def test_grade_here_needs_a_function_from_the_sample_capability(browser):
     pg = load(browser, OPENQ, script="window.claude = { use: () => Promise.resolve({}) }; Kit.openQuestions(document.getElementById('t'));")
-    pg.fill("#a1", "x"); pg.fill("#a2", "y"); pg.wait_for_timeout(50)
+    pg.fill("#a1", "x"); pg.fill("#a2", "y"); settle(pg, 50)
     assert _grade_vis(pg) == "none"
 
 
@@ -1620,7 +1631,7 @@ def test_a_throwing_claude_use_does_not_stop_the_page(browser):
 def test_copy_all_says_copied_only_when_the_copy_worked(browser):
     pg = load(browser, OPENQ, script="Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } }); Kit.openQuestions(document.getElementById('t'));")
     pg.fill("#a1", "x"); pg.fill("#a2", "y")
-    pg.click(".fab [data-copy-all]"); pg.wait_for_timeout(100)
+    pg.click(".fab [data-copy-all]"); settle(pg, 100)
     toasts = pg.evaluate("[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')")
     assert "Copied every question" not in toasts
     assert pg.evaluate("!document.querySelector('.grade-out').hidden")
@@ -1638,7 +1649,7 @@ def test_arrow_on_a_switcher_inside_a_stepper_does_not_also_step(browser):
 def test_a_copy_button_on_a_codeblock_copies_the_code_without_line_numbers(browser):
     body = '<figure class="fig codeblock"><pre class="code-src" id="cs" data-sketch><code class="language-go">a := 1\nb := 2</code></pre></figure><button id="cp" data-copy="#cs">copy</button>'
     pg = load(browser, body, script="window.got = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { got = t; return Promise.resolve(); } } }); Kit.init();")
-    pg.click("#cp"); pg.wait_for_timeout(50)
+    pg.click("#cp"); settle(pg, 50)
     assert pg.evaluate("got") == "a := 1\nb := 2"
 
 
@@ -1655,7 +1666,7 @@ def test_labels_of_close_chart_markers_do_not_overlap(browser):
 def test_copying_a_rendered_diff_keeps_its_signs(browser):
     body = '<figure class="fig codeblock"><pre class="code-src" id="cs" data-diff data-file="a.go"><code class="language-go">@@ -1,2 +1,2 @@\n ctx\n-old\n+new</code></pre></figure><button id="cp" data-copy="#cs">copy</button>'
     pg = load(browser, body, script="window.got = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { got = t; return Promise.resolve(); } } }); Kit.init();")
-    pg.click("#cp"); pg.wait_for_timeout(50)
+    pg.click("#cp"); settle(pg, 50)
     assert pg.evaluate("got") == "@@ -1,2 +1,2 @@\n ctx\n-old\n+new"
 
 
@@ -1663,7 +1674,7 @@ def test_copying_a_rendered_diff_keeps_its_signs(browser):
 def test_copying_a_wrapper_signs_only_the_diff_rows(browser):
     body = '<div id="w"><figure class="fig codeblock"><pre class="code-src" data-diff data-file="a.go"><code class="language-go">@@ -1 +1 @@\n-a\n+b</code></pre></figure><figure class="fig codeblock"><pre class="code-src" data-sketch><code class="language-go">plain</code></pre></figure></div><button id="cp" data-copy="#w">copy</button>'
     pg = load(browser, body, script="window.got = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { got = t; return Promise.resolve(); } } }); Kit.init();")
-    pg.click("#cp"); pg.wait_for_timeout(50)
+    pg.click("#cp"); settle(pg, 50)
     assert pg.evaluate("got") == "@@ -1 +1 @@\n-a\n+b\nplain"
 
 
@@ -1744,10 +1755,10 @@ def test_a_page_that_fits_the_screen_starts_at_section_one(browser):
 def test_a_jump_to_a_short_section_near_the_end_names_that_section_until_back(browser):
     pg = load(browser, NEW_TALL, width=1280, script="window.d = Kit.docs();")
     pg.evaluate("location.hash = '#m'")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     assert pg.evaluate("d.current.id") == "m"
     pg.go_back()
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     assert pg.evaluate("d.current.id") != "m" or pg.evaluate("scrollY") > 0
 
 
@@ -1795,7 +1806,7 @@ def test_trace_plays_to_the_end_and_can_pause(browser):
     pg = load(browser, '<div id="t"></div>', script=TRACE.replace("lang: 'python',", "lang: 'python', interval: 40,"))
     assert pg.inner_text(".trace-bar .step-count") == "1 / 3"
     pg.click(".trace-bar [data-play]")
-    pg.wait_for_timeout(250)
+    settle(pg, 250)
     assert pg.inner_text(".trace-bar .step-count") == "3 / 3"
     assert "Play" in pg.inner_text(".trace-bar [data-play]")
     assert pg.is_disabled(".trace-bar [data-next]")
@@ -1826,7 +1837,7 @@ def test_the_running_line_scrolls_into_the_code_box_and_the_page_stays_put(brows
     script = f"window.t = Kit.trace(Kit.$('#t'), {{ code: '{LONG}', steps: [{{ line: 1 }}, {{ line: 58 }}] }});"
     pg = load(browser, '<div id="t"></div>', width=1280, script=script)
     pg.click(".trace-bar [data-next]")
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("scrollY") == 0
     assert pg.evaluate("(() => { const l = document.querySelector('.cl.is-run').getBoundingClientRect(), b = document.querySelector('.trace-code pre').getBoundingClientRect(); return l.top >= b.top - 1 && l.bottom <= b.bottom + 1; })()")
 
@@ -1938,7 +1949,7 @@ def test_a_scroll_page_keeps_its_width_steady_when_only_a_later_section_has_anch
     width = "Math.round(document.querySelector('.docs-main').getBoundingClientRect().width)"
     before = pg.evaluate(width)
     pg.evaluate("document.querySelectorAll('.doc-page')[1].scrollIntoView()")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     assert pg.evaluate("document.querySelectorAll('.docs-side .side-sub-link').length") == 2  # the later section has an outline
     assert pg.evaluate(width) == before  # and the page did not change its width for it
 
@@ -1993,7 +2004,7 @@ def test_trace_start_twice_leaves_only_one_timer(browser):
     script = "window.t = Kit.trace(Kit.$('#t'), { interval: 60, code: 'a\\nb\\nc', steps: [{ line: 1 }, { line: 2 }, { line: 3 }] });"
     pg = load(browser, '<div id="t"></div>', script=script)
     pg.evaluate("t.start(); t.start(); t.stop();")
-    pg.wait_for_timeout(250)
+    settle(pg, 250)
     assert pg.evaluate(LIT) == [1]
 
 
@@ -2031,7 +2042,7 @@ def test_trace_keeps_focus_when_playback_reaches_the_end(browser):
     pg = load(browser, '<div id="t"></div>', script=script)
     pg.focus(".trace-bar [data-next]")
     pg.evaluate("t.start()")
-    pg.wait_for_timeout(200)
+    settle(pg, 200)
     assert pg.evaluate("document.activeElement.classList.contains('trace')")
     pg.keyboard.press("ArrowLeft")
     assert pg.evaluate(LIT) == [1]
@@ -2462,7 +2473,7 @@ def test_quiz_treats_every_value_of_a_question_as_text(browser):
     count = "document.querySelectorAll('#q img, #q script').length"
     before = pg.evaluate(count)
     pg.evaluate("answer(1, 1, 4)")
-    pg.wait_for_timeout(100)
+    settle(pg, 100)
     got = pg.evaluate(
         "({ stem: document.querySelector('#q .qz-stem').textContent, head: document.querySelector('#q .qz-head span').textContent, marks: [...document.querySelectorAll('#q .qz-opt mark')].map(m => m.textContent),"
         " text: [...document.querySelectorAll('#q .qz-t > span:first-child')].map(s => s.textContent), why: [...document.querySelectorAll('#q .qz-why')].map(w => w.textContent.trim()),"
@@ -2603,7 +2614,7 @@ def test_the_marked_outline_line_stays_above_the_width_control(browser, height):
     pg.set_viewport_size({"width": 1440, "height": height})
     for i in (8, 21, 29, 3, 14):
         pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
-        pg.wait_for_timeout(150)
+        settle(pg, 150)
         box = pg.evaluate(MARKED + """('.side-sub-link[aria-current="true"]')""")
         assert box["text"] == f"Heading {i}"
         assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
@@ -2615,7 +2626,7 @@ def test_the_current_section_link_stays_above_the_width_control(browser):
     pg = load(browser, LONG_SIDE.format(pages), width=1440, script="Kit.init(); Kit.docs();")
     for i in (20, 39, 2, 27):
         pg.evaluate(f"document.getElementById('s{i}').scrollIntoView()")
-        pg.wait_for_timeout(150)
+        settle(pg, 150)
         box = pg.evaluate(MARKED + """('.side-link[aria-current="page"]')""")
         assert f"Section {i}" in box["text"]
         assert box["side"] <= box["top"] and box["bottom"] <= box["control"], box
@@ -2640,10 +2651,10 @@ def test_the_sidebar_is_a_scroll_view_inside_the_window_on_the_desktop_and_in_th
     drawer = width < 1000
     for i in (40, 5, 58):
         pg.evaluate(f"document.getElementById('h{i}').scrollIntoView()")
-        pg.wait_for_timeout(150)
+        settle(pg, 150)
         if drawer:
             pg.evaluate("document.getElementById('menu').click()")
-            pg.wait_for_timeout(50)
+            settle(pg, 50)
         box = pg.evaluate(SIDE_VIEW)
         assert box["text"] == f"Heading {i}"
         assert box["top"] >= 0 and box["bottom"] <= box["win"] + 1 and box["scrolls"], box  # the view fits the window and scrolls inside it
@@ -2807,14 +2818,14 @@ def test_strip_plays_one_block_at_a_time_and_stops_on_the_whole_walk(browser):
     assert first[0] == ["read", "1", True] and all(c == ["wait", "", False] for c in first[1:])
     assert pg.evaluate("document.querySelector('#s .strip-count b').textContent") == "1"
     assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Stop"
-    pg.wait_for_timeout(800)
+    settle(pg, 800)
     second = pg.evaluate(STRIP_STATE)
     assert second[1] == ["read", "2", True] and second[0] == ["read", "1", False] and second[2][0] == "wait"
     pg.click("#s .strip-play")  # Stop
     assert pg.evaluate(STRIP_STATE) == [["read", "1", False], ["read", "2", False], ["read", "3", False], ["read", "4", False], ["cache", "cached", False]]
     assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play"
     pg.evaluate("api.play()")
-    pg.wait_for_timeout(4200)  # four reads and one cached block: it ends by itself
+    settle(pg, 4200)  # four reads and one cached block: it ends by itself
     assert pg.evaluate("document.querySelector('#s .strip-play').textContent") == "Play" and pg.evaluate("document.querySelectorAll('#s .is-now').length") == 0
     pg.evaluate("api.play(); api.stop()")
     assert all(c[0] != "wait" for c in pg.evaluate(STRIP_STATE))
@@ -2848,7 +2859,7 @@ def test_strip_treats_every_value_as_text(browser):
     for k in (0, 1, 2, None):
         pg.evaluate("k => api.show(k)", k)
         assert pg.evaluate("document.querySelectorAll('#s img, #s .strip-cap b b, #s .strip-name b, #s .strip-kind b, #s .strip-note b, #s .strip-count img').length") == 0
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("window.pwned") is None and pg.errors == []
     assert pg.evaluate("document.querySelector('#s .strip-name').textContent") == bad
 
@@ -3033,7 +3044,7 @@ def test_mindmap_lights_the_path_of_a_pick_and_says_what_it_is(browser):
     pg.click("#m [data-id=L1]")
     lit = pg.evaluate("[...document.querySelectorAll('#m .mm-node.is-on')].map(e => e.dataset.id).sort()")
     assert lit == ["A", "L1", "L2", "root"] and pg.evaluate("document.querySelector('#m .mm-stage').classList.contains('has-focus')")
-    pg.wait_for_timeout(400)  # the dimming fades in
+    settle(pg, 400)  # the dimming fades in
     assert float(pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L5]')).opacity")) < 0.5 and pg.evaluate("getComputedStyle(document.querySelector('#m [data-id=L1]')).opacity") == "1"
     card = pg.evaluate("document.querySelector('#m .mm-detail').innerText")
     for part in ("A · Memory hides the disk", "TLB and demand paging", "The TLB caches translations.", "Problem", "Page tables add memory reads", "Fix"):
@@ -3112,7 +3123,7 @@ def test_mindmap_treats_every_value_as_text(browser):
         assert pg.evaluate("document.querySelectorAll('#m img, #m .mm-node b, #m .mm-label .mm-txt b, #m .mm-detail dd b, #m .mm-detail h3 b, #m .mm-legend img').length") == 0, sel
     pg.evaluate("([id]) => api.focus({ node: id })", [bad])
     assert pg.evaluate("document.querySelectorAll('#m img').length") == 0 and pg.evaluate("api.current.node") == bad
-    pg.wait_for_timeout(50)
+    settle(pg, 50)
     assert pg.evaluate("window.pwned") is None and pg.errors == []
     assert pg.evaluate("document.querySelector('#m .mm-note mark').textContent") == "<b>x</b>"  # the marked words are text too
     assert pg.evaluate("document.querySelector('#m .mm-branch').dataset.hue") == "blue"  # a hue that is not a hue falls back
@@ -3190,7 +3201,7 @@ def test_mindmap_is_placed_again_when_a_font_arrives_after_a_switch_of_look(brow
     pg.evaluate("document.getElementById('m').style.setProperty('--font-hand', 'LateHand, sans-serif'); api.set({ look: 'hand' })")
     assert clean(pg.evaluate("api.check()"))
     pg.evaluate("async font => { const f = new FontFace('LateHand', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     assert pg.evaluate("document.fonts.check('15px LateHand')")
     got = pg.evaluate("api.check()")
     assert clean(got), (got["resized"][:3], got["hits"][:3])
@@ -3256,13 +3267,13 @@ def test_mindmap_keeps_its_scroll_and_the_focused_box_when_a_font_places_it_agai
     pg = map_page(browser, width=600)
     pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft = 300; document.querySelector('#m [data-id=L6]').focus({ preventScroll: true }); window.ink = document.querySelector('#m .mm-ink')")
     pg.evaluate("async font => { const f = new FontFace('Elsewhere', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     assert pg.evaluate("document.querySelector('#m .mm-ink') !== window.ink")  # the map was placed again
     assert pg.evaluate("document.querySelector('#m .mm-scroll').scrollLeft") == 300
     assert pg.evaluate("document.activeElement.dataset.id") == "L6"
     pg.evaluate("document.querySelector('#m .mm-label').focus({ preventScroll: true }); window.link = document.activeElement.dataset.link")
     pg.evaluate("async font => { const f = new FontFace('Elsewhere2', `url(data:font/woff2;base64,${font})`); document.fonts.add(f); await f.load(); }", font)
-    pg.wait_for_timeout(400)
+    settle(pg, 400)
     assert pg.evaluate("document.activeElement.classList.contains('mm-label') && document.activeElement.dataset.link === window.link") and pg.errors == []
 
 

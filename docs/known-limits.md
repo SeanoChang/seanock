@@ -22,8 +22,11 @@ Reviewed on 2026-11-10 at sha1 `9443fb995e1be73846dbd741a4d54f649e0e8375`.
   integration branch, a script, and a forged review comment all go past it.
   The review comment is written by the same account by design.
 - **A repo with no CI can never pass.** A check that has not registered yet
-  is not visible to the hook. The rules tell the agent to propose a workflow
-  in a PR; Sean merges the first one.
+  is not visible to the hook. A rerun makes such a moment: on 2026-12-25 both
+  CI jobs of a red pull request were gone from GitHub's list for some seconds
+  after the rerun began, and only the green text check was left. A merge at
+  that moment would pass. Look for each job by name before a merge. The rules
+  tell the agent to propose a workflow in a PR; Sean merges the first one.
 - **`main`, `master` and `trunk` are refused under any setting.** The hook
   denies these bases, in any letter case, even when `MERGE_GATE_BASE` names
   one. An agent that set the variable itself cannot open the gate to the

@@ -33,6 +33,9 @@ Fixed:
   moment. The test compared the whole folder and took that file for one the
   guard had touched. Four test files had this gap: floor guard, handoff, repo
   doctor and coach. The clean-up is now off in their repos.
+- A page test of the sidebar failed at random in CI. It waited a fixed time
+  after a scroll and read the page before the first frame was drawn. The 48
+  waits in `test_kit.py` now also wait for two frames.
 
 Why: the check that an agent names for itself can be too weak, and nothing
 said what would look done but be wrong. In the trial the new rule gave a
