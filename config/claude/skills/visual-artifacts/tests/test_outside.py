@@ -51,6 +51,12 @@ def test_a_slow_or_broken_host_is_tried_again(first):
     assert route.end["status"] == 200 and store.fetched == 2
 
 
+def test_a_third_try_is_the_last_one():
+    store, route = Outside(), Route("https://a/x", Got(503), TimeoutError(), Got())
+    store.answer(route)
+    assert route.end["status"] == 200 and store.fetched == 3 == TRIES
+
+
 def test_a_host_that_never_answers_fails_the_request_before_the_page_gives_up():
     """render_check waits 30 seconds for a page. A failure is not kept: the
     next page asks again, since the host may be back."""

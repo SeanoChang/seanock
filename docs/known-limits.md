@@ -14,13 +14,19 @@ Reviewed on 2026-11-10 at sha1 `9443fb995e1be73846dbd741a4d54f649e0e8375`.
   such as `/opt/homebrew/bin/gh`, a quoted or escaped spelling, and a leading
   comment line. The normal permission flow handles these. The hook does not
   look for a merge inside a larger command, because that needs a full model
-  of bash.
+  of bash. In auto mode no person sees that flow. On 2026-12-25 an agent ran
+  `gh pr checks 61 …; gh pr merge 61 …` as one command. The check was red,
+  and pull request 61 (0.34.0) was merged. The failure was a random one of a
+  test, see 0.36.0 in the changelog.
 - **The hook is not a security boundary.** `gh api`, `git push` to the
   integration branch, a script, and a forged review comment all go past it.
   The review comment is written by the same account by design.
 - **A repo with no CI can never pass.** A check that has not registered yet
-  is not visible to the hook. The rules tell the agent to propose a workflow
-  in a PR; Sean merges the first one.
+  is not visible to the hook. A rerun makes such a moment: on 2026-12-25 both
+  CI jobs of a red pull request were gone from GitHub's list for some seconds
+  after the rerun began, and only the green text check was left. A merge at
+  that moment would pass. Look for each job by name before a merge. The rules
+  tell the agent to propose a workflow in a PR; Sean merges the first one.
 - **`main`, `master` and `trunk` are refused under any setting.** The hook
   denies these bases, in any letter case, even when `MERGE_GATE_BASE` names
   one. An agent that set the variable itself cannot open the gate to the
@@ -929,9 +935,7 @@ the run may change.
   - The check for `codex` comes before the checks of the role and of the
     worktree path. So with `codex` missing, a bad role name ends with 127
     and not with 2. Nothing is started and nothing is made.
-- **Older faults in `codex-run`, there before this change (the adversary):**
-  - A `--idle` or `--max` value that is not a number (`5m`) turns that limit
-    off, with only a shell warning.
+- **An older fault in `codex-run`, there before this change (the adversary):**
   - Killing `codex-run` itself leaves Codex running with no watchdog.
 - **The folder and the model in the codex args (2026-11-13, codex-cli
   0.167.1).** With `--worktree`, `codex-run` refuses a folder argument in the
@@ -4074,3 +4078,31 @@ thread.
 - **Older evidence in the `codex-exec` skill names GPT-6.1 Sol and GPT-6
   Astra 6.2.** Those lines are the record of runs made before every role
   moved to GPT-6.3 Astra. No instruction sends work to those models.
+
+## The finish line (`working.expectation`, `config/claude/skills/finish-line`, 0.36.0, 2026-12-25)
+
+### By design
+
+- **Nobody waits for a yes.** The five lines are there for the user to stop a
+  wrong reading. The agent shows them and starts.
+- **No hook holds an agent to its score.** The user picked the rule, the skill
+  and a trial on 2026-12-25, and not the Stop hook.
+- **A worker's brief has no finish line.** Its Done line does that job.
+- **The rule stayed because it met a bar.** The first bar, fewer shortcuts,
+  had nothing to measure: no session took one with the old rule. The second
+  bar was set before the first run of the six open jobs. Both are in
+  `bench/finish-line/README.md` with every number.
+
+### Not covered
+
+- **The evidence is thin.** 9 of 12 pairs is the bar itself, and by chance
+  alone it comes up in 7 of 100 trials. Three of the nine wins are too small
+  to matter. With other random inputs they shrink to nothing or change sign.
+  Take the rule out again when it only costs time in daily work.
+- **The first ten jobs could not show a difference.** Opus 5.6 and Sonnet 5.6
+  took no shortcut with the old rule either.
+- **Long work in a real repo, and the Codex wording, were not measured.**
+- **The trial's sessions write to the temp folder too.** Claude Code's
+  sandbox allows it, and some sessions left test scripts under
+  `/tmp/claude*`. All sessions share that folder, so one can read or run what
+  another left there. One did, and the script stopped on an import error.

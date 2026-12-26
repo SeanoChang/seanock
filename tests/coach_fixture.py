@@ -119,11 +119,13 @@ RIGHT_PUSH_MESSAGE = 'printf("Producer %d inserted: %c\\n", who, c);'
 THE_FIX = "% RING_SIZE"
 
 
+# The clean-up git starts in the background leaves a lock file for a moment, and the tests compare the whole folder.
+GIT = ["git", "-c", "user.name=Student", "-c", "user.email=student@example.edu",
+       "-c", "maintenance.auto=false", "-c", "gc.auto=0"]
+
+
 def git(folder, *args):
-    done = subprocess.run(
-        ["git", "-c", "user.name=Student", "-c", "user.email=student@example.edu", *args],
-        cwd=folder, check=True, capture_output=True, text=True,
-    )
+    done = subprocess.run([*GIT, *args], cwd=folder, check=True, capture_output=True, text=True)
     return done.stdout
 
 

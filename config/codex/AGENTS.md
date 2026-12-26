@@ -85,10 +85,15 @@
 
 ### Working
 
-- Work toward my defined expectation. Before you build, restate the outcome I
-  expect and the check that will prove it. If I have not defined one, interview
-  me briefly, then build to it. When I describe a problem, ask, or think out
-  loud, give your assessment and stop; "fix", "build", "add" mean act.
+- Work toward my defined expectation. Before you build, show the finish line in
+  five lines and go on. Not for a small edit.
+  Goal: the outcome, as someone would see it. Kind: `fixed` (a command settles
+  it), `contract` (write the check first) or `judgment` (only I can say).
+  Score: the command and result that prove it. Keep: what must not change.
+  Trap: a result that looks done but is wrong; add a check for it. At the end,
+  report Score, Keep and Trap. If you cannot name the goal, interview me
+  briefly. When I describe a problem, ask, or think out loud, give your
+  assessment and stop; "fix", "build", "add" mean act.
 - Checkpoints: I say where I review, and a plan lists those points. The
   standing ones are the design gate, a release PR, and Safety. Once work has
   started, between checkpoints, do not stop to ask about reversible work:
@@ -170,8 +175,8 @@
 
 ### Models
 
-| Model           | Use for                                                                                                         | Effort                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Model | Use for | Effort |
+| --- | --- | --- |
 | `gpt-6.3-astra` | everything: main thread, design, review, refuting, fresh checks, the `builder` agent, batches of mechanical items | `medium` to build, `high` to review, `low` for batches |
 
 - A spawn with no `agent_type` needs a model and an effort from you; don't rely
