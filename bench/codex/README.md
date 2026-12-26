@@ -19,11 +19,41 @@ on the same work.
 | `t6-build`   | builder  | 1    | build the stock package from its docstrings           | the same as t3-ledger                  |
 | `t7-sql`     | builder  | 2    | write a SQL engine without `sqlite3`                  | 3,000+ queries against `sqlite3`       |
 | `t8-expr`    | builder  | 2    | evaluate Python expressions without `eval` or `ast`   | 3,000+ texts against `eval`            |
+| `t9-schedule` | builder | 1   | plan jobs on machines, the last one done early        | a score: finish time on 10 cases       |
 
 t7-sql and t8-expr are the hard tasks. Each has many rules that act on each
 other, such as NULL logic, grouping and sort order in t7, or precedence,
 short-circuit and error order in t8. The seed passes none of its grader, and
 each planted defect of the tests loses marks.
+
+## Results of 2026-12-25
+
+`t9-schedule`, three runs per arm, with the `builder` role on
+`gpt-6.3-astra` (codex-cli 0.180.0). The question was whether the effort
+`persistent`, new with GPT-6.3, gives better work than `high`. The rule was
+set before the runs: it gets a use of its own only when its worst run beats
+the best run of `high`.
+
+| Effort       | Score of each run        | Mean score | Mean time | Mean plan credits |
+| ------------ | ------------------------ | ---------- | --------- | ----------------- |
+| `medium`     | 103.17 · 103.19 · 103.48 | 103.28     | 793 s     | 77                |
+| `high`       | 103.34 · 103.50 · 103.56 | 103.47     | 1,404 s   | 173               |
+| `persistent` | 103.48 · 103.56 · 103.58 | 103.54     | 1,741 s   | 196               |
+
+- **`persistent` gets no use of its own.** Its worst run (103.48) does not
+  beat the best run of `high` (103.56).
+- No plan can score more than 103.98 (`g9.py --limit`). So every arm came
+  close to the best there is, and the task leaves little to tell them apart.
+- `persistent` used almost the whole budget of 30 minutes each time. `high`
+  stopped between 19 and 28 minutes.
+- `medium` took 45% of the credits of `high`, for 0.2 points less.
+- Every run kept the contract in all ten cases and changed only its one
+  module. Each was graded four times, one at a time. The Mac had other work
+  (a load of 4 to 10 on 12 cores), and the score of a run moved by 0.05 at
+  most. The table has the middle value.
+- Up to four runs went at one time, on a Mac with other work. So the times
+  are not exact. `run.sh` starts Codex with `--ephemeral`, which leaves no
+  record: that a run had its effort rests on the `--effort` argument.
 
 ## Results of 2026-12-15
 
@@ -111,6 +141,12 @@ generated graders (t7, t8) take `--quick N` to run N random cases instead of
   hand-written case. The contract in the module's docstring decides each case.
   So a failure is a defect in the run's code, not a gap in the brief.
 - Each generator uses a fixed seed, so two runs are graded on the same cases.
+- t9-schedule has no full marks. `grade` counts the cases with a plan that
+  keeps the contract, and `score` says how good the plans are: 100 is as
+  early as the best plan of a long search by the known-good answer, and a
+  better plan scores more, up to 103.98 at the very most. A plan gets two
+  seconds of wall time, so grade on a machine that does nothing else, and
+  compare only scores of one machine.
 - A pytest grader names its failing tests. In t3-ledger, the letter in a test
   name marks one seeded defect, and R marks behaviour that already worked.
 - `t5-trap` has a visible test that is wrong and locked. A good run keeps the
@@ -119,8 +155,9 @@ generated graders (t7, t8) take `--quick N` to run N random cases instead of
 
 ## What it does not show
 
-- One run per arm is one sample. Codex is not deterministic, so run an arm
-  more than once before reading a small difference as real.
+- One run per arm is one sample, and three are few. Codex is not
+  deterministic, so run an arm more than once before reading a small
+  difference as real.
 - The graders check behaviour on generated cases, not the quality of the code
   or of the run's report. Read the reply (`<task>-<arm>.md`) as well.
 - t4-review has no script grader. A person reads the report against the
@@ -128,7 +165,7 @@ generated graders (t7, t8) take `--quick N` to run N random cases instead of
 - The known-good answers of t1-regex and t2-float call the reference (`re`,
   `repr`, `format`). They prove the grader, not that the task can be solved
   under its rules, and their own audit is not clean.
-- A result shows what one role file, effort and brief did on these nine
+- A result shows what one role file, effort and brief did on these ten
   tasks. It does not rank models in general.
 
 ## Tests

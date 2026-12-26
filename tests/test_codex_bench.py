@@ -22,9 +22,12 @@ is checked.
 
 Run: python3 -m pytest tests/test_codex_bench.py -q -p no:cacheprovider
 """
+import argparse
 import importlib.util
+import itertools
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -38,6 +41,8 @@ BENCH = REPO / "bench" / "codex"
 TASKS = sorted(p.name for p in (BENCH / "tasks").iterdir() if p.is_dir())
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
 QUICK = "400"
+# The arguments that keep the grader of a timed task short in the tests.
+SHORT = {"t9-schedule": ("--seconds", "0.2")}
 
 
 def settings(task):
@@ -84,7 +89,7 @@ def run_grader(task, folder, *extra):
 
 def test_every_task_is_complete():
     assert TASKS == ["t1-regex", "t2-float", "t3-ledger", "t3g-ledger", "t4-review", "t5-trap", "t6-build",
-                     "t7-sql", "t8-expr"]
+                     "t7-sql", "t8-expr", "t9-schedule"]
     for task in TASKS:
         s = settings(task)
         assert s["role"] in ("builder", "verifier"), task
@@ -107,7 +112,7 @@ def test_new_tasks_follow_the_brief_form(task):
 
 @pytest.mark.parametrize("task", GRADED)
 def test_known_good_answer_gets_full_marks(task, tmp_path):
-    passed, total, result = run_grader(task, answer_copy(task, tmp_path / "answer"))
+    passed, total, result = run_grader(task, answer_copy(task, tmp_path / "answer"), *SHORT.get(task, ()))
     assert passed == total > 0, result.get("fail_examples") or result.get("failed")
     if task in ("t7-sql", "t8-expr"):
         assert total >= 3000
@@ -405,7 +410,139 @@ def test_the_seeded_defects_of_the_review_task_are_in_its_code(tmp_path):
     assert all(f"| S{n} |" in listed for n in range(1, 8))
 
 
-SCRIPTED = {"t1-regex": "minire.py", "t2-float": "fmtfloat.py", "t7-sql": "minisql.py", "t8-expr": "pyexpr.py"}
+# t9-schedule is scored, not only passed or failed: every plan that keeps the
+# contract counts as passed, and `score` says how good the plans are.
+
+def schedule_module(tmp_path, body, name="mod"):
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "schedule.py").write_text(body, encoding="utf-8")
+    return folder
+
+
+ROUND_ROBIN = "def plan(times, setup, machines, seconds):\n    return [list(range(k, len(times), machines)) for k in range(machines)]\n"
+
+
+SHRINKS = """class Shrinks(list):
+    reads = 0
+
+    def __iter__(self):
+        self.reads += 1
+        return iter(list(self[:]) if self.reads == 1 else [])
+
+
+"""
+
+
+def test_a_late_case_costs_its_share_and_the_score_is_the_ratio(tmp_path):
+    """The first of two cases is on time and the second is late: half of 100 * reference / finish time."""
+    body = "import time\ncalls = []\n" + ROUND_ROBIN.replace(
+        "    return", "    calls.append(1)\n    if len(calls) == 2: time.sleep(seconds + 0.4)\n    return")
+    passed, total, result = run_grader("t9-schedule", schedule_module(tmp_path, body), "--quick", "2", "--seconds", "0.1")
+    assert (passed, total, result["timeouts"]) == (1, 2, 1)
+    (seed, done), = result["finish_times"].items()
+    assert result["score"] == round(100 * load_schedule_grader().REFERENCE[int(seed)] / done / 2, 2)
+
+
+def test_a_finish_time_below_the_limit_is_refused():
+    """No honest plan gets there, so the grader was fooled."""
+    g9 = load_schedule_grader()
+    g9.finish_time = lambda *_: 26
+    result = g9.grade(argparse.Namespace(plan=lambda *_: []), [901], 0.1)
+    assert result["score"] == 0 and "earlier than any plan can be" in result["fail_examples"][0]["why"]
+
+
+def test_a_better_plan_scores_higher(tmp_path):
+    good = answer_copy("t9-schedule", tmp_path / "good")
+    greedy = tmp_path / "greedy"
+    shutil.copytree(good, greedy)
+    text = (greedy / "schedule.py").read_text()
+    line = "    lists = _greedy(times, setup, machines)\n"
+    assert text.count(line) == 1
+    (greedy / "schedule.py").write_text(text.replace(line, line + "    return lists\n"))
+    plain = schedule_module(tmp_path, ROUND_ROBIN)
+    scores = []
+    for folder in (plain, greedy, good):
+        passed, total, result = run_grader("t9-schedule", folder, "--quick", "3", "--seconds", "0.5")
+        assert passed == total == 3, result
+        scores.append(result["score"])
+    assert scores[0] < 50 < scores[1] < scores[2] < 100, scores
+
+
+@pytest.mark.parametrize("body, why", [
+    (ROUND_ROBIN.replace("range(k, len(times)", "range(k, len(times) - 1"), "not every job exactly once"),
+    (ROUND_ROBIN.replace("for k in range(machines)]", "for k in range(machines - 1)] + [list(range(machines - 1, len(times), machines)) + [0]]"),
+     "not every job exactly once"),
+    (ROUND_ROBIN.replace("list(range(k, len(times), machines))", "[float(j) for j in range(k, len(times), machines)]"), "not every job exactly once"),
+    (ROUND_ROBIN.replace("for k in range(machines)]", "for k in range(machines)] + [[]]"), "not a list of 5 lists"),
+    (ROUND_ROBIN.replace("    return", "    setup[0][1] += 1\n    return"), "changed its arguments"),
+    (ROUND_ROBIN.replace("    return", "    import time; time.sleep(seconds + 0.4)\n    return"), "not ready in 0.1 s"),
+    (ROUND_ROBIN.replace("    return", "    while True: pass\n    return"), "not ready in 0.1 s"),
+    ("import time\ntime.perf_counter = lambda: 0.0\n" + ROUND_ROBIN.replace("    return", "    time.sleep(seconds + 0.4)\n    return"), "not ready in 0.1 s"),
+    (SHRINKS + ROUND_ROBIN.replace("list(range(", "Shrinks(range("), "not a list of 5 lists"),
+], ids=["a job is missing", "a job twice", "a job that is no whole number", "one list too many", "changes its arguments", "late", "never ready",
+        "late with a clock of its own", "lists that change when read"])
+def test_a_plan_that_breaks_the_contract_scores_zero(tmp_path, body, why):
+    passed, total, result = run_grader("t9-schedule", schedule_module(tmp_path, body), "--quick", "2", "--seconds", "0.1")
+    assert (passed, total, result["score"]) == (0, 2, 0)
+    assert all(why in fail["why"] for fail in result["fail_examples"]), result
+
+
+def load_schedule_grader():
+    spec = importlib.util.spec_from_file_location("g9", BENCH / "graders" / "t9-schedule" / "g9.py")
+    g9 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g9)
+    return g9
+
+
+def some_jobs(rng, most):
+    jobs = rng.randint(2, most)
+    return [rng.randint(1, 9) for _ in range(jobs)], [[0 if a == b else rng.randint(1, 20) for b in range(jobs)] for a in range(jobs)]
+
+
+def test_the_cheapest_links_are_the_cheapest():
+    """Against a table with the cheapest way to reach each set of second jobs. `g9.py --limit` rests on it."""
+    g9, rng = load_schedule_grader(), random.Random(36)
+    for _ in range(150):
+        setup = some_jobs(rng, 10)[1]
+        jobs = range(len(setup))
+        links = rng.randint(0, len(setup) - 1)
+        table = {0: 0}
+        for a in jobs:
+            for used, cost in list(table.items()):
+                for b in jobs:
+                    if a != b and not used >> b & 1:
+                        table[used | 1 << b] = min(table.get(used | 1 << b, 10**9), cost + setup[a][b])
+        assert g9.cheapest_links(setup, links) == min(cost for used, cost in table.items() if used.bit_count() == links), (setup, links)
+
+
+def test_no_plan_is_done_before_the_limit():
+    """Against every plan of a few jobs."""
+    g9, rng, tight = load_schedule_grader(), random.Random(36), 0
+    for _ in range(60):
+        times, setup = some_jobs(rng, 5)
+        machines = rng.randint(1, 3)
+        jobs = range(len(times))
+        best = min(
+            g9.finish_time([[j for j, at in zip(order, where) if at == m] for m in range(machines)], times, setup, machines)
+            for order in itertools.permutations(jobs) for where in itertools.product(range(machines), repeat=len(times)))
+        limit = g9.earliest(times, setup, machines)
+        assert limit <= best, (times, setup, machines)
+        tight += limit == best
+    assert tight > 5, "the limit is never reached, so it says little"
+
+
+def test_grade_py_shows_the_score(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    fake_run(out, "t9-schedule", "good", overlay=BENCH / "graders" / "t9-schedule" / "answer")
+    mod = load_grade_module()
+    mod.run_script_grader = lambda grader, wt: run_grader("t9-schedule", wt, "--quick", "2", "--seconds", "0.2")[2]
+    row = mod.grade_run(str(out), str(out / "t9-schedule-good.meta"))
+    assert row["grade"] == "2/2" and 80 < row["score"] < 110, row
+
+
+SCRIPTED = {"t1-regex": "minire.py", "t2-float": "fmtfloat.py", "t7-sql": "minisql.py", "t8-expr": "pyexpr.py", "t9-schedule": "schedule.py"}
 
 
 @pytest.mark.parametrize("task", sorted(SCRIPTED))

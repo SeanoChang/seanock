@@ -178,7 +178,7 @@ def grade_run(out, meta_path):
     else:
         row["grade"] = f"{result['passed']}/{result['total']}"
         row["full_marks"] = result["passed"] == result["total"]
-        for key in ("audit", "timeouts", "errors", "failed", "fail_examples"):
+        for key in ("score", "audit", "timeouts", "errors", "failed", "fail_examples"):
             if key in result:
                 value = result[key]
                 row["grader_audit" if key == "audit" else key] = value[:6] if isinstance(value, list) else value

@@ -4038,10 +4038,22 @@ thread.
 
 ### Not covered
 
-- **One run per arm.** Each number of the results is one sample.
-- **The tasks do not separate the efforts by marks.** Every arm of GPT-6.3
-  Astra got full marks, also on the two hard tasks. The bench compares time
-  and cost until a harder task is found.
+- **One run per arm, and three on `t9-schedule`.** Each number of the
+  results is one sample, or a few.
+- **The tasks hardly separate the efforts by marks.** Every arm of GPT-6.3
+  Astra got full marks on t1 to t8, also on the two hard tasks. On
+  `t9-schedule` (0.37.0), which has a score in place of marks, all nine runs
+  are between 103.17 and 103.58, and no plan can pass 103.98. The bench
+  compares time and cost until a task with more room is found.
+- **The graders run the module in their own process.** A module that wants to
+  can change the grader's data or its clock. The verifier did so with allowed
+  imports only (2026-12-25). `t9-schedule` now takes its clock before the
+  module is loaded, takes plain lists only, and refuses a finish time that no
+  plan can have. The other graders have the same gap. The audit and the
+  graders are made for a run that does its best, so read an answer whose
+  marks look strange.
+- **The bench does not test what `persistent` is made for.** That is work of
+  many hours. `t9-schedule` gives a budget of 30 minutes.
 - **The first `t7-sql` run at `high` has no file check.** The watchdog's
   file was edited during that run and the run ended with a syntax error
   (fixed in 0.29.0: the script is one function). The run was made again;
@@ -4078,6 +4090,23 @@ thread.
 - **Older evidence in the `codex-exec` skill names GPT-6.1 Sol and GPT-6
   Astra 6.2.** Those lines are the record of runs made before every role
   moved to GPT-6.3 Astra. No instruction sends work to those models.
+
+## CI in two jobs (`.github/workflows/ci.yml`, 0.35.0, 2026-12-25)
+
+All found by the adversary, all Nit. Each needs an odd file name, or an edit of
+the workflow or of a `conftest.py` that a reviewer sees.
+
+- **The test does not notice a test file with another kind of name.** It
+  knows `test_*.py`, `*_test.py` and `test-*.sh`. A shell file such as
+  `new-test.sh`, a `.test.js` file outside the mods, a file in a folder that
+  pytest skips (`build`, a dot folder) and a `collect_ignore` in a
+  `conftest.py` pass without a word.
+- **The values of a job are not all held.** `ref: dev` under a checkout, another
+  `runs-on` or Python version, and one concurrency group for all branches
+  leave the test green.
+- **Some harmless edits turn the test red:** a comment or an empty line in a
+  `run:` block, and `workflow_dispatch` as a trigger. Each kind takes one
+  changed line in the test.
 
 ## The finish line (`working.expectation`, `config/claude/skills/finish-line`, 0.36.0, 2026-12-25)
 
