@@ -1,0 +1,156 @@
+<title>Study Template</title>
+<meta name="va:format" content="study">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link data-va="fonts">
+<style data-va="claude.css"></style>
+<style data-va="katex.css"></style>
+<style>
+  /* page layout only: tokens, never literal colours */
+</style>
+
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <button class="btn ghost icon menu-btn" data-docs-menu aria-label="Open sections"><span data-icon="layers"></span></button>
+    <a class="brand" href="#lecture"><span class="brand-mark" data-icon="book" data-size="14"></span>Virtual Memory <span class="brand-sub">Study</span></a>
+    <span class="spacer"></span>
+  </div>
+</header>
+
+<div class="docs">
+  <aside class="docs-side" aria-label="Sections"></aside>
+  <main class="docs-main">
+    <!-- Plan: Study · one section for each lecture (words first, then rows), one table to compare, the gap list by
+         risk, then the review questions. Each section has a kind (its icon) and a hue (its colour). -->
+
+    <section class="doc-page" id="lecture" data-group="Lectures" data-title="TLB and demand paging" data-kind="lecture" data-hue="blue">
+      <div class="doc-head">
+        <span class="eyebrow">Lecture 15</span>
+        <h1>TLB and demand paging</h1>
+        <p class="lede">Paging costs an <mark>extra memory read for each level</mark> of the page table. The TLB <mark>caches translations</mark> to remove that cost. Demand paging uses the <mark>valid bit</mark> to load a page only when the program touches it.</p>
+      </div>
+
+      <div class="note" data-toc="Words first">
+        <p class="note-kicker"><span data-icon="words" data-size="16"></span><span>Words first · the lecture uses these four</span></p>
+        <dl class="halves">
+          <dt>VPN</dt><dd><b>Virtual page number.</b> The high bits of a virtual address. It says which page.</dd>
+          <dt>PPN</dt><dd><b>Physical page number.</b> The number of the frame in RAM that holds the page.</dd>
+          <dt>PTE</dt><dd><b>Page table entry.</b> One row of the page table. It holds the PPN and the bits, such as valid and protection.</dd>
+          <dt>MMU</dt><dd><b>Memory management unit.</b> The hardware that turns a virtual address into a physical one on every access.</dd>
+        </dl>
+      </div>
+
+      <dl class="rows">
+        <dt>Problem</dt>
+        <dd><span>The page table lives in memory. So each load needs <mark>1 more read</mark> with a one-level table, and 2 more with a two-level table.</span><span>Also, a whole process had to fit in RAM before it ran, though it touches only a small part at a time.</span></dd>
+        <dt>Parts</dt>
+        <dd><span><b>TLB.</b> A small cache of VPN → PPN pairs inside the MMU.</span><span><b>Valid bit.</b> The hardware traps when the page is not in RAM.</span><span><b>Page-fault handler.</b> It finds a frame, reads the page from disk, fixes the PTE and restarts the instruction.</span></dd>
+        <dt>Result, and next</dt>
+        <dd><span>Memory now looks <mark>as large as the disk</mark>. But when every frame is full, each page that comes in needs another page to go out. The choice of that page is the next lecture.</span></dd>
+      </dl>
+
+      <h2 id="lecture-words">Words of this lecture</h2>
+      <dl class="rows terms">
+        <dt><b>TLB</b><span>tens to a few thousand entries</span></dt>
+        <dd><span>Caches recent <mark>VPN → PPN pairs</mark>. It works because a program uses the same few pages again and again.</span><span class="like"><b>Like</b>a speed-dial list instead of the phone book.</span></dd>
+        <dt><b>ASID tag</b></dt>
+        <dd><span>Marks each entry with its process, so a context switch <mark>need not flush</mark> the TLB.</span><span class="like"><b>Like</b>name labels on shared fridge shelves.</span></dd>
+        <dt><b>Valid bit and page fault</b></dt>
+        <dd><span><mark>Clear bit, then a trap.</mark> The handler checks that the address is legal. If it is not, the process gets a segmentation fault.</span><span class="like"><b>Like</b>a "see the librarian" slip on an empty shelf.</span></dd>
+      </dl>
+    </section>
+
+    <section class="doc-page" id="compare" data-group="Lectures" data-title="Who handles a TLB miss" data-kind="table" data-hue="teal">
+      <div class="doc-head">
+        <span class="eyebrow">Compare</span>
+        <h1>Who handles a TLB miss</h1>
+        <p class="lede">The two designs differ in <mark>who walks the page table</mark>. The rest follows from that.</p>
+      </div>
+      <div class="table-wrap"><table class="table fold"><thead><tr><th>Design</th><th>Who walks the table</th><th>What the OS may choose</th><th>Cost of a miss</th></tr></thead><tbody>
+        <tr><th>Hardware-managed</th><td>The MMU, with a table of fixed layout</td><td>Nothing about the layout</td><td>A few memory reads</td></tr>
+        <tr><th>Software-managed</th><td>The OS, in a trap handler</td><td>Any table structure</td><td>A trap, then the reads</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section class="doc-page" id="gaps" data-group="Review" data-title="What is missing" data-kind="gaps" data-hue="orange">
+      <div class="doc-head">
+        <span class="eyebrow">Plan</span>
+        <h1>What is missing</h1>
+        <p class="lede"><mark>Four gaps</mark>, sorted by risk. <mark>Two are high risk</mark>, so start there.</p>
+      </div>
+
+      <div class="stack" data-hue="orange" data-toc="High risk">
+        <p class="group-head"><span class="cells" aria-hidden="true"><i></i><i></i><i></i></span><b>High risk</b><span>2 gaps · do these first</span></p>
+        <dl class="rows gaps">
+          <dt><b>Page replacement</b><span>No note yet</span></dt>
+          <dd><span>Definitions with <mark>near-identical wording</mark>: the stack property, thrashing.</span></dd>
+          <dt><b>Counting problems</b><span>Lost the most points in the last test</span></dt>
+          <dd><span>The wrong options are the <mark>off-by-one counts</mark>: memory reads, disk reads, fault counts.</span></dd>
+        </dl>
+      </div>
+
+      <div class="stack" data-hue="yellow" data-toc="Medium risk">
+        <p class="group-head"><span class="cells" aria-hidden="true"><i></i><i></i><i class="off"></i></span><b>Medium risk</b><span>1 gap</span></p>
+        <dl class="rows gaps">
+          <dt><b>Paging basics</b><span>This lecture assumes it</span></dt>
+          <dd><span>VPN and offset, and the two-level walk. <mark>Twenty minutes of review</mark> covers it.</span></dd>
+        </dl>
+      </div>
+
+      <div class="stack" data-hue="slate" data-toc="Low risk">
+        <p class="group-head"><span class="cells" aria-hidden="true"><i></i><i class="off"></i><i class="off"></i></span><b>Low risk</b><span>1 gap</span></p>
+        <dl class="rows gaps">
+          <dt><b>Segmentation</b><span>One slide, no problem set</span></dt>
+          <dd><span>Base and bounds, and why the segments have different sizes.</span></dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="doc-page" id="questions" data-group="Review" data-title="Questions" data-kind="questions" data-hue="violet" data-check="none">
+      <div class="doc-head">
+        <span class="eyebrow">Check</span>
+        <h1>Questions</h1>
+        <p class="lede">Pick an option, say how sure you are, then check. A miss, and a right answer you were not sure of, go to the redo list under the questions.</p>
+      </div>
+      <div class="quiz" id="quiz"></div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<script data-va="kit.js"></script>
+<script>
+  Kit.init();
+  // Each wrong option is a belief a student can hold after a quick read. The options share one sentence frame.
+  Kit.quiz(document.getElementById('quiz'), { questions: [
+    { topic: 'Lecture 15 · TLB', hue: 'blue', rule: 'A TLB hit removes the table walk, not the permission check.', redo: 'Write what a TLB hit removes, and what it keeps.',
+      stem: 'A process writes to an address, and the TLB holds a valid entry for the page. Which statement is true?',
+      options: [
+        { text: 'The write cannot fault, because a hit proves that the page is writable.', mark: 'a hit proves that the page is writable', belief: 'A TLB hit rules out every fault.', why: 'A hit removes the walk only. The permission bits are still checked.' },
+        { text: 'The write can still fault, because the entry carries the permission bits.', mark: 'the entry carries the permission bits', ok: true, why: 'The entry holds a copy of the bits, and the MMU checks them on each access.' },
+        { text: 'The write can still fault, because the MMU walks the page table again.', mark: 'the MMU walks the page table again', belief: 'The bits are read from the page table on each access.', why: 'On a hit there is no walk. The bits come from the TLB entry.' },
+      ] },
+    { topic: 'Lecture 15 · TLB', hue: 'blue', rule: 'Without ASID tags, a context switch flushes the TLB.', redo: 'Write why two processes cannot share TLB entries without a tag.',
+      stem: 'The TLB has no ASID tags. The OS switches from process A to process B. Which statement is true?',
+      options: [
+        { text: 'The OS flushes the TLB, because the same VPN maps to another frame in B.', mark: 'the same VPN maps to another frame in B', ok: true, why: 'Each process has its own address space, so an entry of A is wrong for B.' },
+        { text: 'The OS keeps the TLB, because a VPN names one frame in every process.', mark: 'a VPN names one frame in every process', belief: 'Virtual addresses are global.', why: 'A VPN has a meaning only inside one address space.' },
+        { text: 'The OS keeps the TLB, because the new table base replaces the entries.', mark: 'the new table base replaces the entries', belief: 'A change of the page-table base updates the cached entries.', why: 'The MMU looks in the TLB before the page table. So an entry that stays is used for B, and it names a frame of A.' },
+      ] },
+    { topic: 'Lecture 15 · Demand paging', hue: 'teal', rule: 'After a page fault, the faulting instruction runs again from its start.', redo: 'Write the four steps of the page-fault handler in order.',
+      stem: 'A load touches a legal page that is on disk. The handler reads the page in and fixes the PTE. What runs next?',
+      options: [
+        { text: 'The instruction after the load, because the handler finished the load.', mark: 'the handler finished the load', belief: 'The handler completes the access for the program.', why: 'The handler only makes the page present. The load itself did not happen.' },
+        { text: 'The signal handler of the process, because every fault is an error.', mark: 'every fault is an error', belief: 'A page fault and a segmentation fault are the same.', why: 'The address is legal, so the fault is a normal event and the process never sees it.' },
+        { text: 'The same load again, because the first try did not complete.', mark: 'the first try did not complete', ok: true, why: 'The hardware restarts the instruction, and this time the page is present.' },
+      ] },
+    { topic: 'Counting', hue: 'orange', rule: 'Reads for one load on a TLB miss = one for each table level, plus one for the data.', redo: 'Count the reads again for a three-level table.',
+      stem: 'The page table has two levels, and the MMU walks it. A load misses in the TLB. How many memory reads does the load need?',
+      options: [
+        { text: '2 reads', belief: 'The walk is the whole cost.', why: 'Two reads find the frame. The load still has to read the data.' },
+        { text: '3 reads', ok: true, why: 'One read for each of the two levels, then one for the data.' },
+        { text: '1 read', belief: 'A miss costs time but no memory reads.', why: 'The walk reads one table entry at each level.' },
+        { text: '4 reads', belief: 'The TLB lookup is a memory read.', why: 'The TLB is inside the MMU. Its lookup reads no memory.' },
+      ] },
+  ] });
+  Kit.docs();
+</script>

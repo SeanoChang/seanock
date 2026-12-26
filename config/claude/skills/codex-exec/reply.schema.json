@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["result", "changes", "evidence", "not_covered", "open"],
+  "properties": {
+    "result": {"type": "string", "enum": ["done", "partial", "blocked"]},
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "what"],
+        "properties": {"file": {"type": "string"}, "what": {"type": "string"}}
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "output"],
+        "properties": {"command": {"type": "string"}, "output": {"type": "string"}}
+      }
+    },
+    "not_covered": {"type": "array", "items": {"type": "string"}},
+    "open": {"type": "array", "items": {"type": "string"}}
+  }
+}

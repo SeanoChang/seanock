@@ -51,8 +51,9 @@ def git_env():
 
 
 def git(cwd, *args):
-    done = subprocess.run(["git", "-c", "init.defaultBranch=main", *args], cwd=cwd, capture_output=True,
-                          text=True, env=git_env(), timeout=60)
+    # The clean-up git starts in the background leaves a lock file for a moment, and one test compares the whole folder.
+    done = subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
+                          cwd=cwd, capture_output=True, text=True, env=git_env(), timeout=60)
     assert done.returncode == 0, done.stderr
     return done.stdout
 

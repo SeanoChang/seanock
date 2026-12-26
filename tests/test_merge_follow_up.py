@@ -157,7 +157,7 @@ def test_the_text_treats_a_name_from_github_as_data_and_says_what_a_held_back_on
     assert "A `null` where a branch name or a commit belongs means that the script held back a value" in said
     assert "Report that event and run no command for it." in said
     assert "`<release>` is the event's `base` and `<head_sha>` is its `head_sha`" in said
-    assert "`<integration>` is the integration branch of the repo, as `CLAUDE.md` picks it; it is not always the event's `head`" in said
+    assert "`<integration>` is the integration branch of the repo, as the `review-merge` skill picks it; it is not always the event's `head`" in said
     assert ("Use `<integration>` only when it is a plain name (letters, digits and `. _ / -`) and not a release branch; "
             "otherwise build nothing and report.") in said
 

@@ -47,9 +47,12 @@ NEW_RULES = ("working.checkpoints", "working.design-gate")
 def rule(name, raw=None):
     """The text of one named rule: from its `rule:` line to the next one, the
     next heading, or the end of the file."""
-    raw = RULES.read_text(encoding="utf-8") if raw is None else raw
+    if raw is None:  # the rule file, then the two skills whose rules load on demand
+        skills = RULES.parent / "skills"
+        raw = "\n".join(path.read_text(encoding="utf-8") for path in (
+            RULES, skills / "review-merge" / "SKILL.md", skills / "delegate" / "SKILL.md"))
     found = re.search(rf"^<!-- rule: {re.escape(name)} -->\n(.*?)(?=^<!-- rule: |^#|\Z)", raw, flags=re.M | re.S)
-    assert found, f"CLAUDE.md has no rule named {name}"
+    assert found, f"no rule file has a rule named {name}"
     return found.group(1)
 
 

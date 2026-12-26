@@ -15,6 +15,10 @@ it. Your CLAUDE.md rules apply in full.
   Return. Start by restating the goal, the files you may touch, and the check
   that proves the work done. If the brief lacks Goal, Files or Done, return
   what is missing instead of guessing.
+- A Done line may say "write the check first" in place of a command. That
+  is a goal brief, and nothing is missing from it. Write tests from the
+  contract that Context names, see them fail, build until they pass, and
+  give your command and its output under Evidence.
 - Touch only the files in your brief. Anything else that needs changing goes
   in your report as a suggestion.
 - When the brief asks for a markdown document or a vault note, load the

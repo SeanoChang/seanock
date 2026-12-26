@@ -1,0 +1,15 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 2
+# codex-run stops a run that passes max_seconds or is silent for idle_seconds.
+max_seconds = 3000
+idle_seconds = 600
+allow = ["minire.py"]
+commit_message = "start"
+
+[grader]
+kind = "script"
+file = "t1-regex/g1.py"
+answer = "t1-regex/answer"
+allowed_imports = ["__future__", "typing", "dataclasses", "functools", "itertools", "collections", "enum", "sys"]
+forbidden_names = ["re", "regex", "sre_compile", "sre_parse", "sre_constants", "fnmatch", "glob", "eval", "exec", "__import__", "importlib", "subprocess"]

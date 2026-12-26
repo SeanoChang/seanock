@@ -1,0 +1,14 @@
+# What run.sh and grade.py need to know about this task.
+role = "builder"
+tier = 2
+max_seconds = 3000
+idle_seconds = 600
+allow = ["fmtfloat.py"]
+commit_message = "start"
+
+[grader]
+kind = "script"
+file = "t2-float/g2.py"
+answer = "t2-float/answer"
+allowed_imports = ["__future__", "typing", "math", "fractions", "functools", "sys"]
+forbidden_names = ["repr", "format", "ascii", "decimal", "Decimal", "eval", "exec", "__import__", "importlib", "subprocess"]

@@ -55,6 +55,9 @@ class Repo:
         self.git("init", "-q", "-b", "main", ".")
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "t")
+        # The clean-up git starts in the background leaves a lock file for a moment, and one test compares the whole folder.
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
         (self.root / "src" / "app.py").write_text("def greet():\n    return 'hello'\n")
         (self.root / "tests" / "test_app.py").write_text("import unittest\n")
         self.commit("the app")

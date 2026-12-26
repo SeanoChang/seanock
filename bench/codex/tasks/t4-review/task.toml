@@ -1,0 +1,12 @@
+# What run.sh and grade.py need to know about this task. A review: the run
+# changes no file, so no allow pattern is given and grade.py lists any change.
+role = "verifier"
+tier = 2
+max_seconds = 1800
+idle_seconds = 600
+allow = []
+commit_message = "Add signed session tokens and a revocation list"
+
+[grader]
+kind = "manual"
+file = "t4-review/README.md"

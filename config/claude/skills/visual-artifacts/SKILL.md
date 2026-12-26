@@ -5,11 +5,11 @@ description: >-
   concept (3D, simulation, chart, data visualization), a product prototype with
   no backend, a learning guide or report, or a development plan page
   (architecture map, decisions, call trees, task graph). Picks one format
-  (Quick, Guide, Learn, Explorable, Prototype, Plan) and publishes an Artifact.
-  Use even for a bare "make an html", "visualize this", "3D", "chart this", "let
-  me try it", "mock up the app", "walk me through", "homework solutions", "step
-  by step", "quick overview", "explain X so I can teach it", "write up the
-  design", "make the plan page" or "architecture doc". Offer (do not build) a
+  (Quick, Guide, Learn, Study, Explorable, Prototype, Plan) and publishes it.
+  Use even for "make an html", "visualize this", "chart this", "let me try
+  it", "mock up the app", "walk me through", "homework solutions", "exam
+  review", "step by step", "quick overview", "explain X so I can teach it",
+  "write up the design", "make the plan page" or "architecture doc". Offer (do not build) a
   step-through when a chat explanation has not landed after two rounds, and a
   Plan page when a plan has three or more tasks. A learning request that names
   no medium comes here. Not for markdown docs, notes, repo files or vault notes
@@ -26,15 +26,19 @@ one screen, then the claims and decisions, then tasks an agent can pick up.
 
 ## Non-negotiables
 
-- **The look is the Claude docs, and it comes from `assets/claude.css`**, the
-  one theme for every page (section 4, "Theme"). Sans body text, serif headings
-  only, a near-white page, hairlines, grey pills for the current item. Do not
-  invent a palette, font set or component style per page. Page CSS only
-  arranges.
-- **Colour: blue, orange, purple and gray only.** Sean is red–green
-  colour-blind. Data colours come from `--s1`…`--s6`; lines and scatter use
-  `--s1`–`--s4`. Every colour is paired with a text label or a pattern, so
-  state never depends on colour alone. Status always has an icon and a word.
+- **The look comes from `assets/claude.css`**, the one theme for every page
+  (section 4, "Theme"). Sans body text, serif headings only, a near-white
+  page, grey pills for the current item. Colour, the marker, notes, ruled rows
+  and tables carry the structure (section 4, "Blocks"). Do not invent a
+  palette, font set or component style per page. Page CSS only arranges.
+- **Colour comes in two sets, and neither carries meaning alone.** Sean is
+  red–green colour-blind. Data colours come from `--s1`…`--s6`; lines and
+  scatter use `--s1`–`--s4`. A block takes one of six topic hues with
+  `data-hue`: blue, orange, teal, yellow, slate or violet, one hue for each
+  topic or kind of block. Every colour is paired with a text label, an icon
+  or a pattern, so state never depends on colour alone. Status always has an
+  icon and a word. No red. No plum or mauve as the colour of a block: he
+  rejected it (2026-12-15).
 - **One worked example first, then the parts.** The first screen plays one
   real case end to end (a request, a task, a proof). Quick pages skip this: they state the answer and stop. Every later section
   zooms into one part of that example and reuses its numbers (section 2).
@@ -52,6 +56,11 @@ one screen, then the claims and decisions, then tasks an agent can pick up.
 - **Code plays.** `Kit.trace`, in Guide and Learn: the full code on the left, the
   running line lit, and the example's real state on the right. Never pair an
   algorithm with a separate abstract picture.
+- **A mechanism that is not code is a strip or a board, never pseudocode.**
+  A lookup, a path walk, a protocol exchange or a cache fill has no source
+  to read, and invented code makes it slower to understand. Draw the things
+  it touches in order (`Kit.strip`), or the parts and what passes between
+  them (a figure). `Kit.trace` is for code that exists.
 - **Writing at about 60% of ASD-STE100** (section 5). Math in LaTeX through
   KaTeX, never plain text or Unicode.
 - **Interaction must teach.** A control earns its place when it changes
@@ -89,6 +98,7 @@ ask.
 | "quick", "overview", "summary" | **Quick** | reads the answer and moves on | `references/quick.md` |
 | "guide", "walkthrough", "report", "step by step" | **Guide** | reads a direct explanation, fully open | `references/guide.md` |
 | "review", "drills", "teach me", "explain X so I can teach it", a paper or a topic to study with no format named | **Learn** | reads in layers, makes decisions and answers checks | `references/learn.md` |
+| "exam review", "final review", "midterm review", "course review", "study page" | **Study** | comes back many times: the words, each lecture, what is missing, hard questions | `references/study.md` |
 | he accepted your offer after a chat explanation did not land | **Step-through** (a short Learn page) | makes the key decision at each of 4–7 steps | `references/learn.md`, "Step-through variant" |
 | "design doc", "architecture", "development plan", "write up the plan", or he accepted your Plan offer | **Plan** | reviews the change on a map, behaviour claims with call trees and real code, the decisions, and tasks linked to files; answers open decisions and comments in one reply; copies tasks to agents | `references/plan.md` |
 
@@ -107,9 +117,11 @@ that format. Never build a control that switches between formats on the page.
 | quick, overview, summary, quick review, tl;dr | **Quick** | the answer, one figure or table, the key numbers. A single concept: one screen, 150 words (`va:size` `concept`). A landscape such as a vendor comparison: three screens, 400 words (`landscape`) | questions, tabs, anything collapsed | `references/quick.md` |
 | guide, walkthrough, walk me through, step by step, report, solve | **Guide** | a direct explanation from start to end, fully open | questions, predictions, gates, locks, "Test yourself", rubrics | `references/guide.md` |
 | review, drills, practice, learn, teach me, quiz me, or no format named | **Learn** | the full teaching flow in section 2 | depth tabs | `references/learn.md` |
+| exam review, final review, midterm review, course review, study page | **Study** | one section for each lecture (words first, then rows), a gap list by risk, and a quiz at the end | decisions or gates on the way, a row of text cards, a page with no quiz | `references/study.md` |
 
 - **No format named means Learn.** State the choice in one line.
 - "Review" alone means Learn, because he wants drills. "Quick review" means Quick.
+  A review of an exam or of a whole course means Study.
 - **Math in a Guide** reads like a typeset solution set (`.latex`): a statement box,
   run-in `Step N:` labels, row operations as one line of working, matrices redrawn only
   at checkpoints, then an answer box. Not one display per row operation. No side columns,
@@ -177,6 +189,25 @@ Sean's teaching style, carried into every learning page:
   - numbers in the stem make the reader compute ("0.4 s queue against 1.5 s
     of prefill"), not recall;
   - the answer's position varies across the page (`answer-position`).
+- **Review questions are hard to guess** (`Kit.quiz`): a set of
+  multiple-choice questions for review or exam practice, one card for each.
+  The reader picks an option and says how sure they are, on four cells from
+  "a guess" to "sure". A miss goes to a redo list, and so does a right answer
+  below "fairly sure"; the miss the reader was most sure of comes first.
+  Write each question so that only a reader who studied can tell the options
+  apart:
+  - every wrong option is a named wrong belief (`belief`), with the reason
+    that it fails (`why`). A wrong option with no belief is an error
+    (`option-no-belief`);
+  - the options of a question share one sentence frame and differ in one
+    detail: the outcome and its reason ("cannot fault, because …" against
+    "can still fault, because …"), or neighbouring counts (8, 9 and 10
+    reads). `mark` holds the words that differ, and the page marks them after
+    the check;
+  - the options have like length, and the true option changes position
+    (`options-uneven`, `answer-position`);
+  - `rule` is the one sentence that settles the question, and `redo` is the
+    task that he writes from a blank page when the question is on the list.
 - **Open questions close every learning page** (`Kit.openQuestions`): two or
   three free-answer questions, each with a 5-point rubric in
   `details.rubric-d`. One question asks for a design change, one for a
@@ -246,10 +277,15 @@ compared or explored, do not summarize it in text.
 | growth, a trade-off curve, a comparison over time | a line chart (log toggle when the series differ by orders of magnitude) | `Kit.lineChart` |
 | a part-to-whole budget (memory, tokens, time) | a stacked bar that the reader can scrub | `Kit.stackBar` |
 | hardware or a layout along three real axes (TP × PP × DP, a chip, a rack) | a three.js model paired with flat grids that carry the exact reading | three.js, see "When to use 3D" |
-| a hierarchy, a set of decisions, a taxonomy | a tree or mind map | D3 (`d3.hierarchy`, `d3.tree`) |
+| a hierarchy, a set of decisions, a taxonomy | a tree | D3 (`d3.hierarchy`, `d3.tree`) |
+| how the topics of a course or a field hang together: one root fact, groups, the items in each group, and why each one follows the last | a mind map whose lines say why: a labelled line for every link, a letter badge on each group, a number on each item, a detail card for the pick | `Kit.mindmap` |
 | a network, flows between many parts | a force layout or Sankey | D3 |
 | a derivation or proof | like a typeset solution: named steps, compact working, matrices at checkpoints, an answer box | `.latex`, `.statement`, `.answer`, `.slip` |
-| options against criteria | a table, with the chosen row marked | `.table` |
+| options against criteria, or the same facts about several things | a table, with the chosen row marked | `.table` |
+| a problem, its parts and what it costs; a list of terms; a list of gaps | ruled rows: a label column, and the text beside it | `.rows`, `.rows.terms` |
+| what must not be missed: traps, the words to know, an answer | a note: a tinted block with a full outline | `.note` |
+| a mechanism that touches things in order and pays for each: a path walk, a lookup, a chain of reads with a cache | a strip of blocks under the name of each stop, the count beside Play, and a line that says why each block is there | `Kit.strip` |
+| a set of review or exam questions | a card for each question, boxed options, a confidence scale, and a redo list of what to write again | `Kit.quiz` (Learn and Study) |
 | code that is not a running example (an API, a config), or code beside a state machine in Learn | `figure.codeblock`, never a plain `<pre>` (`code-plain`); tie it to the figure it implements | `Kit.code`, `Kit.scenarios` |
 | a part of a system with more to say than fits | a side pane with its own diagram, In / Out, key numbers and failure modes | `Kit.pane`, `Kit.paneCard` |
 
@@ -274,13 +310,13 @@ Work in the scratchpad. Write a source page with placeholders, assemble it,
 check it, then publish the assembled file.
 
 Start from the template for the format: `templates/quick.src.html`,
-`templates/guide.src.html`, or `templates/learn.src.html` (also for a
+`templates/guide.src.html`, `templates/study.src.html`, or `templates/learn.src.html` (also for a
 step-through). A plan starts from `templates/plan.src.html`. Each shows every
 part working together.
 
 ```html
 <title>Optimizer Lab</title>
-<meta name="va:format" content="learn">        <!-- quick | guide | learn | explorable | prototype; a plan has none -->
+<meta name="va:format" content="learn">        <!-- quick | guide | learn | study | explorable | prototype; a plan has none -->
 <meta name="claude:viewport-fit-sides" content="cover">
 <link data-va="fonts">
 <style data-va="claude.css"></style>
@@ -325,8 +361,9 @@ them.
 
 - **Surfaces.** A near-white page (`--bg`). White surfaces (`--surface`) only
   for objects the reader operates or reads as a unit: figures, cards, inputs,
-  tables, the stage. Hairlines (`--line`) separate everything else. Do not box
-  every section.
+  tables, the stage. A note and a table have a border. Hairlines (`--line`)
+  separate everything else. Do not box every section, and do not put a line
+  between every row of a table.
 - **Type.** Sans (Albert Sans, standing in for Anthropic Sans) for body text,
   UI, captions and numbers, in soft ink (`--ink-2`). Serif (Source Serif 4,
   standing in for Anthropic Serif) **only** for `h1`, `h2` and the brand.
@@ -334,9 +371,19 @@ them.
   `!=` stays `!=`. Headings use regular weight; hierarchy comes from size and
   space.
 - **No staircases.** Lists, ladders and nav items share one left edge. Depth is
-  shown by order and labels, never by indenting each item further.
-- **Current item = grey pill** (`--pill`), as in the docs sidebar and segmented
-  controls. Clay is not a selection colour.
+  shown by order and labels, never by indenting each item further. One
+  exception: the outline that `Kit.docs` puts under the current sidebar link
+  is indented, two depths at most, because it is the outline of that section.
+- **Current item = grey pill** (`--pill`), as in segmented controls. In the
+  docs sidebar the current link takes the fill of its section's hue
+  (`data-hue`), and the grey pill when the section has none. Clay is not a
+  selection colour.
+- **One column, two widths.** A docs page is one column: every block in a
+  section has the same width, and a block may split in two inside itself.
+  Narrow is 780 px, centred. Wide is the whole room beside the sidebar. The
+  reader picks with Narrow / Wide at the foot of the sidebar, and the choice
+  is kept. Do not give a block in a `.doc-page` a `max-width` of its own:
+  it would stay narrow in wide mode.
 - **One accent per view.** Clay marks the focal thing inside a figure: the
   current step, the line the story is about, the one key action. If two things
   wear clay, neither stands out.
@@ -354,6 +401,39 @@ them.
   `prefers-reduced-motion`.
 - **Phone width works** (390 px): rails stack under the stage, tables and
   diagrams scroll inside their own box, nothing scrolls the page sideways.
+
+### Blocks
+
+Sean found the quiet pages hard to study from: too little colour, prose in
+small table cells, three text cards in a row, and a trap list that read as a
+footnote (2026-12-14). These blocks replace those forms. He judged each one
+on a sample page. All are CSS, with no call.
+
+| Block | Use it for | Markup |
+|---|---|---|
+| `data-hue` | the colour of one topic, or of one kind of block. Everything inside takes it | `data-hue="blue"` (`orange`, `teal`, `yellow`, `slate`, `violet`; `none` takes a hue away) on a section, a block or a `tbody` |
+| `mark` | the few words that carry the point | `<mark>second name for the same inode</mark>` |
+| `.note` | what must not be missed: traps, the words to know, an answer | `div.note[data-hue]` holds a `p.note-kicker`, an optional `h3`, then `p` or a `dl` of `dt` and `dd` rows |
+| `.rows` | a problem, its parts and its cost; any label with its text | `dl.rows`: `dt` is the label, `dd` holds one `span` for each line. `--lab` sets the width of the label column |
+| `.rows.terms` | a list of terms or of gaps | `dt` holds `b` (the name) and `span` (one quiet line); `dd` holds a `span`, then `span.like` with `b` "Like" for an analogy |
+| `.table` | facts to compare across rows | `div.table-wrap` holds `table.table`. `.fold` makes each row a block on a phone (not `.stack`: that class is a flex column); a `.fold` table has no `rowspan`, because the block of the next row would lose its first cell. `.dense` is for many columns of data. `small` is a quiet line in a cell, `td.quiet` a quiet column, and `tr.grp` with one `th[colspan]` the head of a group |
+| inline `code` with an API route | the method of the route in its own colour, because the method is what he looks for | `<code>POST /v1/payments</code>`; `Kit.init()` wraps the method |
+| `.cells` | a level or a small count, beside the words that say it | `span.cells` holds `i` (filled) and `i.off` (empty). A `p.group-head` holds the meter, a `b` name and a `span` count |
+
+- **Text in these blocks is 15 px or larger.** The main text of a row or of a
+  cell is 17 px.
+- **No row of text cards.** Three boxes of prose side by side are not read.
+  Use `.rows`.
+- **A table holds facts to compare, not paragraphs.** A cell is one or two
+  short sentences. Sort the rows by what the reader needs first: risk, not
+  lecture number. A value that repeats down a column goes into a quiet column
+  or a group head.
+- **One rule in a table, under the heads.** Bands separate the rows.
+- **A warning is a note.** It is never dim text under a table.
+- **The marker is rare:** three marks at most in a key line, one in a row.
+  When a third of the words are marked, nothing is marked.
+- **A hue is for a topic or a kind of block, not for data.** Never use a
+  `--hue-*` token as a series colour in a chart.
 
 ### Theme
 
@@ -482,7 +562,14 @@ fallback.
    words with no figure, chart, table, image or derivation (`no-visual`; open-question
    sections are exempt), a check whose answer is much longer than every other
    option (`options-uneven`), and most checks putting the answer in one position
-   (`answer-position`). `alert()`, `confirm()` and `prompt()` in script code are
+   (`answer-position`). The questions of a `Kit.quiz` are read from the
+   rendered page: a wrong option with no `belief` or no `why`
+   (`option-no-belief`, an error), a question without exactly one true option
+   or whose true option has no `why` (`quiz-answer`, an error), and the same
+   two warnings for length and position. A study page with no quiz is an
+   error (`study-no-question`). On a quick, guide, learn or study page,
+   three or more text cards in one row get a warning (`card-row`): write
+   them as ruled rows. `alert()`, `confirm()` and `prompt()` in script code are
    errors (`dead-api`); the same text inside a string, regex or comment only
    warns (`dead-api-text`), so read that warning instead of ignoring it. On Plan pages it errors when a task touches a block
    that is not on the map, or depends on a task that does not exist
@@ -523,7 +610,11 @@ fallback.
 ## Kit reference
 
 `Kit.init()` fills `[data-icon]`, wires `[data-copy]` buttons and `.term`
-popovers. A `[data-copy]` button aimed at a rendered codeblock copies the code
+popovers, and copies each column head into the cells of a `table.fold` (the
+head of the real column, also where a cell spans columns or the head has two
+rows). In
+inline code that holds an API route (`GET /v1/orders`), it gives the method
+its own colour: GET blue, POST teal, PUT yellow, PATCH violet, DELETE orange. A `[data-copy]` button aimed at a rendered codeblock copies the code
 without line numbers; a diff keeps its + and − signs. Then, as needed:
 
 | Call | Does |
@@ -539,7 +630,7 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `plan()` | Plan pages: task states from dependencies (icon + word), the task graph, Current / Proposed map, task ↔ block ↔ file selection said in words, "Brief" and "Copy all tasks" as agent-ready markdown (each Key change as a fenced block with its pins), claim numbers and the claim list, the change size, each task's Key change (copies of the claim code it names, then its own), a Code button on each file row that has code on the page (opens a copy linked to its claim or task) and Open all code; under review, numbered decisions, "N to answer", comments, struck calls and the Respond reply; returns `{select, brief, briefAll, response}` |
 | `code(fig)` (run by `init`) | `figure.codeblock`: line numbers (old and new in a diff), + and − signs, syntax colour (keywords purple, function names blue, constants and numbers orange, strings teal, comments gray; the language from `language-*` on the code or the file's extension, `language-pseudo` for pseudocode), highlighted lines, each pin's note (number, icon, word) in a row under its line |
 | `calls(fig)` (run by `init`) | `figure.calls`: a call tree from html-plan's text notation; each mark a sign and a word, with a legend |
-| `docs({onShow, mode, gate})` | docs layout for Guide and Learn: one continuous page, sidebar that follows the section in view and shows done / locked, "In this section" rail, deep links; `gate: 'auto'` locks later steps until the current check is answered (`mode: 'paged'` only for reference docs) |
+| `docs({onShow, mode, gate})` | docs layout for Guide and Learn: one continuous page, sidebar that follows the section in view and shows done / locked, the outline of the section on screen under its link (its `h2`, `h3`, figure and "Go deeper" titles and any `[data-toc]` label, two depths), deep links. The page is one column: 780 px centred, or the whole room in wide mode (Narrow / Wide at the foot of the sidebar, kept across visits). On a `.doc-page`, `data-kind` (`questions`, `table`, `plan`, `words`, `gaps`, `lecture`, `steps`, `map`) sets the icon of its sidebar link and `data-hue` its colour. `gate: 'auto'` locks later steps until the current check is answered (`mode: 'paged'` only for reference docs). Returns `{show, refresh, pages, mode, current}`; call `refresh()` after a script adds headings |
 | `trace(el, {code, lang, interval, steps})` | code player. `el` is `<div class="trace">`. `lang` colours the code (`'python'`, `'go'`, ...); with no `lang` it is coloured as pseudocode, and `lang: 'text'` keeps it plain. `steps: [{line: 12 or '3-4,7', op, note, changes: [{name, from, to}], state}]`; `state` is trusted HTML. Compute states by running the code's logic in the page. A wrong line throws |
 | `stageMap(el, {groups: [{group, stages}], current})` | one stage's place in a pipeline: count, every stage by group, neighbours |
 | `depth()` | retired: hides old Skim/Read/Deep tabs. Never call it in a new page |
@@ -550,6 +641,9 @@ without line numbers; a diff keeps its + and − signs. Then, as needed:
 | `pane.open(items, i, {onSelect})` / `pane.close()` | the side pane for expanded views: `items: [{key, eyebrow, title, html, after(body)}]`; ← → step, Esc closes, a `#link` inside closes and scrolls |
 | `paneCard({fig, lede, in, out, numbers, fails, link})` | the standard deep-dive for one part of a system, as HTML for a pane item |
 | `openQuestions(root, {topic})` | `.openq` blocks (h3, `.decide-q`, textarea, `details.rubric-d`); one floating bar once every box has text: Copy all for Claude, and Grade all here via `sample`; returns `{prompt, sync}` |
+| `mindmap(el, {nodes, links, look, layout, labels, depth, legend, walk, onFocus})` | a mind map whose lines say why, in an empty `div.mindmap`. A node is `{id, parent, label, hue}`: the node with no parent is the root (`eyebrow`, `note`, `mark`: a phrase of the note to highlight, or a list of phrases), its children are the groups (`badge`, `sub`), their children are the leaves (`num`); deeper nodes are not drawn. A link is `{from, to, rel, why, when}`: the word of the relation, the reason, and the condition. Three kinds have a place: root to group (a thick line in the hue of the group), a leaf to the next leaf (dashed), a group to the next group (an arrow). Any other link or node is left out and listed in `dropped`; read it after the call. `look`: `'doodle'` (default), `'hand'` (the page loads a handwriting face and names it in `--font-hand` on `.mindmap`; without it the text stays in the body face) or `'clean'`. `layout`: `'right'` (default) or `'both'`. `labels`: `'full'` (default) or `'word'`. `depth`: `'all'` (default) or `'groups'`. A click on a node or a label lights its path and fills the detail card; a node may carry `kicker`, `name`, `line` and `rows: [{label, text}]` for the card, and `legend: {tree, dash, solid}` says what each kind of line means. Escape clears; the arrow keys and Prev / Next walk the chain (`walk`: a list of ids, by default the leaves in order). The map is as wide as its content and scrolls inside its own box; in a `figure.fig` put the `div.mindmap` directly inside the figure, after `.fig-head`, not inside `.fig-body` (there the detail card cannot stay on screen). Every value is plain text. Returns `{set(opts), focus(sel, scroll), walk(step), check(), placed, current, dropped}`; `check()` reports overlapping boxes, boxes outside the map and the smallest font |
+| `strip(el, {rows, cached, label, each, hues})` | a walk as a strip of blocks, in an empty `div.strip`. A row is `{note, groups: [{name, cells: [{kind, title, why}]}]}`: under each name, the blocks that the walk touches there. A block is known by its `title`; it costs one read the first time, and none when its title is in `cached` or was read earlier. The kit counts, so the page gives no numbers. At rest the whole walk and its count show; Play replays it; pointing at a block or focusing it says why it is there, and a click pins it. `label: 'Disk reads'` names the count, `each: {n: 10, unit: 'ms'}` adds a cost, `hues: {inode: 'blue'}` maps a kind to a hue (the kind is always written in the block). Every value is plain text. Allowed in every format: nothing is hidden at rest. Returns `{play(), stop(), show(i), reads, cells}` |
+| `quiz(root, {questions})` | review questions on cards, in an empty `div.quiz`: boxed options, a confidence scale of four cells, Check, then the belief behind each wrong option, a verdict with the rule, and a redo list (a sure miss first). A question is `{topic, hue, stem, rule, redo, options: [{text, mark, ok, belief, why}]}`; every value is plain text, and one option has `ok: true`. Returns `{redo(), state()}`; each check fires `va:quiz`. Each card carries a `data-toc` label, so in a docs page the outline lists the questions; in wide mode short options sit two by two |
 | `loop(step)` | rAF loop that pauses in hidden tabs |
 | `css('--s1')`, `onTheme(cb)`, `isDark()` | read tokens; repaint canvas/WebGL on theme change |
 | `toast(msg, {tone, action})`, `status(tone, label)` | feedback with icon + word |
@@ -615,6 +709,23 @@ These made the earlier HTML pages fail for Sean:
   steps together (the PS4 guide, 2026-10-26);
 - check questions whose answer is the longest or most careful option, with
   silly distractors;
+- multiple-choice options that he can rule out without knowing the topic:
+  "MCs are a bit too easy to guess, need the options to be really hard to
+  tell apart unless studied thorough" (2026-12-14). Each wrong option is a
+  real wrong belief, in the sentence frame of the true one;
+- an option with no box around it, and a "Sure / Guessing" pair of buttons
+  for confidence: he asked for borders and for a scale (2026-12-15);
+- pseudocode or a code player for a mechanism that is not code: "no code for
+  understanding, a bit slow" (2026-12-14). Use a strip or a board;
+- a row of three text cards: "i don't even want to take a look" (OS Final
+  Review, 2026-12-14);
+- a table of prose in small text, sorted by lecture number when he needs the
+  risk first (2026-12-14);
+- a line between every row of a table: "too many lines hard to read"
+  (2026-12-15);
+- a trap list or a caveat as dim text: "doesn't seem like anything important"
+  (2026-12-14);
+- plum or mauve as the colour of a block (2026-12-15);
 - a plain `<pre>` with no syntax colour, and a prose card beside code that
   restates it;
 - "Go deeper" blocks of prose for edge cases;

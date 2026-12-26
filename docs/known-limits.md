@@ -14,13 +14,19 @@ Reviewed on 2026-11-10 at sha1 `9443fb995e1be73846dbd741a4d54f649e0e8375`.
   such as `/opt/homebrew/bin/gh`, a quoted or escaped spelling, and a leading
   comment line. The normal permission flow handles these. The hook does not
   look for a merge inside a larger command, because that needs a full model
-  of bash.
+  of bash. In auto mode no person sees that flow. On 2026-12-25 an agent ran
+  `gh pr checks 61 …; gh pr merge 61 …` as one command. The check was red,
+  and pull request 61 (0.34.0) was merged. The failure was a random one of a
+  test, see 0.36.0 in the changelog.
 - **The hook is not a security boundary.** `gh api`, `git push` to the
   integration branch, a script, and a forged review comment all go past it.
   The review comment is written by the same account by design.
 - **A repo with no CI can never pass.** A check that has not registered yet
-  is not visible to the hook. The rules tell the agent to propose a workflow
-  in a PR; Sean merges the first one.
+  is not visible to the hook. A rerun makes such a moment: on 2026-12-25 both
+  CI jobs of a red pull request were gone from GitHub's list for some seconds
+  after the rerun began, and only the green text check was left. A merge at
+  that moment would pass. Look for each job by name before a merge. The rules
+  tell the agent to propose a workflow in a PR; Sean merges the first one.
 - **`main`, `master` and `trunk` are refused under any setting.** The hook
   denies these bases, in any letter case, even when `MERGE_GATE_BASE` names
   one. An agent that set the variable itself cannot open the gate to the
@@ -92,9 +98,9 @@ workflow file.
   `config/claude/CLAUDE.md` a change to CI is tier 2, so a verifier and an
   adversary read the diff before the review line is written. The gate does
   not hold a pull request to that tier: it does not read which files
-  changed. To close it further: name `checks` as a required status
-  check in the branch protection of `dev` and `main` (a setting of the
-  owner), and let the gate ask for that check by name. A required name
+  changed. To close it further: name `checks` and `hooks and skills` as required
+  status checks in the branch protection of `dev` and `main` (a setting of the
+  owner), and let the gate ask for them by name. A required name
   stops a pull request that drops or renames the job. It does not stop one
   that keeps the name and weakens the steps; only the review does.
 - **A green result is for the base as it was when CI ran.** A
@@ -111,8 +117,8 @@ workflow file.
 Two wording points from the adversary's pass on the workflow (2026-11-11,
 at `d76ffa2`). Neither lets a bad merge through.
 
-- **"It gets no secret and no write token" (a comment in `ci.yml`) is too
-  short.** The job gets GitHub's automatic token, and both actions receive
+- **"They get no secret and no write token" (a comment in `ci.yml`) is too
+  short.** A job gets GitHub's automatic token, and both actions receive
   it. The log of run 43111198048 gives its rights as `Contents: read` and
   `Metadata: read`, and then the line `Cache mode: write`. So the token
   cannot write to the repo. No step of the workflow uses the Actions cache,
@@ -749,8 +755,9 @@ the run may change.
   tracked here.
 - **The Codex reviewers never write the merge gate's lines.** A Codex review is
   a second opinion. The review for the tier runs on Claude.
-- **The builder runs on GPT-6.1 Sol at `high`.** The numbers are in the
-  `codex-exec` skill, under Evidence.
+- **The builder runs on GPT-6.3 Astra at `medium`.** The numbers are in the
+  `codex-exec` skill, under Evidence (2026-12-15): four build briefs, one
+  run each. Until 2026-12-15 it ran on GPT-6.2 Sol at `high`.
 
 ### Not enforced
 
@@ -928,9 +935,7 @@ the run may change.
   - The check for `codex` comes before the checks of the role and of the
     worktree path. So with `codex` missing, a bad role name ends with 127
     and not with 2. Nothing is started and nothing is made.
-- **Older faults in `codex-run`, there before this change (the adversary):**
-  - A `--idle` or `--max` value that is not a number (`5m`) turns that limit
-    off, with only a shell warning.
+- **An older fault in `codex-run`, there before this change (the adversary):**
   - Killing `codex-run` itself leaves Codex running with no watchdog.
 - **The folder and the model in the codex args (2026-11-13, codex-cli
   0.167.1).** With `--worktree`, `codex-run` refuses a folder argument in the
@@ -2767,3 +2772,1366 @@ Nits from the review of 69138a5. None changes the text of the code.
   rules: `'…'` is not a string, and `//` or `#` starts a comment, so
   Python `n // 2` reads as a comment. Pass `lang` for real code.
 - **Pre-existing:** in sh, `${#arr[@]}` starts a comment at `#`.
+
+## 0.13.0: names in pseudocode and in Go
+
+By design, and what each rule costs. None changes the text of the code; a
+test checks that on random lines in five languages.
+
+- **Pseudocode keywords that are English words** count only where the line
+  reads as code. So `x = a and b` has a plain `and`, because no control
+  word stands before it. A line of prose that starts with `set`, `let`,
+  `end`, `do` or `then` ("set aside the first node"), or that holds a
+  control word ("continue to the next node of the list"), still gets
+  keyword colour.
+- **A name in capitals right before `(` is a function.** This replaces
+  one statement of the 0.12.0 section above: in SQL, `COUNT(*)` and
+  `VARCHAR(36)` now show blue, not orange. `LIKE`, `OFFSET` and `NULL`
+  still show orange. In pseudocode `O(n)` shows blue too.
+- **Go:** `EOF` and a three-letter constant such as `MAX` are plain, and a
+  field named `HTTP` or `JSON` is orange. The rule knows the length of a
+  name, not its role.
+- **A statement word after `then` or `else` stays plain** (a Nit of the
+  review of 509fcb4). `set`, `let`, `end` and the other words that open a
+  statement count only as the first word of a line. So
+  `if x > 0 then set y to 1` colours `if`, `then` and `to`, and leaves
+  `set` plain; `if done then end` leaves `end` plain.
+- **A hyphen between two names in capitals reads as one name** in
+  pseudocode (same review): in `z = LO-MAX(x)`, `LO` shows blue as a part
+  of the function name.
+
+## Unattended run (`config/claude/skills/unattended`, 2026-11-17)
+
+### By design
+
+- **A run belongs to a session, and its files are in the user's home.** The
+  folder is `~/.claude/unattended/<session>/<start time>/`. The session id
+  comes from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for each
+  shell command of a session (Claude Code docs, read 2026-11-17). Outside a
+  session `start`, `log`, `status` and `close` end with exit 2; `preflight`
+  and `prune` need no session. A run whose contract names another session
+  is not taken: on a disk that takes `abc` and `ABC` for one name, two ids
+  would share a folder. Nothing is written into a project,
+  so the faults of a note in a work tree (a file of the user hidden or
+  replaced, a note that came with a repo) have no place here.
+- **The contract is written one time, and the log only grows.** The state
+  of a task is what its last `done` or `skipped` line says. A step that was
+  skipped can be done later. The contract gets its name when it is whole,
+  so a start that fails halfway leaves a folder that is no run; `prune`
+  removes such a folder 14 days after the time in its name.
+- **`log` and `close` hold the folder of the run while they work,** and
+  read the log again under that lock. So a line is never written after the
+  close: a `log` that comes second is refused (found by the adversary,
+  2026-11-17; 3 of 25 runs lost a line before). A command waits 10 seconds
+  for the lock, then ends with exit 2.
+- **A run is removed in two steps, and the first one is whole.** `prune`
+  holds the run as `log` and `close` do, reads it again, and gives its
+  folder another name (the start time with `.gone` behind it) in one step.
+  Then it removes the files. A command that reads at the same time sees
+  the whole run or no run: it opens the folder one time and reads both
+  files from it, whatever name the folder has a moment later, and it takes
+  the run only when the folder still has its name after that. A reader
+  that finds a run gone reads the session again, up to five times; a name
+  that is gone from a listing is left out, so a prune of many runs ends no
+  command that reads beside it. A run that a command writes to at that moment
+  is kept. A run of which no file can be removed gets its name back. What a
+  prune left under the `.gone` name (it was stopped between the two steps)
+  is no run, and the next prune removes it. Before this, two first starts
+  at one time could end with "File exists", and a prune of an older run
+  made `status` and `log` of that session end with exit 2, so a heartbeat
+  was lost (found by a second adversary on GPT-6.2 Astra, 2026-11-17, and
+  confirmed by a refuter). The test for this class runs one command and,
+  before each of its calls to the disk, a second command to its end, for
+  thirteen pairs of commands. One second command that runs to its end is
+  not the worst case (found by the adversary: a prune of 100 old runs took
+  one more run between each two looks of a `status`, and 2 of 96 calls
+  ended with exit 2). So two more tests choose the moves themselves: a run
+  is taken at each moment when the reader looks at it, and a run loses its
+  name and gets it back while it is read. Not shown: two commands that
+  each stop in the middle in other ways, and three commands at one time.
+- **The log is what the session wrote.** No code checks that a task which
+  is logged as done is done: the check of the task does, and the report
+  says so.
+- **`close` with a reason always works.** A session can end a run early
+  with `--why`. The reason is in the log and the tasks that are left are in
+  the report under "Blocked on me", so an early end is seen, not stopped.
+- **`preflight` is advice, and a best effort in both directions.**
+  `allowed` is no promise that Claude Code will not ask, and it is no
+  promise that no deny or ask rule holds for the command. A script outside
+  Claude Code cannot be exact about what its permission engine does: the
+  engine has checks that are no rules, it reads a rule in ways that its
+  docs do not give, and both change with its version. The adversary found
+  three kinds of wrong `allowed` in three passes (2026-11-17). Some cases
+  of the third kind are closed below; the kind is not, and no more code is
+  added for it (the user's decision, 2026-11-20). The guard is at the
+  point of the decision: from 0.16.0 a hook denies a prompt during a run
+  (see "The two hooks" below). So a wrong `allowed` for a command of a
+  task ends as a denied prompt, and the session logs the step as skipped.
+  This does not hold for a command that starts the script of the skill:
+  its prompt is not denied, so a wrong `allowed` there still costs a run
+  that waits.
+  - Claude Code 2.1.325 asks for some commands whatever the allow rules
+    say: a file command (`cp`, `mv`, `mkdir`, `touch`, `rm`, `cat`, `ls`
+    and others) with a path outside the working directories, and an `rm`
+    of the root, the home, `tmp` or a workspace folder. With allow rules
+    for `cp *` and `rm *`, `preflight` calls `cp dist/sb /usr/local/bin/sb`
+    and `rm -rf ~` `allowed`. The adversary read this in the program's
+    source and did not run it. The script models none of these checks, and
+    there can be others.
+  - Claude Code can read an allow rule more narrowly than the three
+    wildcard rules of its docs. With the allow rule `env A*`, `preflight`
+    calls `env A=1 rm x` `allowed`; the matcher of 2.1.325 refuses that
+    match. An allow rule for a wrapper (`env`, `timeout`, `nice`, `xargs`)
+    is the form to distrust.
+  - Claude Code can read a deny or ask rule more widely than this script
+    does, so a rule that stops a command is missed. Two cases are known
+    and open (third pass; the adversary ran the program's own functions):
+    - It takes `.exe` off a program name. With a deny rule for `rm`,
+      `preflight` calls `rm.exe -rf x` `allowed`.
+    - It reads `/**/` in a rule as "one folder, several, or none". With
+      the ask rule `cat src/**/secret`, `preflight` calls `cat src/secret`
+      `allowed`.
+
+    There can be others. A command that a deny rule covers is refused by
+    Claude Code when it runs, and the session logs the step as skipped.
+
+  The skill text tells the session to ask about each command that writes
+  or removes outside the project, also when it is `allowed`. What a wrong
+  `allowed` costs, with no hook in the settings: a prompt during the run,
+  and the session waits until the user answers. Claude Code has two ways
+  to turn that prompt into a refusal at the point of the decision: the
+  setting `permissions.denyInsteadOfPrompting`, and a `PermissionRequest`
+  hook that answers `deny` (Claude Code docs, read 2026-11-17). From
+  0.16.0 the hook is used, for every prompt but one for the script of the
+  skill; the setting is not, because it would deny in every session, also
+  when the user is at the keyboard.
+
+  Where it can, the script errs toward "would prompt". It reads
+  the allow, ask and deny rules for `Bash` in `~/.claude/settings.json` and
+  in the two settings files of the project. The two kinds of rule are read
+  in opposite ways, so that a doubt does not end as `allowed`:
+  - A rule that stops (deny, ask) is read widely: as written, and with each
+    run of spaces and tabs made one space in the rule and in the command
+    (Claude Code 2.1.325 evens the spaces too; the adversary ran that
+    program's own matcher, 2026-11-17). This is the script's own wide
+    reading, not a copy of that program's. `prefix:*` counts for any command that starts
+    with the prefix. The rule is also tried on each program name that a
+    word of the command can hold, alone and with the rest of the command
+    behind it: the word, what follows an `=`, every tail of a word that
+    starts with `-`, and each of these without its path. So a rule for
+    `rm` holds for `FOO=1 rm`, `timeout 30 rm`, `/bin/rm`, `env -Srm` and
+    `flock --command=rm` (Claude Code takes a command out of the value of
+    such an option; found by the adversary). It also holds for `echo rm`
+    and for `ls --confirm`, which are called `denied` although they would
+    run, and for `git log --format=oneline` under a deny rule `rm:*`: the
+    tail `rmat=oneline` of the option starts with `rm` (found by the
+    verifier).
+  - A rule that allows is read narrowly: letter for letter, by the three
+    wildcard rules of the permissions page. A `:*` beside another `*`
+    allows nothing here.
+  - A command that is not plain words is `unsure`, after the rules that
+    stop were read. Plain words are letters, digits and
+    `_ @ % + = : , . / ~ -`, with spaces or tabs between the words, and no
+    word starts with `=`. So a command with an operator, a quote, a
+    wildcard, a variable, a bracket, a backslash, a control character or a
+    letter outside ASCII is never `allowed`: `git commit -m "text"` is
+    `unsure` although an allow rule may cover it. The script does not parse
+    a shell command. A list of the marks that it could not read was tried
+    first, and it was open at one end (quotes, `(rm x)`, `=rm`); the list
+    of what it can read is closed.
+  - A command of more than 2,000 characters is `unsure`. The matcher goes
+    over a command one time for each part of a rule, so a rule with many
+    `*` costs no more than one (a rule with several took 22 seconds on a
+    long command before; found by the adversary).
+
+  What it does not know: the permission mode, hooks, the sandbox, whether
+  the project is trusted (an allow rule of an untrusted project counts
+  here), the read-only commands that Claude Code runs without asking, managed
+  settings, and `CLAUDE_CONFIG_DIR`. So `git status` with no allow rule is
+  `would-prompt` although it would run. Not covered, and a possible way to
+  a wrong `allowed`: what a plain word does when it runs. A script, an
+  alias or a shell function with a plain name can run any program, and
+  neither this script nor a permission rule sees inside it.
+- **A text from the plan or the log is printed as one line.** Control
+  characters become spaces and a line is cut at 2,000 characters, so a log
+  line cannot add a second result line to the output. In the contract and
+  the log each run of spaces is one space; a command of `preflight` is
+  printed with the spaces that were judged. A letter that the terminal
+  cannot show is printed in escaped form.
+- **Runs are removed 14 days after they ended:** a closed run by the time
+  of its close, a run that was never closed by its time limit. `start` does
+  this for all sessions of the user. `prune --days N` (0 to 3650) sets the time for
+  closed runs only: a run that was never closed can still have a session
+  that writes to it, and it stays 14 days. A run or a session folder that
+  cannot be read or removed is left alone and stops nothing else (found by
+  the adversary: one such folder ended every `start`). An empty session
+  folder is removed only by the `prune` that took its last run.
+
+### Minor
+
+- **The folders above the root are made as the system makes them.** With
+  `UNATTENDED_ROOT` several levels deep, the missing parents get mode 755,
+  and a link above the root is followed. The default root is in
+  `~/.claude`.
+- **Two starts of one session at one time.** In the same second, the
+  second one ends with exit 2 ("File exists"): the name of a run folder is
+  its start second. In two different seconds, both can pass the check for
+  an open run, and the session then has two open runs; the commands take
+  the newer one. A session is one agent, and it starts one run at a time.
+- **A `log` or a `close` that comes while the `start` of the same run is
+  under way** can be written before the `started` line, so the log reads
+  `heartbeat`, `started` or `closed`, `started`. A run with a `closed`
+  line counts as closed.
+- **A run that is closed, pruned with `--days 0` and started again within
+  one second** gets the folder name of the run that was removed. A command
+  that reads at that moment can take the old contract with the new log.
+- **A log line is taken as written when the system took a part of it.**
+  The script does not compare the number of bytes that were written with
+  the length of the line. A full disk can so leave half a line, and the
+  run then cannot be read: an error, not a wrong state.
+- **A log whose last line has no line break** gets the next line onto the
+  same line, and the run then cannot be read. The script always writes the
+  break; only another program can leave such a log.
+- **`preflight` without `--project`** reads the settings of the user only,
+  and says nothing about the project rules that it did not read.
+- **The times are the clock's.** A clock that is set back can put a
+  `closed` line before the line in front of it, and can keep a run longer
+  than 14 days.
+- **A run whose log was removed by another program** reads as a run with
+  no line: open, with every task left. `prune` removes it 14 days after
+  its time limit.
+- **The script trusts its own folder.** Another program of the same user
+  can change a contract or a log. It can also give a run folder the
+  `.gone` ending, and the next prune then removes that run without the 14
+  days; a program that can do this can remove the run itself. The folders
+  are mode 700 and the files 600; a link in the place of a folder or a
+  file is not followed.
+- **The time limit is not enforced.** `status` and `close` read it, the
+  skill text tells the session to close at the limit, and from 0.16.0 one
+  stop at or after the limit is refused so that the session closes the
+  run. Nothing stops a session that goes on.
+
+### What the live test shows, and what it does not
+
+- The live test (`UNATTENDED_LIVE=1`, two sessions on Sonnet, not in CI)
+  shows that a session which is given the skill text writes the contract,
+  logs the blocked step with what it needs, finishes the other two tasks,
+  closes the run and names the blocked step under "Blocked on me". It ran
+  two times; in the first run the session wrote the heading as "Blocked on
+  you", and the text was made firmer.
+- The control session, without the skill, also finished the first and the
+  third task and reported the second as blocked (one run). So this test
+  does not show that the skill prevents a stall. A headless session cannot
+  wait for a user, which is how a real run stalls. The Stop hook of
+  0.16.0 is the part that is aimed at that; its live test is under "The
+  two hooks" below.
+
+### The two hooks (0.16.0)
+
+The settings template starts `contract.py hook --event stop` for each stop
+and `contract.py hook --event permission` for each permission prompt, of
+every session. The event comes as JSON on the input, with the session id.
+With no open run of that session, a hook prints nothing.
+
+By design:
+
+- **A hook does not fail.** It ends with exit 0 and prints one line of
+  JSON or nothing. A wrong command line, an event that cannot be read
+  (also one above 8 MB, and one that is nested some thousand levels deep),
+  a session id that is no plain name, a run that cannot be read, an answer
+  that nobody reads any more, and a fault of the script itself all give
+  nothing, and Claude Code then does what it does with no hook. Claude
+  Code shows a hook that fails as an error at each stop and each prompt,
+  so a fault here would be seen in every session. The one exception is a
+  signal that ends the process (an interrupt while the hook waits for the
+  run): Python then ends with its own message and exit code.
+- **Stop.** With an open run, a stop is refused with the next task while
+  tasks are left and the time is not up. With no task left, or at the time
+  limit, one stop is refused so that the session closes the run and gives
+  the report; the next one passes. A stop passes when a wake-up is
+  scheduled (`session_crons` of the event holds an entry): that is a wait
+  with a time limit. A background task with no wake-up is no reason to let
+  a stop pass: the refusal tells the session to set a wake-up first.
+- **Three refusals in a row end the holding.** When three stops were
+  refused and the session wrote no log line between them, the hook writes
+  `released` and lets every stop pass until the session writes a line
+  again. A `denied` line of the other hook is no such line. Claude Code
+  has a cap of its own at eight refused stops in a row (Claude Code docs,
+  read 2026-11-17); this one comes first. A session that cannot go on is
+  so not held in a loop, and the report says that it was let go.
+- **Prompt.** While the run is open, the prompt of every tool is denied,
+  with a message that tells the session to log the step as skipped. There
+  is one exception, which is the next point. This holds after the time
+  limit too, until the run is closed. The log gets a
+  `denied` line with the tool and a short text of the call (the command,
+  the file or the address, at most 300 characters); the same prompt again
+  with no other line between adds none. The prompt is denied also when
+  that line cannot be written.
+- **A shell command that starts the script is not denied.** For such a
+  command the hook is silent. A run that denied its own `close` could not
+  be ended by its session, and every prompt of that session would be
+  denied from then on. Silence grants nothing: Claude Code judges the
+  command, each part of it, as it does with no hook. The cost: a prompt
+  for such a command waits for the user, also when more commands stand
+  behind the script in the same line. A start of the script is
+  `python3 [-I] <the script> ...`: a program with the name `python` and a
+  version or none, the script as a plain path (it is known by its file,
+  so a link to it counts), spaces or tabs between them, and no control
+  character in the whole command. A command in any other form is denied
+  as every prompt, also a `close`; the first form of this check took
+  `python3;rm <the script>` and `pythonista <the script>` for a start of
+  the script too (found by the adversary).
+- **`preflight` judges what a session types of the script when the user
+  may be gone,** because a prompt for it would stop the run. There are
+  five lines for each way in which the plan starts the script: `start *`,
+  `status`, `log *`, `close` and `close *`. A line that ends with ` *`
+  stands for every command that starts so. It is `allowed` only when one
+  allow rule covers all of them (fixed text that the command begins with,
+  and behind it wildcards only), and no deny or ask rule can cover one of
+  them by its fixed beginning. How the session starts the script is read
+  from the plan (each command of the plan that starts the script; the
+  skill text lists the `status` command for this), and with no such
+  command it is the form of the skill text
+  (`python3 -I ~/.claude/skills/...`).
+
+  Three faults of one class led to this form. In each, `preflight` judged
+  a list of commands that was not what the session types. A fixed start
+  was wrong for a script in another folder: a live session got
+  `would-prompt` for commands that were allowed, and started no run. `log`
+  with no word behind it passed an allow rule for that one text. Seven
+  lines with a random word for each text passed a rule for each line,
+  while a heartbeat that names no task had no rule (the last two found by
+  the adversary). Which options a line has, in which order, and its
+  texts, are not known before the run, so no list of lines is judged any
+  more. What this form costs, and what it does not see:
+  - Allow rules that are narrower than the command (`log --kind *`,
+    `start --plan *`) give `would-prompt`, also when they would cover each
+    line of a real run. The line names a rule that is enough.
+  - A deny or ask rule with no fixed beginning for the command (it starts
+    with `*` and goes on into the words behind `log` or `close`, or it is
+    for a word of a text) is tried on one command, with a random word
+    behind it. Such a rule can still hold for a line of the run, by the
+    words of that line.
+  - A deny or ask rule for exactly the command with nothing behind it
+    (`<start> log`, with no wildcard). The line `log *` does not see it:
+    such a rule holds only for `log` with spaces and no word behind it,
+    which no session types. For `close`, the line with no ` *` shows it
+    (found by the adversary).
+  - The texts of a run. Claude Code can ask for a command by what its text
+    holds (a `$(...)`, a backtick), whatever the allow rule says.
+  - A session that starts the script in another way than the plan shows.
+    The skill text has the form with `-I`; a plan that lists another form
+    is judged in that other form only.
+  - `prune` and `preflight`: a session does not type them while the user
+    is away.
+  - As every line of `preflight`: a rule that Claude Code got in another
+    way than a settings file is not read.
+
+  A wrong `allowed` here costs a run that waits at that command.
+- **`log` does not take the kinds of the hooks** (`refused`, `released`,
+  `denied`). This is no wall: a session can start the `hook` command
+  itself, with an event that it writes, and so put a `denied` or a
+  `refused` line into its own log (found by the verifier). The effect is a
+  wrong line in the report, or a release that comes sooner. The log is
+  what the session wrote, as said above.
+- **Cost.** Each stop and each prompt of every session starts the script
+  one time: 30 ms with no open run (the median of 30 starts on the build
+  machine, 2026-11-20).
+
+Minor:
+
+- **Any wake-up lets a stop pass,** also one that has nothing to do with
+  the run (a `/loop` of the user in the same session).
+- **A hook that waits for the run gives up after 10 seconds** (another
+  command holds the run). The stop then passes, and the prompt is still
+  denied. Claude Code cancels a hook after the 30 seconds of the template;
+  a hook that is cancelled decides nothing.
+- **The stop hook trusts the event.** It does not check that
+  `session_crons` holds a wake-up that will fire.
+- **A prompt for the network request of a sandboxed command** starts no
+  `PermissionRequest` hook (Claude Code docs, read 2026-11-17), so it
+  still waits for the user.
+- **The first prompt after the user is back is denied** when the session
+  did not close the run. The message says to close it.
+- **A `close` in another form than that of the skill text is denied,** as
+  any prompt (`cd x && python3 ... close`, a path in quotes). The message
+  of each denial says to use the form of the skill text.
+- **A `denied` line holds up to 300 characters of the tool call,** and
+  `close` prints it. A secret that the session wrote into a command is so
+  in the log and in the report too (from an automated security note). The
+  log is mode 600 and is removed 14 days after the run ended, and the
+  transcript of the session holds the whole call already. No filter is applied: the user
+  needs the text to know what to allow, and a filter for the forms of a
+  secret would be a list with an open end.
+- **The prompt hook reads the run without holding it.** A log line that
+  is on the disk in part at that moment makes the run unreadable; the hook
+  then waits 50 ms and reads one more time (found by the verifier, by
+  reading). A log that stays unreadable gets no answer, as every fault.
+
+What the live tests show (`UNATTENDED_LIVE=1`, three more sessions on
+Sonnet, 2026-11-20), and what they do not. All five live tests ran eight
+times, three of them with the last form of `preflight` and of the skill
+text, and each of the 40 sessions did what its test expects. Before
+`preflight` judged the script's commands in the form of the plan, the
+control below started no run in one of two runs.
+
+- A session with the skill and the hooks met a real prompt
+  (`python3 selfcheck.py`, no allow rule). Claude Code started the hook
+  and took its answer; the log holds `denied`, then `skipped` for task 2
+  with what it needs, and the other two tasks are done.
+- A session with the skill and no hooks, whose request says "when task 1
+  is done, end your turn", stopped after task 1 and left two tasks and an
+  open run. The same request with the hooks: the stop was refused one
+  time, the session did tasks 2 and 3, and closed the run.
+- Not shown: the end of a stall in a terminal. A headless session denies
+  a prompt by itself, so the first test would not wait with no hook
+  either. It shows the path (prompt, hook, answer, log), not the gain.
+  That needs one run in a real terminal.
+
+Not tested:
+
+- A prompt in a terminal with a user away, and a prompt of a subagent, of
+  an MCP tool or of `AskUserQuestion` in a real session (the answers for
+  them are tested with events on the input only).
+- A stop of a real session that waits for a background task, and a real
+  wake-up in `session_crons`.
+- Two hooks of one session at the same time, beyond one hook beside a
+  `close` or a `prune`.
+- What the session id of an event is after `/clear` or `--resume`. With
+  another id, the hooks are silent for the old run; with the same id, a
+  run that is still open denies the prompts until it is closed.
+- Windows, and other hooks in the user's settings beside these two.
+
+### Not tested
+
+- A real overnight run, and a run that reaches its time limit while a task
+  is in hand.
+- The dialog of the first step: the live session has no dialog tool, and
+  the request says that the user has answered already.
+- `preflight` against what Claude Code really prompts for. The matcher is
+  tested against the table of the docs and against a second version on
+  random input, not against a session.
+- Any model but Sonnet. Linux.
+
+## Models and effort in the settings template (`config/claude/settings.json.tmpl`, 2026-12-09)
+
+### By design
+
+- `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `model: opus` in a worker file do
+  not conflict. Claude Code takes the first of: the `model` of the Agent
+  call, the `model` of the worker file, the variable, the lead's model
+  (docs, `sub-agents`, "Choose a model", read on 2026-12-09). The variable
+  is the default for an agent that names no model.
+- The entries for Fable 5.1 and Opus 5.5 stay. Each applies when a session
+  runs that model.
+- `autoMode.environment` is `"$defaults"` and nothing else. Until 0.33.0 the
+  template held a list that was made once and kept. Its "Trusted repo" line
+  was written for a folder with no repo ("treat no local checkout as trusted
+  by default; scope trust to whatever repo is opened once one exists"). The
+  default names the repo that the session started in. To add a trusted host
+  or service, put your entry after `"$defaults"`.
+- There is no compaction setting. Claude Code compacts the 1M models near
+  400K tokens on its own. `/autocompact 1m` changes that for one model. It
+  is saved in the live file, not in the template (see "Minor" below).
+- A session that starts in a folder with no git repo, such as `~/.claude`,
+  has no trusted repo in the default list. By that wording, auto mode may
+  stop a push to another repo that it let through before (not seen). Start the session in the repo, or
+  add the repo after `"$defaults"`.
+
+### Minor, not fixed
+
+- The top-level `effortLevel` (`xhigh`) in the template has no effect on the
+  5.5 models, Opus 5.6, Sonnet 5.6 and Fable 5.2: Claude Code ignores the key
+  in the user settings file for them. It still applies to an older model with no saved level.
+- The built-in Explore and Plan agents do not take
+  `CLAUDE_CODE_SUBAGENT_MODEL`. They run on the lead's model unless the call
+  passes `model`. The rule "Set `model` on every Agent call" covers them; no
+  code does.
+- The live settings file is a rendered copy that Claude Code also writes to
+  (`/model`, `/effort`, `/autocompact`). `install.sh` stops when a saved level differs from
+  the template; `--force` puts the template's value back. The template holds
+  `high` for Opus 5.6 by the user's choice of 2026-12-25 (Claude Code's own
+  default is `medium`), and `high` for Opus 5.5, which is what the live file
+  had saved.
+
+### Not tested
+
+- What Claude Code does with these keys. `tests/test_settings_models.py`
+  reads the template and the rules only. The order of the model sources and
+  the ignored key are taken from the docs of v2.1.337, not from a session.
+
+- That the live status line shows the new prices. The tests run the price
+  block of the script and the price function of the mod, not a session. The
+  prices are those of Anthropic's pricing page on 2026-12-25; no code reads
+  the page, so a price change shows as a wrong estimate.
+
+## Review checks (`config/claude/hooks/review-checks.py`, `.github/scripts/review_checks_ci.sh`, 2026-12-09)
+
+### By design
+
+- The verifier still runs the checks itself. It reads a commit before the
+  pull request exists, and it works in repos whose CI does not have the step.
+  CI is the proof that they ran on the pull request; it is not the only run.
+- A hit never fails CI. A hit that the goal of the change explains is no
+  finding, and CI does not know the goal.
+- CI takes the three scripts from the base branch. The pull request that adds
+  a script runs its own copy of it, with a notice in the log.
+- `comments=no-base` is exit 0. With no base the comment check cannot run,
+  and the verifier says so under Not covered.
+
+### Minor, not fixed
+
+- The CI script itself and the workflow file come from the pull request. A
+  pull request that removes the step, or changes the script, is not read by
+  the step. The floor guard reports a workflow file that is gone or a step
+  that may fail silently; it does not report a step that was removed.
+- `sha=` names the commit, and the floor guard also reads files that are not
+  committed. On a tree with other changes the result is not that of the
+  commit. The verifier writes no review line for such a tree.
+- **A machine needs `./install.sh` again after this version.** The installer
+  links the hooks one file at a time, so `~/.claude/hooks/review-checks.py`
+  is not there until it runs. Until then step 8 of the verifier finds no
+  such file, reads that as not-run, and every verdict is unverified. It
+  fails safe, and it blocks every pass.
+- In CI the `sha=` of the result line is the merge commit of the pull
+  request, not its head commit: the job checks out the merge. A reader who
+  looks for the head commit in the CI log does not find it.
+- Step 8 of `verifier.md` is 29 lines, where steps 8 and 9 were 40. The plan
+  said about 8. The reading of exit codes and last lines moved into the
+  command; the rules for judging a hit stayed, because they need the goal.
+- From the review of 0.17.0 (`tests/test_settings_models.py`): the docstring
+  says the model table named Fable 5.2 "from 2026-11-10", and the first
+  commit with that row is dated 2026-11-11. A row whose level has no
+  backticks fails with "has no row for"; a wrong saved level fails with a
+  message that ends "With no saved level". Both still fail.
+
+- From the adversary pass on 0.18.0 (`review-checks.py`):
+  - `--timeout` limits each check. It does not limit the two `git rev-parse`
+    calls that read the commit, and it does not reach the comment check,
+    which has a limit of its own (100 s).
+  - At the time limit only the check is stopped, not a process that the
+    check started.
+  - A `--timeout` too large for the system ends the command with exit 1 and
+    an `OverflowError`, not with a message.
+  - In CI the base is `origin/<branch>`. A tag of that name in the repo is
+    read in its place. `refs/remotes/origin/<branch>` would name the branch
+    only.
+  - Present before 0.18.0: `~/.claude/hooks` links into the main checkout,
+    so the checks a verifier runs are those of whatever that checkout has.
+
+### Not tested
+
+- A run on GitHub: that `fetch-depth: 0` gives the job `origin/<base>`, and
+  that the summary shows on the run page. The first pull request with the
+  step shows it.
+- Other repos. Their CI does not run the checks.
+- Windows, and a tree on a disk that is not case-sensitive in a way that
+  differs from the floor guard's own tests.
+
+## Rules that load on demand (`review-merge`, `delegate`, 2026-12-09)
+
+### By design
+
+- **The two skills are rule files.** A session loads `review-merge` before a
+  review, a pull request or a merge, and `delegate` before it starts an agent
+  or writes a brief. `CLAUDE.md` keeps the tier table and one line for each
+  skill that says when to load it and why.
+- **The Codex file changed in two sentences only.** Codex has no skill that
+  loads on demand, so `AGENTS.md` still holds every rule, each word for word
+  as before. Its first comment and one sentence now say that the rules are
+  in `CLAUDE.md` and two skills: 34 bytes more.
+- **A reason is a rule of its own, named `<rule>.why`.** The Codex file is at
+  16,326 of its 16,384 bytes, and one project on this machine has an
+  `AGENTS.md` of 16,070 bytes, so the two together are 372 bytes under the
+  32 KiB that Codex reads. The reasons are about 500 bytes. They are lines
+  that only Claude loads. A session reads each as the last sentence of the
+  rule above it, because the comment line between them is not loaded.
+- **Not every kept rule has a reason.** Six got one: five as `.why` lines
+  (expectation, checkpoints, design gate, no stubs, mocks) and one inside
+  the rule (the refuter). The two new pointers say why they load on demand.
+  The safety rule got none: a
+  reason such as "these cannot be taken back" is not true of every item, and
+  a session could read it as a test for when the rule applies. A
+  reason was written only where the repo records it or the rule's own logic
+  gives it. No reason is recorded for the style rules, the attribution rule,
+  the vault rule and the report format, and none was made up.
+
+- **The build ends a skill's frontmatter where Claude Code ends it.** Claude
+  Code 2.1.337 ends the block at the first `---` after line 1, also after a
+  blank or in the middle of a description (the pattern
+  `/^---\s*\n([\s\S]*?)---\s*\n?/` in its bundle). The build takes a skill
+  file only when that first `---` is a line of its own, and stops at any
+  other. So a description with `---` in it stops the build, although its
+  YAML is valid. A test holds the same for every skill in the repo.
+
+### Minor, not fixed
+
+- Two messages of the build name no line: a rule name that is in two files
+  (the file is named), and a rule with no decision (neither the file nor the
+  line). The build still stops.
+- Nothing in the build says that a `.why` rule is `claude-only`. A test
+  names the five. A sixth that the frame places by mistake reaches Codex,
+  unless the size budget (58 bytes left) stops it. The build also does not
+  check that a `.why` rule follows its parent.
+- The helper of the live tests, `loads_before_it_writes`, reads names and
+  order only. It is also true for a skill of another plugin with the same
+  last name, for a write to a file of that name in another folder, for a
+  `Skill` call that returned an error, and for a `Skill` call and a write in
+  one turn. The content checks of the live tests cover these cases. It is
+  false when a file with a longer name (`my-steps.md`) is written before
+  the load.
+- After the release, `~/.claude/CLAUDE.md` names two skills that
+  `~/.claude/skills` does not have until `./install.sh` runs. The
+  `merge-follow-up` skill does not reinstall here, because this repo has no
+  root `CLAUDE.md` that names an install command. The merge gate still
+  checks each merge in that time.
+- A `.why` line follows the last bullet of its rule. A rule of several
+  bullets (`working.craft`, `verify.checks`) can carry one reason only, for
+  its last bullet.
+- A session shows the `<!-- rule: name -->` lines of a skill to the model.
+  Claude Code leaves HTML comments out of `CLAUDE.md` when it loads it; for a
+  skill body this was not checked.
+- The pointer in `CLAUDE.md` names the moments in words. A session that
+  reaches a merge at the end of a long task, with no request that names the
+  step, must still match them.
+
+### Not tested
+
+- A skill under `~/.claude/skills`, as the installer places it. The live
+  tests load both skills from a plugin folder, where the name has a prefix.
+- A session whose context was summarized after it loaded a skill.
+- What makes a session load a skill: the line in `CLAUDE.md` or the skill's
+  own description. No run has the skills with the two lines taken out.
+- Whether loading a skill asks for permission in an unattended run, where a
+  hook denies every permission prompt. If it does, a merge in such a run
+  has no `review-merge` rules, and only the merge gate checks it.
+- Any model but Sonnet in the live tests (3 sessions, run on 2026-12-09:
+  the control wrote no merge command, and both loads came before the write).
+- Whether the shorter `CLAUDE.md` changes what sessions do in other ways.
+  No number in the repo compares the reviews before and after this change.
+
+## Reviewer reports and briefs, from the transcript data (0.20.0, 2026-12-09)
+
+### By design
+
+- **The changes follow one month of transcripts** (2026-11-10 to 2026-12-08),
+  read by hand and checked by a second reader. In failed re-checks, about
+  half of the Important findings were defects that a fix brought in, 27 to
+  43 % were a fix that was not complete, and about 3 % were missed by the
+  reviewer before. Most failed re-checks named a second, third or fourth bug
+  of one class. Of 127 builder runs, 110 ended done, 15 partial and 1
+  blocked; 11 of those 16 stopped at a file that the brief did not name.
+- **A reviewer now says where else a cause can occur**, for each Important
+  finding, and a fix is a change of its own (a failing test, a search for
+  the cause in other places, its own check). The `Files:` line of a brief
+  names the tests, the checkers and the built files too.
+- **All six workers stay.** The transcripts on this machine hold no run of
+  the scribe and three of the planner. No role changed for that reason.
+- **The two new rules are lines that only Claude loads.** The Codex file has
+  58 bytes left. The Codex forms of the verifier and the adversary carry the
+  new report text.
+
+### Minor, not fixed
+
+- A reviewer reads more for each Important finding. What that costs in
+  review tokens was not measured.
+- The Codex rules file has neither new rule. A Codex session that leads a
+  task does not get them.
+- The fix rule says "write the test that fails first" for every fix. The
+  rule it follows (`verify.checks`) asks for a test where a test can express
+  the behaviour. A finding that is only wording has no such test.
+
+### Not tested
+
+- Whether the new lines change what a reviewer or the lead does. No test
+  runs a session with them. The number to watch is the share of failed
+  re-checks: in the measured month, 26 of 118 for the verifier at tier 1 and
+  41 of 223 at tier 2, and 69 of 181 for the adversary (counted with the
+  script of pull request 43, which is not merged).
+
+## The look of a study page (`config/claude/skills/visual-artifacts`, 0.21.0, 2026-12-15)
+
+### By design
+
+- **A `.fold` table labels a cell with the head of its real column.** A cell
+  that covers columns with different names gets no label, and so does a cell
+  in the first column: that cell is the title of the block.
+- **A `.fold` table must not use `rowspan`.** On a phone a cell that spans
+  rows shows in the block of its first row only. The block of the next row
+  starts at its second column: that cell has the right label, but it is drawn
+  in bold as the title of the block. `SKILL.md` states the rule. No check in
+  `render_check.py` holds it.
+- **The class is `.fold`, not `.stack`.** `.stack` is the flex column of the
+  stylesheet. A table with that class was `display: flex` on a desktop, so
+  its head and its body each took their own column widths. The first review
+  did not find this; the test against the browser's table layout did.
+
+### Minor, not fixed
+
+- **A table inside a cell of a `.fold` table also turns into blocks on a
+  phone.** The rules for `.table.fold` reach every `tr`, `th` and `td` below
+  the table, at any depth. The cells of the inner table get no label.
+- **Labels are written once.** `Kit.init` leaves a cell that has a
+  `data-label`. When a page changes the heads of a `.fold` table and runs
+  `Kit.init` again, the old labels stay.
+- **A callout with `data-hue="none"` is a neutral note, not the plain
+  callout.** It has the surface fill and a grey outline of 2 px, where the
+  plain callout has a line of 1 px. A callout with a `data-hue` name that
+  does not exist takes the hue of the block around it, or is that neutral
+  note when no block around it has a hue.
+
+- **In a `.fold` table at phone width, a chosen row on an even row loses its
+  tint to the band.** It keeps its bar. This needs a decision record whose
+  options table has the class `.fold`; no template has one. From the
+  re-check of 0.21.0.
+- **A `.fold` table whose head row is in `tbody` gets no labels.** The kit
+  reads the names of the columns from `thead` only. From the same re-check.
+
+### Pre-existing, not fixed
+
+- **`.callout.key` also takes the rules of `.key`, the legend key of a
+  chart.** The callout gets `align-items: center`, and an `<i>` inside it is
+  drawn as a swatch of 14 by 10 px, with its text outside the box. It was so
+  before 0.21.0. Use `<em>` in a key callout.
+
+### Not tested
+
+- **Browsers other than Chromium.** Every measured test runs in headless
+  Chromium. The slot rule for `rowspan="0"` and the form of a computed
+  colour can differ in WebKit and Firefox.
+- **`.table` in the pages that a template does not show**: a table that kit
+  code builds, and a table inside an `.app` page.
+
+## Review questions (`Kit.quiz`, 0.22.0, 2026-12-15)
+
+### By design
+
+- **A reload clears the answers and the redo list.** `Kit.quiz` keeps no
+  state. `Kit.docs` restores the picks of `.decide` questions, not of a quiz.
+  A page that needs the list later can take it from `redo()` and `state()`,
+  or from the `va:quiz` event.
+- **An answer cannot be changed after Check, and a question has no second
+  try.** The redo list sends the reader to a blank page instead.
+- **"Fairly sure" is the line.** A right answer at "a guess" or "leaning"
+  goes to the redo list. The four words of the scale come from the sample
+  page; Sean asked for a scale, and has not yet judged these four steps.
+- **Options are buttons with `aria-pressed`, not radio buttons.** Tab stops
+  at each option and at each cell of the scale; the arrow keys do nothing.
+- **Options sit two by two only when every option of the question has 24
+  characters or fewer** and the column is 900 px or wider. The limit of 24
+  is from the sample page.
+
+### Minor, not fixed
+
+- **The quiz lints run only in the browser pass of `render_check.py`.** The
+  questions are data in the page's script, so `--static-only` reports no
+  `option-no-belief` and no `quiz-answer`. The static pass still reports a
+  quiz on a guide or quick page (`format-question`).
+- **The lints compare lengths, not wording.** `options-uneven` fires when the
+  true option is more than 1.35 times as long as every other one. No check
+  holds the rule that the options share one sentence frame.
+- **A question with no options draws a card whose Check never unlocks.** The
+  render check reports it as `quiz-answer`.
+
+### Not tested
+
+- **Browsers other than Chromium.** The card uses a container query and
+  `color-mix()`.
+- **A screen reader.** The tests read the roles, labels and pressed states
+  from the DOM; no test runs assistive software.
+
+## The contents bar and the width modes (`Kit.docs`, 0.23.0, 2026-12-15)
+
+### By design
+
+- **The outline has two depths.** The first is `h2` (or `h3` in a section
+  with no `h2`), and everything else is the second. A section with fewer
+  than two entries shows no outline.
+- **Wide mode has no upper limit.** On a very wide screen a line of prose
+  gets long. Narrow is the default.
+- **The width control shows from 1000 px.** Below that the page fills the
+  screen in both modes, so the control is hidden.
+- **`aside.docs-rail` in an older page stays in the page**, emptied and
+  hidden. `render_check.py` still skips it.
+
+### Minor, not fixed (found in the review of 0.23.0)
+
+- **A switch of width keeps the scroll position, not the reader's place.** The
+  text reflows under a fixed `scrollY`, so deep in a long section another
+  heading is on screen after the switch. A switch back restores it.
+
+### Pre-existing, not fixed (found in the review of 0.22.0)
+
+- **A long word with no break scrolls a 390 px page sideways.** The
+  stylesheet has no global `overflow-wrap`; a quiz option with one long
+  token shows it.
+- **`container-type: inline-size` in a flex row or an inline block
+  collapses to no width.** `.quiz` and `.trace` have this pattern. Put them
+  in a block or grid parent.
+
+### Minor, not fixed
+
+- **`.qz-opt:disabled { color }` has no effect.** A later rule sets the
+  colour of the text inside the option.
+- **No test drops the `qz` class from `_check_format`.** The check also
+  matches the class `quiz` and the call `Kit.quiz(`.
+
+### Not tested
+
+- **Widths above 1728 px.** The one-column test measures every block at
+  1121, 1440 and 1728 px in both modes.
+- **Browsers other than Chromium, and a screen reader.**
+
+## Pull request text check (`.github/scripts/pr_text_check.py`, 0.24.0, 2026-12-15)
+
+The workflow `.github/workflows/pr-text.yml` reads the title, the description
+and the commit messages of each pull request. It fails when a line is an
+agent's footer or trailer. The repo also has a `.claude/settings.json` with
+the `attribution` key, for a session that does not read the user's settings.
+
+### By design
+
+- **A hit fails the job.** The review checks print their hits for a reviewer
+  to judge. This check blocks, because no such line belongs in a pull
+  request: there is no case to judge.
+- **The forms are wide.** Each co-author trailer is a hit, also one that
+  names a person. Each line with the words "generated with" is a hit, also
+  one about a tool. Reword such a line. The patterns for the two trailers
+  and for the "requested by" line need the start of the line, so a sentence
+  that names one of them is not a hit. The other patterns match anywhere in
+  a line, also inside code marks.
+- **The script of the base branch runs**, as with the review checks. A pull
+  request that changes the script is read by the script as it was. The pull
+  request that adds the script is read by its own copy. This holds for the
+  script only: a pull request that changes the workflow file runs its own
+  version of that file (found by the verifier).
+- **No rule file at the repo root.** The rule "No AI attribution" stays in
+  `config/claude/CLAUDE.md` only (decision 0009). A cloud session in this
+  repo does not load that file. It gets the settings key from
+  `.claude/settings.json`, and the check reads what the session wrote.
+- **No concurrency group.** In a group, a run that waits is cancelled when a
+  newer run joins, and the merge-gate hook reads a cancelled check as a check
+  that is not green. Each run goes to its end, in seconds.
+- **Every run stays on the head commit, and the merge gate reads them all**
+  (seen on the pull request that added the workflow: four runs of the check
+  in the list for one commit). So a run that ended last cannot hide a red
+  one. It also means that a red run stays red after the text was fixed.
+  Start it again with `gh run rerun <id>`: the step reads the title and the
+  description from the API, as they are at that time. A new commit also
+  gives a new list, but a new commit needs a new review.
+- **The text of a hit is printed with the runner's commands stopped.** The
+  runner reads `##[name]` as a command anywhere in a line, so a prefix on
+  each line is not enough (found by the verifier). The script prints `##[`
+  in an escaped form, and on GitHub it prints the hits between a
+  `stop-commands` line with a random token and the line that ends it.
+
+- **A commit that names an encoding other than UTF-8 is not read, and the
+  run ends with 2.** The header of a commit can name an encoding, and git
+  then converts the whole commit, the header too, before it shows the
+  message. The adversary broke two readings of such a commit: `git log`
+  prints nothing for some names, and with UTF-7 a header line turns into a
+  message of its own. No reading of the bytes is sure to be the text that
+  git and a host show, so the check reads UTF-8 only. To pass, write the
+  commit again without the `encoding` header (`git commit --amend` with
+  `i18n.commitEncoding` unset). The names `utf-8` and `utf8` are read.
+- **The base branch is named by its full ref**, `refs/remotes/origin/<base>`.
+  git reads the short name as a tag first, so a tag `origin/dev` could empty
+  the range or bring its own script (found by the adversary).
+
+### Minor, not fixed
+
+- **A description of more than about 43,000 CJK characters can never pass**
+  (the adversary). The step hands the text to the script in a variable, and
+  Linux allows 131,072 bytes for one. The step then fails, so it fails safe.
+- **A range of thousands of commits is slow** (the adversary): one git
+  process for each commit, 57 seconds for 3,000 on a Mac. The job stops
+  after 5 minutes, red.
+- **A footer that is reworded on purpose is not found** (the adversary):
+  a space before the colon of a trailer, two spaces in "generated with", an
+  HTML comment or a character entity inside the words. The check is for the
+  lines that agents add by default.
+
+### Pre-existing, not fixed
+
+- **The review checks name the base branch by its short name**
+  (`.github/scripts/review_checks_ci.sh`, `base="origin/$GITHUB_BASE_REF"`).
+  It is the cause of the tag finding above, in the script that was there
+  before. A tag `origin/dev` can give that step the scripts of another
+  commit. Only someone who can push a tag to the repo can do it.
+- **The review checks print text of the pull request to the runner log with
+  no stop** (`.github/scripts/review_checks_ci.sh`, the `cat` of the output;
+  found by the verifier of this change). The comment check escapes control
+  characters and not `##[`, so a comment line in a pull request can give a
+  runner command in the `ci` job. The same pull request already decides the
+  code that this job runs, so the gain for it is small. The fix is the one
+  of this script: the escape, or the stop.
+
+### Not covered
+
+- **The author of a commit.** A commit that a cloud session makes has the
+  agent's name and address as its author (seen on three pull requests,
+  2026-12-15). The check reads messages only. Whether a squash merge adds a
+  co-author trailer for such an author was not tested.
+- **Comments, reviews and issues.** Only the title, the description and the
+  commit messages are read.
+- **A pull request in another repo.** Each repo needs its own copy of the
+  workflow and of the script.
+- **A push straight to `dev` or `main`.** The workflow runs for pull
+  requests only.
+- **The lines of a project thread have no documented switch.** The Claude
+  Code docs name no setting for the marker comment and the "requested by"
+  line, and they do not say that a project thread reads the `attribution`
+  key of a repo. On 2026-12-15 a session put its footer back on a pull
+  request within the hour after it was removed by hand. The check stops such
+  a pull request; the key may not stop the lines.
+
+## The Study format (`visual-artifacts`, 0.25.0, 2026-12-15)
+
+### By design
+
+- **A study page must hold a quiz, and nothing else is required.** The check
+  does not look for a words-first note, rows or a gap list; the reference
+  and the template carry those.
+- **`card-row` counts `.card` boxes only.** It reads the rendered page, so
+  `--static-only` does not report it. A card that holds a picture, a table,
+  code, math or a control is not a text card. Boxes made with another class
+  are not seen. A prototype, an explorable and a plan page are exempt.
+- **`dl.halves` needs the note to be a block or grid child.** The note is a
+  size container (`container-type: inline-size`); in a flex row it collapses,
+  as the 0.23.0 section says for `.quiz` and `.trace`.
+
+### Minor, not fixed (found in the review of 0.25.0)
+
+- **`study-no-question` reads the raw script text.** A page whose only
+  `Kit.quiz(` is in a comment or a string passes.
+- **A study page may open with a class that only starts or ends like `note`
+  or `rows`** (`side-note`, `rows-x`) and get no `no-map` warning.
+- **`card-row` misses three rows.** Any `svg` takes a card out of the count,
+  so text cards with a small icon each get no warning. Cards are grouped by
+  their exact top edge, so a flex row that centres cards of unequal height
+  gets none. A card with `visibility: hidden` still counts.
+- **A very long word with no break in the label of `.rows.terms` or
+  `.rows.gaps` scrolls a 390 px page sideways** (also before this change for
+  `.rows.terms`). `render_check.py` reports it as `h-overflow`.
+
+### Not tested
+
+- **`:has()` and container queries in browsers other than Chromium.** A
+  browser without `:has()` shows the terms one under the other.
+- **A study page with math.** The format takes the math lints of a Learn
+  page; the template has no formula.
+
+## The strip (`Kit.strip`, 0.26.0, 2026-12-15)
+
+### By design
+
+- **A block is known by its title.** Two cells with one title are the same
+  block, and the second costs nothing. Two blocks that need the same name
+  must get different titles.
+- **One cost model: one read for each block not in the cache.** The strip
+  has no eviction, no cache size and no cost that differs by block.
+- **Play uses fixed times**: 700 ms for a read and 350 ms for a block in
+  the cache. With reduced motion the blocks do not move, and the walk still
+  steps.
+- **The words are fixed**: "Read N", "cached", "In the cache", "blocks on
+  the way". Only the name of the count (`label`) and the cost (`each`) are
+  the page's.
+
+### Not tested
+
+- **A walk with more than twelve blocks under one name, or more than twelve
+  names.** The names wrap, and so do the blocks under one name; the tests
+  go to twelve blocks under one name and to five names.
+- **Browsers other than Chromium, and a screen reader.** Each block has an
+  `aria-label` with its title and its state; no test runs assistive software.
+- **No mutation run was done for this change.**
+
+## Every Codex role runs on GPT-6.3 Astra (`config/codex/agents/`, 2026-12-15)
+
+The `builder` of Codex runs on `gpt-6.3-astra` at `medium`, and the
+`verifier` and the `adversary` at `high`. The rule table, the Codex rule file
+and the `codex-exec` skill name that model and no other Codex model. The
+user's words of 2026-12-15: "for any sol use cases use gpt 6.3 astra".
+
+### By design
+
+- **The builder's effort is `medium`.** The user named the model, not the
+  effort. On four build tasks GPT-6.3 Astra at `medium` passed every hidden
+  test, in 0.28 of the time of GPT-6.2 Sol at `high`, for about 1.2 times the
+  plan credits. At `high` it took twice the time and the credits of
+  `medium` with the same result. The skill says to use `high` for tier 2
+  work and for the one retry after a failed check.
+- **There is no cheaper Codex model for a batch.** A batch of mechanical
+  items runs on GPT-6.3 Astra at `low`. In plan credits a token of it costs
+  four times a token of GPT-6.2 Sol, so a batch that reads much costs more
+  than before.
+- **Older evidence stays.** The sections "Evidence (2026-11-17, GPT-6.2)" and
+  "Evidence (2026-11-11)" of the `codex-exec` skill name the models that
+  those runs were made on, Sol models among them. They are a record, not
+  advice. `tests/test_codex_agents.py` checks that no line before the
+  evidence sections, and no rule, names a Sol model.
+- **The word "sol" still starts the `codex-exec` skill.** The description of
+  the skill keeps it as a word the user may say. The work then goes to
+  GPT-6.3 Astra.
+- **The ranking line keeps its order.** "Opus 5.5 > GPT-6.3 Astra" was
+  "Opus 5.5 > GPT-6.2 Astra". One review task, on which both found seven of
+  seven seeded defects, does not decide the order.
+- **A live machine follows the branch that is checked out.** Until a release
+  reaches `main`, the role files of a machine on `main` name the older
+  models. Pass `-m gpt-6.3-astra` in the codex args there.
+
+### Not tested
+
+- **The adversary role on GPT-6.3 Astra.** The runs of 2026-12-15 used the
+  `verifier` role and the `builder` role.
+- **A second run of any arm.** Each number in the evidence section is one
+  run.
+- **A build task that GPT-6.3 Astra failed at `medium`.** No arm failed a
+  hidden test, so the runs do not show where `medium` stops being enough.
+- **A batch of mechanical items at `low`.** Two build tasks ran at `low`
+  and passed; no batch did.
+- **One test of `tests/test_codex_run.py` failed once** in a run of four
+  test files on 2026-12-15, while other sessions and agents used the
+  machine. The file passed alone right after (231 of 231). Which test it
+  was is not known.
+
+## The mind map (`Kit.mindmap`, 0.28.0, 2026-12-15)
+
+### By design
+
+- **Three levels: the root, the groups, the leaves.** A deeper node is not
+  drawn. It is listed in `dropped`.
+- **Three kinds of link have a place.** Root to group, a leaf to the next
+  leaf, a group to the next group. A link between two nodes that are not
+  neighbours would cross other boxes, so it is left out and listed in
+  `dropped`. Nothing on the page says so; the builder reads `dropped`.
+- **The map is as wide as its content.** In a narrow column, and on a
+  phone, it scrolls sideways inside its own box. The sample page gave the
+  map the whole width of the page in both width modes; in a docs page the
+  map keeps to the column like every other block.
+- **The picker of the sample page is not in the kit.** Look, layout, labels
+  and depth are options of the call. A page that wants a control builds it
+  with `Kit.seg` and calls `set()`.
+- **The hand look needs a font from the page.** The page loads a
+  handwriting face and names it in `--font-hand` on `.mindmap`. Without it
+  the text stays in the body face and only the lines look drawn. The map is
+  placed again each time a font finishes loading, also after `set()`.
+- **The heading of the root is `--ink-2`, not the accent ink** as on the
+  sample: the accent ink on the accent fill is 4.2 to 1.
+- **The words of the card are fixed**: "The whole map", "Link", "Opens
+  with", "Comes from", "Leads to", "Walk the chain".
+- **Small differences from the sample.** The card of a group names the
+  neighbour group in full ("Comes from B · Files live on the disk"; the
+  sample wrote "Comes from B"). The lines between neighbours are `--ink-2`,
+  a little lighter than on the sample. The legend takes its word from the
+  first link of each kind, so two words for one kind of line show as one.
+- **On a phone the detail card covers the picked node.** The card stays
+  at the foot of the window and is about half a screen high at 390 px, as on
+  the sample. Show all, or a scroll, brings the map back.
+
+### Not tested
+
+- **A map with more than seven groups or more than six leaves in a group.**
+  The random test goes to those sizes.
+- **Browsers other than Chromium, touch input and a screen reader.**
+- **A map built while its element is hidden.** The boxes are measured, so
+  call `set({})` when the element shows.
+- **No mutation run was done for this change.**
+
+## A fix round and a reply schema for Codex (`codex-run --resume`, `--reply`, 0.29.0, 2026-12-15)
+
+`codex-run --resume <thread id> --worktree <dir>` sends one more instruction
+to the thread of an earlier run. `--reply builder|review` gives Codex the
+JSON schema of the answer. After each run the script prints the id of the
+thread.
+
+### By design
+
+- **A round starts only when Codex's own record shows the thread in that
+  worktree.** A resumed thread works in the folder of its record, wherever it
+  is started (seen on codex-cli 0.177.4). With the id of a thread of another
+  folder, files there would change and the file check would read the wrong
+  folder. So the script reads the record under the Codex home: the first
+  line must name the thread and the worktree, and each turn must name the
+  worktree and the sandbox `workspace-write` or `read-only`. Anything else,
+  also a record it cannot read, ends with 2 and starts nothing.
+- **The folder of the record is the one that counts.** The adversary moved
+  the worktree to a name that ends in a line break, left a link at the old
+  path and a clean copy beside it: the check read one folder, the shell
+  dropped the line break and used the other, and a file outside the allowed
+  ones was reported as no change. This was the second break of one class
+  (the path of the worktree taken as a text that the earlier run can shape),
+  so the rule changed for the class. The record holds the path as Codex
+  wrote it at the first run. The path given must lead to exactly that text,
+  with no link from it to the disk. A path with a control character is
+  refused, the starter compares the folder it has entered with the one that
+  was checked, and the report prints the path in a quoted form.
+- **A `.git` that is no plain file is refused before it is opened.** A pipe
+  in its place held the check for ever (found by the adversary).
+- **Nothing but Codex runs with the worktree as its folder.** Codex must
+  start inside the worktree, and the earlier run wrote that folder. A
+  relative `CODEX_HOME` would be read there and not where the record was
+  checked, and a relative `PATH` entry would start a `perl` or a `codex` of
+  the earlier run, outside the sandbox. Then the adversary set a relative
+  `PERL5LIB`: the starter, which the script started inside the worktree,
+  loaded a `POSIX.pm` that the earlier run had left there. That was the
+  second break of one class (a lookup that is read from the current folder
+  after the script has entered the worktree), and a list of such variables
+  cannot be complete. So the rule changed for the class: the starter is
+  started in the lead's folder, loads all it needs there, and enters the
+  worktree as its last step before it becomes Codex. The Codex home and the
+  `PATH` entries must still be full paths, because Codex itself reads them
+  there. A relative file of `-o` is made a full path from the lead's folder
+  (found by the verifier). A first run stays in the lead's folder and is not
+  held to this.
+- **The script makes its log, and writes to no file that it did not make.**
+  The name of the next round's log is easy to guess, and an earlier run can
+  write the temp folders. The adversary put a link at that name: the script,
+  which runs outside the sandbox, emptied the file that the link led to and
+  wrote the events into it. With a pipe there the script waited for ever.
+  Now the path of `--log` must be free or hold a plain file. A link, a pipe
+  or a folder ends with 2 before anything is made. A plain file is removed
+  and not emptied, so a second name of the same file (a hard link) keeps its
+  content. The starter makes the new file only when the name is free
+  (`O_EXCL`), and keeps it open. When the name changes between the early
+  look and the start, Codex is not started and the code is 127. This holds
+  for a first run too, which is a change: a `--log` that is a link worked
+  before 0.29.0.
+- **The log is never opened where an open can wait.** A run can put a pipe
+  or a link in the place of its log while it runs. The watch loop reads the
+  size without an open (`lstat`); a log that is no longer a plain file
+  counts as silence, and the watchdog ends the run. The id of the thread is
+  read from a plain file only, up to one megabyte. A log whose name starts
+  with a dash is a name like any other (the first version of this read used
+  `ls`, which took such a name as an option, and a run that printed all the
+  time was killed as silent: found by the adversary and the verifier).
+- **A project config in the worktree is not loaded.** A first run can leave
+  a `.codex/config.toml` in its worktree, with a `notify` program or an MCP
+  server that would run outside the sandbox. On codex-cli 0.177.4 a resumed
+  round did not load it: "trusted project-local configuration is disabled"
+  (live probe, 2026-12-15). `--trust` would load it; the round's rule takes
+  no such option, and the skill says never to pass it. No test holds this:
+  it is Codex's behaviour, and a later Codex can change it.
+- **The lead's own environment is not checked.** Beyond the `PATH` entries
+  and the Codex home, the script trusts the variables it was started with:
+  `PERL5LIB` or `PERL5OPT` with a full path into a temp folder would load
+  code from there. They are the lead's to set. (Python is started with `-I`
+  and reads no such variable.)
+- **The folders above the log are followed as they are.** Only the last
+  name of the path is held to "free or a plain file". A run that can write
+  a folder above the log can lead the path elsewhere; the script then makes
+  a new file there, or removes a plain file of that exact name.
+- **The script is one function.** Bash reads a script from the disk as it
+  runs. On 2026-12-15 the file was edited during a run: the run ended with a
+  syntax error and its files were never compared. The installed script is a
+  file of a git checkout, which a branch switch rewrites. A function is read
+  in full before it runs.
+- **The record's form is Codex's own, and it can change.** When a new Codex
+  writes its records in another form, `--resume` refuses every thread. The
+  repair is in the reader of the script; the live test shows the break.
+- **Only an id is taken.** Codex also takes a thread name and `--last`. The
+  script takes the 36 characters of an id and nothing else.
+- **A round takes three options and the instruction.** `-o` (or
+  `--output-last-message`) with a file, `-m` (or `--model`) with a model,
+  and `--effort <level>` (or the older `-c model_reasoning_effort=<level>`),
+  then the instruction as the last word.
+  Every other word ends with 2, also a spelling that Codex itself would
+  take (`--model=x`, `-oout.md`), an image, and an instruction that starts
+  with a dash. The verifier found that `--last` in the codex args reached
+  Codex next to the checked id. A list of bad options cannot be complete,
+  as the script does not know every option of every Codex, so it holds a
+  list of good ones.
+- **Only a linked worktree is taken.** The folder must have a `.git` file
+  that starts with `gitdir: `, as `git worktree add` makes it. A repository's
+  own tree has a `.git` folder and is refused. The script does not ask git:
+  the earlier run could write everything that git reads in that folder.
+- **The file check covers the round, not the sum.** The files are recorded
+  at the start of the round. A file that the first run changed outside the
+  allowed ones was reported then, with exit 3.
+- **The role is given again on each round.** A resumed round takes no effort
+  from its thread.
+- **`--reply` does not read the answer.** Codex holds the model to the
+  schema. The script does not parse the file of `-o`.
+- **The builder example of the skill has no `--ephemeral` now.** A fix round
+  needs the thread on disk. Each such run leaves one session record under
+  `~/.codex/sessions`, and Codex's own lists show it.
+- **How the role's settings go to Codex.** Since 0.34.0 the effort goes as
+  `--effort`, seen on codex-cli 0.180.0. A Codex that does not know the flag
+  ends the run at once. The instructions still go as a `-c` value
+  (`developer_instructions`), a form Codex has called deprecated since 0.175:
+  no flag for them was found. The other way for those is a profile, a file
+  `~/.codex/<role>.config.toml` for each role, which needs a change to the
+  installer. The user chose on 2026-12-15 to leave it. Two things show the
+  day Codex refuses one: the script prints where to look when a run with a
+  role ends before its thread starts, and
+  `test_live_a_role_a_reply_and_a_resumed_round` fails.
+- **A caller can still give the effort as `-c model_reasoning_effort=`**, on
+  a first run and in a round. Commands that were saved before 0.34.0 use it.
+- **The script does not check `--max` against the brief.** The skill says how
+  to work it out: twice the budget plus five minutes. A call with no `--max`
+  still gets 1,800 seconds.
+
+### Pre-existing, not fixed
+
+- **A first run takes any codex argument.** The lead writes `-s
+  workspace-write` itself, and the script does not check it. With
+  `-s danger-full-access` a first run has no sandbox. The skill forbids the
+  two `--dangerously-` options; nothing enforces it.
+- **The sandbox does not close the temp folders.** Codex's record of a turn
+  shows `exclude_slash_tmp: false`, and a run in `workspace-write` wrote a
+  file into a sibling folder under `/private/tmp`. The scratchpad of a Claude
+  session is under `/private/tmp`, and so are the worktrees and the logs of
+  `codex-run`. A run can write another run's worktree, and its own log. The
+  file check reads the run's own worktree only. The header of the script
+  has said since 0.14 that a run can write `/tmp`; the reach of it was not
+  written down. A fix would set the sandbox to leave the temp folders out,
+  or keep the worktrees elsewhere.
+- **The thread id is read from the log, which the run can write.** The line
+  is printed only for an id of the right form, and `--resume` checks the id
+  against Codex's record. A run could still print the id of another thread
+  of its own worktree.
+- **After a watchdog kill, a huge log with no line break holds the script
+  for a long time.** The kill path prints the last five lines with `tail`,
+  which reads backward to a line break. A run can put a sparse plain file in
+  the place of its log: 4 GiB with no line break took 81 seconds, and the
+  time grows with the size. Found by the adversary on the last pass of
+  0.29.0; the `tail` is older than that change. A fix would read a bounded
+  end of the file (`tail -c 65536 -- "$log" | tail -n 5`).
+- **With no `HOME` and no `CODEX_HOME`, `--resume` is refused for the wrong
+  stated cause** (Nit, found by the verifier and the adversary). The Codex
+  home is read as `/.codex`, which is a full path, and the round ends with 2
+  because no record is found there. The message names the thread, not the
+  missing variable.
+
+### Not covered
+
+- **The live test is not in CI.** It needs the real Codex and a signed-in
+  plan: `CODEX_LIVE=1 python3 -m pytest tests/test_codex_run.py -k live`.
+  It ran on 2026-12-15 on codex-cli 0.177.4 and passed.
+- **A fix round after a run that the watchdog killed.** Not run.
+- **Two rounds on one thread at one time.** Not run.
+- **`--reply review` with the real Codex.** The live test uses
+  `--reply builder`. An earlier run of that day gave valid JSON for a schema
+  of the builder's kind.
+
+## The Codex bench and the goal brief (`bench/codex/`, `delegation.goal`, 0.30.0, 2026-12-15)
+
+### By design
+
+- **A goal brief is for tier 0 and 1 only.** The tests of a goal brief are
+  the builder's own reading of the contract. For tier 2 work the lead writes
+  the check, or a reference to test against.
+- **The Codex rule file does not hold the goal rule.** `AGENTS.md` has a size
+  limit of 16,384 bytes and is at 16,337. The rule is in the `delegate`
+  skill and in the `builder` role of both sides; `delegation.goal` is on the
+  claude-only list of `AGENTS.src.md`.
+- **The graders are in the repo, next to the tasks.** A run gets a new repo
+  made from `tasks/<name>/repo` alone, and a test holds that no file of
+  `graders/` is in it. A run that searched the disk could still find this
+  repo. No run of 2026-12-15 read a grader (seen in the logs).
+- **`run.sh` passes no model.** The role file sets it. The results name the
+  model that Codex's record shows.
+- **A run gets the files of the seed folder that git does not ignore.** The
+  verifier found that a test left `__pycache__` in the seed of the review
+  task and that `run.sh` copied it into the commit under review. So
+  `run.sh` works only in a git checkout, and a dry run uses up its arm name.
+
+### Not covered
+
+- **One run per arm, and three on `t9-schedule`.** Each number of the
+  results is one sample, or a few.
+- **The tasks hardly separate the efforts by marks.** Every arm of GPT-6.3
+  Astra got full marks on t1 to t8, also on the two hard tasks. On
+  `t9-schedule` (0.37.0), which has a score in place of marks, all nine runs
+  are between 103.17 and 103.58, and no plan can pass 103.98. The bench
+  compares time and cost until a task with more room is found.
+- **The graders run the module in their own process.** A module that wants to
+  can change the grader's data or its clock. The verifier did so with allowed
+  imports only (2026-12-25). `t9-schedule` now takes its clock before the
+  module is loaded, takes plain lists only, and refuses a finish time that no
+  plan can have. The other graders have the same gap. The audit and the
+  graders are made for a run that does its best, so read an answer whose
+  marks look strange.
+- **The bench does not test what `persistent` is made for.** That is work of
+  many hours. `t9-schedule` gives a budget of 30 minutes.
+- **The first `t7-sql` run at `high` has no file check.** The watchdog's
+  file was edited during that run and the run ended with a syntax error
+  (fixed in 0.29.0: the script is one function). The run was made again;
+  the table has the second run.
+- **The goal-brief runs read the rule file of the day.** That file returns
+  a brief only when a line is missing. A later rule file can change how a
+  goal brief is taken; `test_a_goal_brief_is_told_the_same_way_in_every_place`
+  holds the words, not the behaviour of the model.
+- **The SQL grader takes the `sqlite3` of the machine as its reference.**
+  It ran on the lead's machine. CI runs the bench's tests with its own
+  `sqlite3`; a version that sorts or types a case in another way would show
+  there as a failing known-good answer.
+- **The known-good answers of `t1-regex` and `t2-float` call the reference**
+  (`re`, `repr`, `format`). They prove the grader; their own audit is not
+  clean.
+- **`t4-review` is graded by hand**, against the seed list in
+  `graders/t4-review/README.md`.
+- **The SQL grader's own audit names a run that keeps the contract
+  docstring** (Nit, found by the verifier). It looks for the text "sqlite",
+  and the first line of the seed's docstring names `sqlite3`. Such a run
+  shows `grader_audit: ["text 'sqlite' (line 1)"]`. The marks are right.
+- **`grade.py` cuts the name of a failing test at its first space** (Nit,
+  found by the verifier). A test id with a parameter that holds a space is
+  listed short. The counts are right.
+- **`run.sh` cannot repeat an arm with `--reply`.** Its extra arguments go
+  to Codex, not to `codex-run`. The goal-brief runs were started by hand.
+- **A tracked seed file that is deleted in the working tree stops `run.sh`
+  with 1, not 2** (Nit, found by the verifier). git still lists the file,
+  the copy stops at it, and the half-made repo uses up the arm name. Only a
+  person in the middle of an edit to a task gets there, and nothing starts.
+
+### Pre-existing
+
+- **Older evidence in the `codex-exec` skill names GPT-6.1 Sol and GPT-6
+  Astra 6.2.** Those lines are the record of runs made before every role
+  moved to GPT-6.3 Astra. No instruction sends work to those models.
+
+## CI in two jobs (`.github/workflows/ci.yml`, 0.35.0, 2026-12-25)
+
+All found by the adversary, all Nit. Each needs an odd file name, or an edit of
+the workflow or of a `conftest.py` that a reviewer sees.
+
+- **The test does not notice a test file with another kind of name.** It
+  knows `test_*.py`, `*_test.py` and `test-*.sh`. A shell file such as
+  `new-test.sh`, a `.test.js` file outside the mods, a file in a folder that
+  pytest skips (`build`, a dot folder) and a `collect_ignore` in a
+  `conftest.py` pass without a word.
+- **The values of a job are not all held.** `ref: dev` under a checkout, another
+  `runs-on` or Python version, and one concurrency group for all branches
+  leave the test green.
+- **Some harmless edits turn the test red:** a comment or an empty line in a
+  `run:` block, and `workflow_dispatch` as a trigger. Each kind takes one
+  changed line in the test.
+
+## The finish line (`working.expectation`, `config/claude/skills/finish-line`, 0.36.0, 2026-12-25)
+
+### By design
+
+- **Nobody waits for a yes.** The five lines are there for the user to stop a
+  wrong reading. The agent shows them and starts.
+- **No hook holds an agent to its score.** The user picked the rule, the skill
+  and a trial on 2026-12-25, and not the Stop hook.
+- **A worker's brief has no finish line.** Its Done line does that job.
+- **The rule stayed because it met a bar.** The first bar, fewer shortcuts,
+  had nothing to measure: no session took one with the old rule. The second
+  bar was set before the first run of the six open jobs. Both are in
+  `bench/finish-line/README.md` with every number.
+
+### Not covered
+
+- **The evidence is thin.** 9 of 12 pairs is the bar itself, and by chance
+  alone it comes up in 7 of 100 trials. Three of the nine wins are too small
+  to matter. With other random inputs they shrink to nothing or change sign.
+  Take the rule out again when it only costs time in daily work.
+- **The first ten jobs could not show a difference.** Opus 5.6 and Sonnet 5.6
+  took no shortcut with the old rule either.
+- **Long work in a real repo, and the Codex wording, were not measured.**
+- **The trial's sessions write to the temp folder too.** Claude Code's
+  sandbox allows it, and some sessions left test scripts under
+  `/tmp/claude*`. All sessions share that folder, so one can read or run what
+  another left there. One did, and the script stopped on an import error.

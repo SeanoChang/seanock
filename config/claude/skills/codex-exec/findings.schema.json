@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "findings", "evidence", "not_covered"],
+  "properties": {
+    "verdict": {"type": "string", "enum": ["pass", "fail", "held", "broken"]},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "line", "summary", "failure_scenario"],
+        "properties": {
+          "severity": {"type": "string", "enum": ["Important", "Nit", "Pre-existing"]},
+          "file": {"type": "string"},
+          "line": {"type": "integer"},
+          "summary": {"type": "string"},
+          "failure_scenario": {"type": "string"}
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "output"],
+        "properties": {"command": {"type": "string"}, "output": {"type": "string"}}
+      }
+    },
+    "not_covered": {"type": "array", "items": {"type": "string"}}
+  }
+}

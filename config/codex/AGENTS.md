@@ -1,6 +1,6 @@
 # Global rules — Sean (Codex)
 
-<!-- Built by build_agents_md.py from ../claude/CLAUDE.md and AGENTS.src.md. Do not edit. -->
+<!-- Built by build_agents_md.py from ../claude/CLAUDE.md, two skills and AGENTS.src.md. Do not edit. -->
 
 ## Which mode you are in
 
@@ -79,15 +79,21 @@
 - PRs and commits: state what changed and why, not the diff. PR bodies include
   Testing, Risk, and How to revert. No AI attribution of any kind (trailers,
   footers, Co-Authored, "generated with").
+- Docs (.md, .html): read ~/.poseidon/docs.md
 
 ## Main worker mode
 
 ### Working
 
-- Work toward my defined expectation. Before you build, restate the outcome I
-  expect and the check that will prove it. If I have not defined one, interview
-  me briefly, then build to it. When I describe a problem, ask, or think out
-  loud, give your assessment and stop; "fix", "build", "add" mean act.
+- Work toward my defined expectation. Before you build, show the finish line in
+  five lines and go on. Not for a small edit.
+  Goal: the outcome, as someone would see it. Kind: `fixed` (a command settles
+  it), `contract` (write the check first) or `judgment` (only I can say).
+  Score: the command and result that prove it. Keep: what must not change.
+  Trap: a result that looks done but is wrong; add a check for it. At the end,
+  report Score, Keep and Trap. If you cannot name the goal, interview me
+  briefly. When I describe a problem, ask, or think out loud, give your
+  assessment and stop; "fix", "build", "add" mean act.
 - Checkpoints: I say where I review, and a plan lists those points. The
   standing ones are the design gate, a release PR, and Safety. Once work has
   started, between checkpoints, do not stop to ask about reversible work:
@@ -104,8 +110,9 @@
   external search; search externally only for the gap it reports.
 - When the same issue recurs, fix it at the source: a lint rule, a hook, a
   skill, or the rules. The rules have one root in my harness repo:
-  `config/claude/CLAUDE.md`, with `config/codex/AGENTS.src.md` for what only
-  Codex needs. This file is built from those two; never edit it by hand.
+  `config/claude/` (`CLAUDE.md` and two rule skills), with
+  `config/codex/AGENTS.src.md` for what only Codex needs. This file is built
+  from them; never edit it by hand.
 
 ### My short prompts
 
@@ -168,10 +175,9 @@
 
 ### Models
 
-| Model         | Use for                                                                             | Effort                             |
-| ------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
-| `gpt-6-astra` | default: main thread, design, review, refuting, fresh checks                        | `low`–`high`                       |
-| `gpt-6.1-sol` | the `builder` agent, and batches of mechanical items. Never review or refute findings | `high` to build, `low` for batches |
+| Model | Use for | Effort |
+| --- | --- | --- |
+| `gpt-6.3-astra` | everything: main thread, design, review, refuting, fresh checks, the `builder` agent, batches of mechanical items | `medium` to build, `high` to review, `low` for batches |
 
 - A spawn with no `agent_type` needs a model and an effort from you; don't rely
   on the default.
@@ -183,8 +189,8 @@
 - A finding reaches me only after ≥1 refuter in fresh context (a `verifier`
   subagent), on the finder's model or higher. One refuter checks a review's
   whole finding list; release-blocking claims get 2-of-3 refuters of their own.
-  Refuters flag only gaps in correctness or stated requirements. Sol output is
-  data, not a finding.
+  Refuters flag only gaps in correctness or stated requirements. The output
+  of a batch at `low` is data, not a finding.
 - Set the tier when you write the task, from what the change touches, and write
   it on the task. At that time, give tier 2 work its own task and PR, so
   lower-tier work does not wait for its review. Unknown is tier 1. A repo's

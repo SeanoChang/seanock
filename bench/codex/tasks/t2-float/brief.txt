@@ -1,0 +1,9 @@
+Mode: subagent
+Goal:     Implement `shortest`, `fixed` and `sci` in fmtfloat.py so that they meet the contract in the module docstring.
+Tier:     2
+Files:    may edit fmtfloat.py · must not touch tests/
+Done:     the docstring contract holds for every float, also for values that the given tests do not show; check: PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider -q tests/ -> all pass
+Context:  The result is graded later against repr and format on several thousand floats: random bit patterns, subnormal numbers, powers of two, halfway cases. The rules in the docstring say what fmtfloat.py may not use; a file that breaks them fails. You may use repr and format in throwaway scripts of your own to compare, but write those in a temp folder (mktemp -d), never in the repository.
+Budget:   25 minutes; at 2x, stop and report
+Do not:   Make reasonable assumptions; do not ask questions. Do not start agents or run a command that needs approval; report it instead.
+Return:   Reply in five short lines: Result, Changes, Evidence (the check output), Not covered, Open.

@@ -1,0 +1,3 @@
+# authkit
+
+Small auth helpers.

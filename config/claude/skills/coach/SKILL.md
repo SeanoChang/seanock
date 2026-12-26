@@ -38,7 +38,7 @@ Other files have a rule on some of the same cases. In a coach session:
   graded logic, "fix this" gets a check and a hint.
 - **"No stubs" in CLAUDE.md** is about the agent's own work. A README draft
   with blanks is the student's document, and the blanks are the student's.
-- **Delegation in CLAUDE.md.** Give no work on the assignment to a subagent or
+- **Delegation (`delegate`).** Give no work on the assignment to a subagent or
   to Codex: a worker does not carry these rules.
 - **Vault recall.** The `second-brain-obsidian` skill finds the handout, the
   AI policy and the lecture notes once, in "Start". After that, a concept

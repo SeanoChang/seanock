@@ -158,13 +158,16 @@ async function gitStatus($: EngineInterface, cwd: string): Promise<{ branch: str
   return { branch: head === '(detached)' ? oid : head, isDirty }
 }
 
-// 1h-write price per MTok (2x base input), for the rebuild estimate.
-function writePrice(model: string): number {
+// 1h-write price per MTok (2x base input), for the rebuild estimate. Haiku 5.5
+// costs five times as much for a prompt above 100K tokens.
+export function writePrice(model: string, tokens: number): number {
   const m = model.toLowerCase()
+  if (/fable[- ]5[-.]2/.test(m)) return 16
   if (m.includes('fable')) return 20
-  if (m.includes('opus-5-5') || m.includes('opus 5.5')) return 8
+  if (/opus[- ]5[-.][56]/.test(m)) return 8
   if (m.includes('opus')) return 10
   if (m.includes('sonnet')) return 4
+  if (/haiku[- ]5[-.]5/.test(m)) return tokens > 100_000 ? 1 : 0.2
   if (m.includes('haiku')) return 2
   return 8
 }
@@ -182,7 +185,7 @@ export function cacheView(nowS: number, tokens: number, model: string, kept: unk
     hitPercent: cache.input > 0 ? Math.round((cache.reads / cache.input) * 100) : null,
     misses: cache.misses,
     rebuildTokens: tokens,
-    rebuildUsd: (tokens * writePrice(model)) / 1e6,
+    rebuildUsd: (tokens * writePrice(model, tokens)) / 1e6,
     keepalive: k && (k.refreshes ?? 0) > 0 ? { used: k.refreshes ?? 0, max: k.max ?? 3 } : null,
   }
 }

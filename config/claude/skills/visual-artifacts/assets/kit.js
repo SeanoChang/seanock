@@ -64,6 +64,15 @@
     x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
     alert: '<path d="M8 2.2l6.3 11H1.7z"/><path d="M8 6.6v3"/><path d="M8 11.6v.05"/>',
     stop: '<path d="M5.5 1.8h5l3.7 3.7v5l-3.7 3.7h-5l-3.7-3.7v-5z"/><path d="M6 6l4 4M10 6l-4 4"/>',
+    // the kinds of part in a contents bar (data-kind on a .doc-page)
+    questions: '<circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.8 1.6c-.6.3-1 .7-1 1.4"/><path d="M8 11.5v.05"/>',
+    table: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M6.2 6.5V13"/>',
+    plan: '<rect x="2.2" y="3.2" width="11.6" height="10.3" rx="1.5"/><path d="M2.2 6.6h11.6M5.3 1.8v2.6M10.7 1.8v2.6"/>',
+    words: '<path d="M3.5 11.5 8 3l4.5 8.5M5.3 8.4h5.4"/><path d="M2.5 14h11"/>',
+    gaps: '<path d="M3 13V9.5M8 13V6M13 13V3"/>',
+    lecture: '<path d="M4 1.8h5.5l3 3.2v9.2H4z"/><path d="M9.3 1.8v3.4h3.2M6.3 8.2h4M6.3 10.8h4"/>',
+    steps: '<path d="M2 13.5h3.5V10H9V6.5h3.5V3H14"/>',
+    map: '<circle cx="8" cy="8" r="1.8"/><circle cx="3" cy="3.5" r="1.3"/><circle cx="13" cy="3.5" r="1.3"/><circle cx="3" cy="12.5" r="1.3"/><circle cx="13" cy="12.5" r="1.3"/><path d="M4 4.4l2.6 2.4M12 4.4 9.4 6.8M4 11.6l2.6-2.4M12 11.6 9.4 9.2"/>',
     info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v4"/><path d="M8 4.9v.05"/>',
     key: '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.5v4l2.5 1.5"/>',
     bulb: '<path d="M5.8 11.5h4.4M6.5 14h3"/><path d="M8 2a4.2 4.2 0 0 0-2.4 7.7c.4.3.6.8.6 1.3v.5h3.6V11c0-.5.2-1 .6-1.3A4.2 4.2 0 0 0 8 2z"/>',
@@ -404,9 +413,14 @@
 
   /**
    * Docs layout, like the Claude docs.
-   * Markup: .docs > aside.docs-side + main.docs-main > section.doc-page[id][data-group][data-title] + aside.docs-rail
-   * mode 'scroll' (default): one continuous page. The sidebar is a table of contents that follows the
-   *   section in view and jumps within the page; the rail lists the current section's parts.
+   * Markup: .docs > aside.docs-side + main.docs-main > section.doc-page[id][data-group][data-title]
+   * The sidebar is the contents bar. A section with data-kind gets the icon of that kind (questions, table, plan,
+   *   words, gaps, lecture, steps, map, or any icon name), and data-hue gives its link the hue of its topic. Under
+   *   the link of the section on screen sits its outline: h2, h3, titled figures, "Go deeper" blocks and
+   *   [data-toc], two depths, with the one on screen marked. There is no right rail.
+   * The page is one column: 780 px in the centre, or the whole room when the reader picks Wide in the sidebar.
+   *   The pick is kept. Every block takes the width of the column.
+   * mode 'scroll' (default): one continuous page. The sidebar follows the section in view and jumps within the page.
    * mode 'paged': one section at a time with Previous/Next and overview cards in [data-docs-summary].
    *   Only for long reference material; Sean found paging tiring for a learning guide.
    * Both: grouped sidebar from data-group/data-title, mobile drawer ([data-docs-menu]), deep links.
@@ -431,6 +445,8 @@
 
     if (side) {
       side.innerHTML = '';
+      const kinds = pages.some(p => p.dataset.kind);  // one page names a kind: every link gets an icon, so the labels line up
+      side.classList.toggle('has-kinds', kinds);
       let group = null, box = null;
       pages.forEach(p => {
         const g = p.dataset.group || '';
@@ -439,9 +455,20 @@
           if (g) { const t = document.createElement('div'); t.className = 'side-title'; t.textContent = g; box.appendChild(t); }
           side.appendChild(box);
         }
-        const a = document.createElement('a'); a.className = 'side-link'; a.href = '#' + p.id; a.dataset.page = p.id; a.textContent = title(p);
-        box.appendChild(a);
+        const item = document.createElement('div'); item.className = 'side-item';
+        if (p.dataset.hue) item.dataset.hue = p.dataset.hue;
+        const a = document.createElement('a'); a.className = 'side-link'; a.href = '#' + p.id; a.dataset.page = p.id;
+        if (kinds) a.insertAdjacentHTML('beforeend', icon(ICONS[p.dataset.kind] ? p.dataset.kind : 'dot'));
+        const label = document.createElement('span'); label.className = 'side-label'; label.textContent = title(p);
+        a.appendChild(label); item.appendChild(a); box.appendChild(item);
       });
+      // the width of the page column: the reader's pick, kept for the next visit
+      const pick = document.createElement('div'); pick.className = 'side-width';
+      pick.innerHTML = '<span>Width</span><div class="seg sm" aria-label="Width of the page"><button data-value="narrow">Narrow</button><button data-value="wide">Wide</button></div>';
+      side.appendChild(pick);
+      const width = store.get('va-width', 'narrow') === 'wide' ? 'wide' : 'narrow';
+      document.documentElement.dataset.width = width;
+      seg($('.seg', pick), { value: width, onChange: v => { document.documentElement.dataset.width = v; store.set('va-width', v); dispatchEvent(new Event('resize')); } });
     }
     if (paged) pages.forEach((p, i) => {
       if (p.querySelector(':scope > .pager')) return;
@@ -501,35 +528,45 @@
     root.addEventListener('va:decided', () => { save(); progress(); });
     progress();
 
-    let current = null, railItems = [];
+    let current = null, outline = [];
     const railText = e => {
+      if (e.dataset.toc) return e.dataset.toc;
       if (e.classList.contains('fig')) return ($('.fig-title', e) || {}).textContent;
       if (e.tagName === 'SUMMARY') return [...e.childNodes].filter(n => !(n.classList && n.classList.contains('tag'))).map(n => n.textContent).join('');
       return e.textContent;
     };
-    const railNodes = p => $$('h2, h3, .fig, details.deeper > summary', p).filter(e => !e.closest('.pager, .fig-head, [data-docs-summary], .is-copy, .task-spec') && (railText(e) || '').trim());
-    function buildRail(p) {
-      if (!rail) return;
-      rail.innerHTML = '';
-      railItems = railNodes(p).map(e => {
-        const text = railText(e);
-        return { el: e, id: ensureId(e, text), text: text.trim(), sub: e.tagName !== 'H2' };
+    const railNodes = p => $$('h2, h3, .fig, details.deeper > summary, [data-toc]', p).filter(e => !e.closest('.pager, .fig-head, [data-docs-summary], .is-copy, .task-spec') && (railText(e) || '').trim());
+    if (rail) { rail.innerHTML = ''; rail.hidden = true; }  // an older page still has the element; the outline took its place
+    /** The outline of one section, under its link in the sidebar. The first depth is the h2 of the section, or its
+        h3 when it has no h2; all that follows a first-depth heading is one step in. Under two anchors: no outline. */
+    function buildOutline(p) {
+      if (side) $$('.side-sub', side).forEach(e => e.remove());
+      outline = [];
+      const link = side && $$('.side-link', side).find(a => a.dataset.page === p.id);
+      const nodes = railNodes(p);
+      if (!link || nodes.length < 2) return;
+      const top = nodes.some(e => e.tagName === 'H2') ? 'H2' : 'H3';
+      let seen = false;
+      const box = document.createElement('div'); box.className = 'side-sub';
+      outline = nodes.map(e => {
+        const text = railText(e).trim(), first = e.tagName === top, depth = first || !seen ? 1 : 2;
+        if (first) seen = true;
+        const a = document.createElement('a'); a.className = 'side-sub-link'; a.dataset.d = depth; a.href = '#' + ensureId(e, text); a.textContent = text;
+        box.appendChild(a);
+        return { el: e, a };
       });
-      // a paged page with one anchor gets the width back; a scroll page only when no section has anchors, so its width never jumps mid-read
-      root.classList.toggle('no-rail', paged ? railItems.length < 2 : !pages.some(q => railNodes(q).length >= 2));
-      if (railItems.length < 2) return;
-      const head = document.createElement('div'); head.className = 'rail-title'; head.innerHTML = icon('layers', 14) + '<span>In this section</span>';
-      rail.appendChild(head);
-      railItems.forEach(it => {
-        const a = document.createElement('a'); a.className = 'rail-link' + (it.sub ? ' sub' : ''); a.href = '#' + it.id; a.textContent = it.text;
-        it.a = a; rail.appendChild(a);
-      });
+      link.insertAdjacentElement('afterend', box);
+    }
+    function keepInSide(a) {  // the sticky width control covers the foot of the sidebar: the view ends above it
+      const r = a.getBoundingClientRect(), sr = side.getBoundingClientRect(), foot = $('.side-width', side);
+      const bottom = sr.bottom - (foot && foot.offsetParent ? foot.getBoundingClientRect().height : 0);
+      if (r.top < sr.top || r.bottom > bottom) side.scrollTop += r.top < sr.top ? r.top - sr.top - 8 : r.bottom - bottom + 8;
     }
     function setCurrent(p) {
       if (side) $$('.side-link', side).forEach(a => a.setAttribute('aria-current', a.dataset.page === p.id ? 'page' : 'false'));
       const link = side && $('.side-link[aria-current="page"]', side);
-      if (link && !paged) { const r = link.getBoundingClientRect(), sr = side.getBoundingClientRect(); if (r.top < sr.top || r.bottom > sr.bottom) link.scrollIntoView({ block: 'nearest' }); }
-      current = p; buildRail(p);
+      if (link && !paged) keepInSide(link);
+      current = p; buildOutline(p);
       if (onShow) onShow(p);
     }
     let jumped = null;
@@ -546,10 +583,11 @@
         }
         if (sec !== current) setCurrent(sec);
       }
-      if (!railItems.length) return;
-      let cur = railItems[0];
-      railItems.forEach(it => { if (it.el.getBoundingClientRect().top - off <= 1) cur = it; });
-      railItems.forEach(it => it.a && it.a.setAttribute('aria-current', String(it === cur)));
+      if (!outline.length) return;
+      let cur = outline[0];
+      outline.forEach(it => { if (it.el.getBoundingClientRect().top - off <= 1) cur = it; });
+      outline.forEach(it => it.a.setAttribute('aria-current', String(it === cur)));
+      keepInSide(cur.a);
     }
     addEventListener('scroll', () => requestAnimationFrame(spy), { passive: true });
     addEventListener('resize', () => requestAnimationFrame(spy));
@@ -559,6 +597,8 @@
       document.body.classList.toggle('docs-menu-open', open);
       if (open && !scrim) { scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.addEventListener('click', () => setMenu(false)); document.body.appendChild(scrim); }
       if (!open && scrim) { scrim.remove(); scrim = null; }
+      const marked = open && side && ($('.side-sub-link[aria-current="true"]', side) || $('.side-link[aria-current="page"]', side));
+      if (marked) keepInSide(marked);  // the drawer was hidden while the page scrolled
     };
     $$('[data-docs-menu]').forEach(b => b.addEventListener('click', () => setMenu(!document.body.classList.contains('docs-menu-open'))));
     addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
@@ -594,7 +634,9 @@
       if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } // same hash: no hashchange fires
     });
     route();
-    return { show, pages, mode: paged ? 'paged' : 'scroll', get current() { return current; } };
+    /** Build the outline of the section on screen again, after a script added headings or [data-toc] blocks. */
+    const refresh = () => { if (current) { buildOutline(current); spy(); } };
+    return { show, refresh, pages, mode: paged ? 'paged' : 'scroll', get current() { return current; } };
   }
 
   // ── code and call trees: plan pages first, any page can use them ───────
@@ -625,6 +667,29 @@
     pseudocode: 'pseudo', algo: 'pseudo', algorithm: 'pseudo' };
   const LINE_C = { go: '//', js: '//', rs: '//', c: '//', py: '#', sh: '#', yaml: '#', lua: '--', sql: '--', pseudo: '//|#|▷' }; // | separates markers
   const LITS = new Set('true false nil null None True False undefined'.split(' '));
+  // Pseudocode is half prose, and some of its keywords are English words. P_START words are keywords only as the first
+  // word of a line (set x to 5, end while). P_WEAK words are keywords only after another keyword on the line
+  // (for i = 1 to n, while Q is not empty). Any other keyword of the list counts wherever it stands.
+  const P_START = new Set('let set end begin loop repeat do then'.split(' '));
+  const P_WEAK = new Set('each in of to downto by from step and or not is do then'.split(' '));
+  const CAPS = /^[A-Z][A-Z0-9_]+$/;
+  const CAPS_MIN = { go: 4 }; // Go writes ID, URL and DB for fields and types: there, capitals need this length or an underscore
+  /** The colour class of one word ('k', 'f', 'n' or '' for plain). rest is the line after the word; line counts the words and keywords so far. */
+  function wordKind(w, rest, syn, line) {
+    const first = !line.words++, pseudo = syn.lang === 'pseudo';
+    const low = syn.ci ? w.toLowerCase() : w;
+    if (syn.kw.has(low)) {
+      const weak = pseudo && P_WEAK.has(low), start = pseudo && P_START.has(low);
+      if ((!weak && !start) || (weak && line.hit) || (start && first)) { line.hit = true; return 'k'; }
+    }
+    if (CAPS.test(w)) {
+      // capitals right before ( are a procedure or a macro (BFS(G, s), COUNT(*)); in pseudocode a name may have hyphens (MERGE-SORT(A))
+      if (pseudo ? /^(?:-[A-Z][A-Z0-9_]*)*\(/.test(rest) : rest[0] === '(') return 'f';
+      return w.length < (CAPS_MIN[syn.lang] || 0) && !w.includes('_') ? '' : 'n'; // a constant or an operation (MAX_N, READ, LW); one capital is a variable
+    }
+    // a name before ( is a function, defined or called; pseudocode needs the ( right after the name, as "holding v (clean)" is prose
+    return (pseudo ? /^\(/ : /^\s*\(/).test(rest) ? 'f' : '';
+  }
   const synOf = {};
   function syntax(lang) {
     lang = LANG[lang] || lang;
@@ -641,7 +706,8 @@
   /** One line as HTML with .tk-k/.tk-f/.tk-s/.tk-n/.tk-c spans. st.block carries an open block comment to the next line. */
   function paint(t, syn, st) {
     if (!syn) return esc(t);
-    const tk = (k, x) => `<span class="tk-${k}">${esc(x)}</span>`;
+    const tk = (k, x) => (k ? `<span class="tk-${k}">${esc(x)}</span>` : esc(x));
+    const line = { words: 0, hit: false };
     let out = '', i = 0;
     if (st.block) {
       const e = t.indexOf('*/');
@@ -664,10 +730,7 @@
       }
       else if (g.s) out += tk('s', m[0]);
       else if (g.n || LITS.has(m[0])) out += tk('n', m[0]);
-      else if (syn.kw.has(syn.ci ? m[0].toLowerCase() : m[0])) out += tk('k', m[0]);
-      else if (/^[A-Z][A-Z0-9_]+$/.test(m[0])) out += tk('n', m[0]); // a constant or an operation (MAX_N, READ, LW); one capital is a variable
-      else if ((syn.lang === 'pseudo' ? /^\(/ : /^\s*\(/).test(t.slice(i))) out += tk('f', m[0]); // a name before ( is a function, defined or called; pseudocode needs the ( right after the name, as "holding v (clean)" is prose
-      else out += esc(m[0]);
+      else out += tk(wordKind(m[0], t.slice(i), syn, line), m[0]);
     }
     return out + esc(t.slice(i));
   }
@@ -1837,7 +1900,638 @@
   }
 
   /** Wire up everything declarative on the page: icons, copy buttons, glossary terms, checks, math, code and call trees. */
-  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
+  /**
+   * Questions that are hard to guess: Kit.quiz(root, { questions }) → { redo(), state() }
+   * question: { topic, hue, stem, rule, redo, options: [{ text, mark, ok, belief, why }] }
+   *   topic   a short label, such as 'Lecture 15 · TLB'       hue    a topic hue name for the card
+   *   stem    the question                                    rule   the one sentence that settles it
+   *   redo    what to write from a blank page when this question goes to the redo list
+   *   option  text; ok: true on the one true option; belief: the wrong belief that leads to a wrong option;
+   *           why: why it is true or not; mark: the words in text that tell it from the other options.
+   * Every value is plain text. The reader picks an option and one of four levels of confidence, then Check.
+   * After the check each option says what it is, and the words of `mark` are marked. A miss, and a right answer
+   * below "fairly sure", go to the redo list under the questions; the miss the reader was most sure of is first.
+   * redo() → [{ n, topic, redo, rule, right, sure }] in that order. state() → for each question null, or
+   * { pick, sure, right } once checked. Each check fires `va:quiz` { n, pick, sure, right } on the root.
+   * A second call on one root replaces the first. The render check reads the questions from root.vaQuiz.
+   */
+  const SURE = ['a guess', 'leaning', 'fairly sure', 'sure'];
+  function quiz(root, { questions = [] } = {}) {
+    const done = new Map();  // index of a checked question → { pick, sure, right }
+    const rank = a => (a.right ? 0 : a.sure);
+    const redo = () => [...done].filter(([, a]) => !a.right || a.sure < 3).sort((x, y) => rank(y[1]) - rank(x[1]) || x[0] - y[0])
+      .map(([qi, a]) => ({ n: qi + 1, topic: questions[qi].topic || '', redo: questions[qi].redo || '', rule: questions[qi].rule || '', right: a.right, sure: a.sure }));
+    const state = () => questions.map((_, qi) => (done.has(qi) ? { ...done.get(qi) } : null));
+    const marked = (text, words) => { const at = words ? text.indexOf(words) : -1; return at < 0 ? esc(text) : esc(text.slice(0, at)) + '<mark>' + esc(words) + '</mark>' + esc(text.slice(at + words.length)); };
+    if (!root.id) { let k = 1, id = 'quiz'; while (document.getElementById(id)) id = 'quiz-' + ++k; root.id = id; }  // the cards take their ids from the root
+    const base = root.id;
+    root.classList.add('quiz');
+    root.textContent = '';
+    const note = document.createElement('div');
+    note.className = 'note qz-redo'; note.dataset.hue = 'orange'; note.hidden = true;
+    note.innerHTML = `<p class="note-kicker">${icon('alert')}<span>Your redo list · from a blank page</span></p><dl></dl>`;
+    const paint = () => { const list = redo(); note.hidden = !list.length; $('dl', note).innerHTML = list.map(r => `<dt>Question ${r.n}</dt><dd>${esc(r.redo)}</dd>`).join(''); };
+    questions.forEach((q, qi) => {
+      const opts = q.options || [];
+      const el = document.createElement('div');
+      el.className = 'qz'; el.id = `${base}-q${qi + 1}`; el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Question ${qi + 1}`);
+      el.dataset.toc = `Question ${qi + 1}${q.topic ? ' · ' + String(q.topic).split(' · ').pop() : ''}`;  // its line in the contents bar of Kit.docs
+      if (q.hue) el.dataset.hue = q.hue;
+      el.innerHTML = `<p class="qz-head"><span>Question ${qi + 1}${q.topic ? ' · ' + esc(q.topic) : ''}</span><span>${qi + 1} of ${questions.length}</span></p><p class="qz-stem">${esc(q.stem || '')}</p>`
+        + `<div class="qz-opts${opts.every(o => String(o.text).length <= 24) ? ' is-short' : ''}" role="group" aria-label="Options">`
+        + opts.map((o, k) => `<button type="button" class="qz-opt" aria-pressed="false"><span class="qz-l">${String.fromCharCode(65 + k)}</span><span class="qz-t"><span>${esc(o.text)}</span><span class="qz-why"></span></span></button>`).join('')
+        + '</div><div class="qz-bar"><span>How sure are you?</span><span class="qz-sure"><span>Guess</span><span class="qz-scale" role="group" aria-label="How sure are you?">'
+        + SURE.map((word, n) => `<button type="button" aria-pressed="false" aria-label="${n + 1} of 4: ${word}"></button>`).join('')
+        + '</span><span>Sure</span><span class="qz-sure-word" aria-live="polite"></span></span><button type="button" class="btn lg" data-check disabled>Check</button></div><p class="qz-verdict" role="status"></p>';
+      const btns = $$('.qz-opt', el), cells = $$('.qz-scale button', el), check = $('[data-check]', el), verdict = $('.qz-verdict', el);
+      let pick = null, sure = null;
+      const ready = () => { check.disabled = pick == null || sure == null; };
+      btns.forEach((b, k) => b.addEventListener('click', () => { pick = k; btns.forEach(x => x.setAttribute('aria-pressed', String(x === b))); ready(); }));
+      cells.forEach((b, n) => b.addEventListener('click', () => {
+        sure = n + 1;
+        cells.forEach((x, m) => { x.classList.toggle('is-on', m < sure); x.setAttribute('aria-pressed', String(x === b)); });
+        $('.qz-sure-word', el).textContent = SURE[n];
+        ready();
+      }));
+      check.addEventListener('click', () => {
+        if (pick == null || sure == null || done.has(qi)) return;
+        const right = !!opts[pick].ok, firm = sure >= 3;
+        btns.forEach((b, k) => {
+          const o = opts[k];
+          b.disabled = true;
+          if (o.ok) b.dataset.hue = 'blue'; else if (k === pick) b.dataset.hue = 'orange';
+          $('.qz-t', b).firstElementChild.innerHTML = marked(String(o.text), o.mark == null ? '' : String(o.mark));
+          $('.qz-why', b).innerHTML = o.ok ? `<b>${icon('check')}${k === pick ? 'Your pick, and true.' : 'True.'}</b> ${esc(o.why || '')}`
+            : `<b>${icon('stop')}${k === pick ? 'Your pick. ' : ''}The belief behind it:</b> ${esc(o.belief || '')} ${esc(o.why || '')}`;
+        });
+        cells.forEach(x => { x.disabled = true; });
+        const focused = document.activeElement === check;  // Check hides itself, so its focus needs a new place
+        check.hidden = true;
+        el.classList.add('is-done');
+        verdict.dataset.hue = right && firm ? 'blue' : 'orange';
+        verdict.innerHTML = `<b>${right ? (firm ? 'Right, and you were sure.' : 'Right, but not sure.') : firm ? 'Wrong, and you were sure.' : 'Not this one.'}</b> `
+          + (right && firm ? '' : !right && firm ? 'It goes to the top of the redo list. ' : 'It goes to the redo list. ')
+          + (q.rule ? `The rule: <mark>${esc(q.rule)}</mark>` : '');
+        if (focused) { verdict.tabIndex = -1; verdict.focus({ preventScroll: true }); }
+        done.set(qi, { pick, sure, right });
+        paint();
+        root.dispatchEvent(new CustomEvent('va:quiz', { bubbles: true, detail: { n: qi + 1, pick, sure, right } }));
+      });
+      root.append(el);
+    });
+    root.append(note);
+    const api = { redo, state, questions };
+    root.vaQuiz = api;
+    return api;
+  }
 
-  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, init };
+  /** The column where each cell of one row group (a thead or a tbody) starts, and how many columns it covers.
+      The place of a cell among its siblings is not its column: a cell before it can span columns, and a cell in a
+      row above can span rows. This is the slot rule of an HTML table, so it agrees with the browser's layout. */
+  function cellColumns(rows) {
+    const taken = rows.map(() => []), out = [];
+    rows.forEach((tr, r) => {
+      let col = 0;
+      [...tr.cells].forEach(cell => {
+        while (taken[r][col]) col++;
+        const w = cell.colSpan, h = Math.min(cell.rowSpan || rows.length, rows.length - r);  // rowspan 0: to the end of the group
+        for (let y = r; y < r + h; y++) for (let x = col; x < col + w; x++) taken[y][x] = true;
+        out.push({ cell, col, w });
+        col += w;
+      });
+    });
+    return out;
+  }
+
+  /** A .table.fold turns each row into a block on a phone. Each cell after the first column then needs the name of
+      its column, so copy that name into data-label. The name of a column is the lowest head over it that has
+      text. A cell that covers columns with different names, or that has a label, is left. */
+  function foldLabels(root = document) {
+    $$('table.fold', root).forEach(t => {
+      const names = [];
+      cellColumns(t.tHead ? [...t.tHead.rows] : []).forEach(({ cell, col, w }) => {
+        const text = cell.textContent.trim();
+        if (text) for (let x = col; x < col + w; x++) names[x] = text;
+      });
+      [...t.tBodies].forEach(body => cellColumns([...body.rows]).forEach(({ cell, col, w }) => {
+        const name = names[col];
+        if (!col || !name || cell.dataset.label) return;
+        for (let x = col; x < col + w; x++) if (names[x] !== name) return;
+        cell.dataset.label = name;
+      }));
+    });
+  }
+
+  /** An API route in inline code, such as GET /v1/orders, or a method alone: wrap the method, so that it takes its
+      own colour (claude.css). Code in a block is left to the syntax colours. A second run changes nothing. */
+  const VERBS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+  function routes(root = document) {
+    $$('code', root).forEach(c => {
+      if (c.children.length || c.closest('pre, .codeblock, .trace')) return;
+      const text = c.textContent, verb = VERBS.find(v => text.startsWith(v));
+      if (!verb) return;
+      const rest = text.slice(verb.length), target = rest.trimStart();
+      const isRoute = rest === '' || (rest !== target && (target.startsWith('/') || target.startsWith('http:') || target.startsWith('https:')));
+      if (!isRoute) return;
+      const b = document.createElement('b'); b.className = 'verb'; b.dataset.verb = verb; b.textContent = verb;
+      c.textContent = rest; c.prepend(b);
+    });
+  }
+
+  /* Kit.strip(el, { rows, cached, label, each, hues }): a walk as a strip of blocks, read left to right. `el` is an
+   * empty div.strip. A row is { note, groups: [{ name, cells: [{ kind, title, why }] }] }: under each name sit the
+   * blocks that the walk touches there. A block is known by its title. It costs one read the first time, and none
+   * when its title is in `cached` or was read earlier in the walk. The kit counts; the page gives no numbers.
+   * At rest the strip shows the whole walk and its count. Play replays it one block at a time. Pointing at a block,
+   * or moving focus to it, says why it is there; a click pins it. `label` names the count ('Disk reads'), `each`
+   * ({ n, unit }) turns it into a cost ('about 30 ms'), and `hues` maps a kind to a hue. Every value is text.
+   * Returns { play(), stop(), show(i), reads, cells }. */
+  const STRIP_HUES = ['blue', 'teal', 'violet', 'orange', 'yellow', 'slate'];
+  const STRIP_ARROW = '<svg class="strip-arrow" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 7h11M8 3l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function strip(el, opts) {
+    // the page's data is not trusted to have the right shape: a list that is not a list is empty, and an entry that is not an object is skipped
+    const list = v => (Array.isArray(v) ? v : []), items = v => list(v).filter(x => x && typeof x === 'object');
+    const o = opts && typeof opts === 'object' ? opts : {}, rows = items(o.rows), cached = list(o.cached), label = o.label === undefined ? 'Reads' : o.label;
+    const hues = o.hues && typeof o.hues === 'object' ? o.hues : {}, per = o.each && Number.isFinite(+o.each.n) && +o.each.n > 0 ? +o.each.n : 0, unit = per ? o.each.unit : '';
+    if (el.vaStrip) el.vaStrip.off();  // a second call replaces the strip: stop its timer and drop its listeners
+    const off = new AbortController(), on = (type, fn) => el.addEventListener(type, fn, { signal: off.signal });
+    const text = v => (v == null || v !== v ? '' : String(v)), kinds = [];
+    const hueOf = kind => { if (!kinds.includes(kind)) kinds.push(kind); return STRIP_HUES.includes(hues[kind]) ? hues[kind] : STRIP_HUES[kinds.indexOf(kind) % STRIP_HUES.length]; };
+    const have = new Map(cached.map(t => [text(t), 0])), cells = [];
+    let reads = 0, html = '';
+    rows.forEach((row, r) => {
+      if (r && row.note) html += `<p class="strip-note">${esc(text(row.note))}</p>`;
+      html += '<div class="strip-row">';
+      items(row.groups).forEach((g, gi) => {
+        html += (gi ? STRIP_ARROW.replace('strip-arrow', 'strip-arrow gap') : '') + `<div class="strip-group"><p class="strip-name">${esc(text(g.name))}</p><div class="strip-pair">`;
+        items(g.cells).forEach((c, ci) => {
+          const title = text(c.title), kind = text(c.kind), hit = have.has(title), since = have.get(title);
+          if (!hit) have.set(title, ++reads);
+          html += (ci ? STRIP_ARROW : '') + `<button type="button" class="strip-cell" data-k="${cells.length}" data-hue="${hueOf(kind)}"><span class="strip-kind">${esc(kind)}</span><span class="strip-val"></span></button>`;
+          cells.push({ kind, title, why: text(c.why), read: hit ? 0 : reads, since });
+        });
+        html += '</div></div>';
+      });
+      html += '</div>';
+    });
+    const cost = n => (per ? `about ${+(n * per).toFixed(6)} ${esc(text(unit))}` : '');
+    el.innerHTML = `<div class="strip-bar"><button type="button" class="btn lg strip-play">Play</button><p class="strip-count"></p></div><div class="strip-rows">${html}</div><dl class="rows strip-cap"></dl>`;
+    const els = $$('.strip-cell', el), count = $('.strip-count', el), cap = $('.strip-cap', el), btn = $('.strip-play', el), last = cells.length - 1;
+    let timer = 0, pin = null;
+    function paint(upto, now) {  // blocks after `upto` wait; `now` is the block that the caption explains
+      let n = 0;
+      cells.forEach((c, k) => {
+        const seen = k <= upto, cell = els[k];
+        if (seen && c.read) n = c.read;
+        cell.dataset.state = !seen ? 'wait' : c.read ? 'read' : 'cache';
+        cell.classList.toggle('is-now', k === now);
+        cell.lastChild.textContent = !seen ? '' : c.read ? c.read : 'cached';
+        cell.setAttribute('aria-label', `${c.title}: ${c.read ? `read ${c.read}` : 'in the cache, no read'}`);
+      });
+      count.innerHTML = `<span>${esc(text(label))}</span> <b>${n}</b> <span class="cells" aria-hidden="true">${'<i></i>'.repeat(n)}</span>${cost(n) ? ` <span class="strip-each">${cost(n)}</span>` : ''}`;
+      const c = now == null ? null : cells[now];
+      if (c) cap.dataset.hue = els[now].dataset.hue; else delete cap.dataset.hue;
+      cap.innerHTML = c
+        ? `<dt>${c.read ? 'Read ' + c.read : 'In the cache'}</dt><dd><span><b>${esc(c.title)}.</b> ${esc(c.why)}${c.read ? '' : c.since ? ` It is in memory since read ${c.since}, so it costs nothing.` : ' It is in memory from the start, so it costs nothing.'}</span></dd>`
+        : `<dt>The count</dt><dd><span>${cells.length} blocks on the way − ${cells.length - reads} in the cache = <mark>${reads} ${esc(text(label).toLowerCase())}</mark>${cost(reads) ? ', ' + cost(reads) : ''}.</span></dd>`;
+    }
+    const stop = () => { clearTimeout(timer); timer = 0; btn.textContent = 'Play'; paint(last, pin); };
+    function play() {  // a block in the cache passes faster than a read
+      clearTimeout(timer); pin = null; btn.textContent = 'Stop';
+      let k = -1;
+      (function tick() { if (++k > last) return stop(); paint(k, k); timer = setTimeout(tick, cells[k].read ? 700 : 350); })();
+    }
+    const show = i => { const k = Number.isInteger(i) && i >= 0 && i <= last ? i : null; if (!timer) paint(last, k); return k; };
+    const at = e => { const c = e.target.closest('.strip-cell'); return c ? +c.dataset.k : null; };
+    on('pointerover', e => { const k = at(e); if (k != null) show(k); });
+    on('pointerleave', () => show(pin));
+    on('focusin', e => { const k = at(e); if (k != null) show(k); });
+    on('focusout', () => show(pin));
+    on('click', e => {
+      if (e.target.closest('.strip-play')) return timer ? stop() : play();
+      const k = at(e);
+      if (k != null && !timer) { pin = pin === k ? null : k; show(pin); }
+    });
+    paint(last, null);
+    return (el.vaStrip = { play, stop, show: i => { if (!timer) pin = show(i); }, reads, cells, off: () => { clearTimeout(timer); off.abort(); } });
+  }
+
+  /* Kit.mindmap(el, { nodes, links, look, layout, labels, depth, legend, walk, onFocus }): a mind map whose lines say
+   * why. `el` is an empty div.mindmap. A node is { id, parent, label, hue, ... }: the node with no parent is the root
+   * (eyebrow, note, mark: a phrase or a list), its children are the groups (badge, sub), and their children are the leaves (num). Deeper
+   * nodes are not drawn. A link is { from, to, rel, why, when }: the word of the relation, the reason, and the
+   * condition. Three kinds of link are drawn: root to group (a thick line in the hue of the group), a leaf to the next
+   * leaf (dashed), and a group to the next group (an arrow). Other links are left out and listed in `dropped`.
+   * look: 'doodle' | 'hand' | 'clean'. layout: 'right' | 'both'. labels: 'full' | 'word'. depth: 'all' | 'groups'.
+   * A click on a node or a label lights its path and fills the detail card (a node may carry kicker, name, line and
+   * rows: [{ label, text }]). Escape clears; the arrow keys walk the chain. Every value is text.
+   * Returns { set(opts), focus(sel, scroll), walk(step), check(), placed, current, dropped }. */
+  const MM = { pad: 22, leafGap: 12, blockGap: 26, lpad: 9, curve: 74, stub: 18, bl: 46, arrowIn: 15, labelIn: 30, bandGap: 30 };
+
+  // The layout is pure: sizes in, boxes and line segments out.
+  function mindmapLayout(model, size, o) {
+    const { root, blocks, byId } = model, G = MM;
+    const all = blocks.map(blk => ({ b: blk.b, lv: o.depth === 'groups' ? [] : blk.lv }));
+    const vis = new Set([root.id]);
+    all.forEach(blk => { vis.add(blk.b.id); blk.lv.forEach(l => vis.add(l.id)); });
+    const links = model.links.filter(l => vis.has(l.from) && vis.has(l.to));
+    const isTree = l => byId.get(l.to).parent === l.from;
+    const treeLink = (p, c) => links.find(l => l.from === p && l.to === c);
+    const chainLink = (a, b) => links.find(l => !isTree(l) && ((l.from === a && l.to === b) || (l.from === b && l.to === a)));
+    const N = id => size('n', id), L = l => size('l', l.i);
+    const need = l => (l ? L(l).h + 2 * G.lpad : 0);
+
+    // which groups go left (two-sided only): split where the two sides are closest in height
+    let right = all, left = [];
+    if (o.layout === 'both' && all.length > 1) {
+      const est = blk => Math.max(N(blk.b.id).h, blk.lv.reduce((s, l) => s + N(l.id).h + G.leafGap, 0)) + G.blockGap;
+      const tot = all.reduce((s, b) => s + est(b), 0);
+      let acc = 0, k = 1, best = Infinity;
+      all.forEach((b, idx) => { acc += est(b); const d = Math.abs(2 * acc - tot); if (idx < all.length - 1 && d < best) { best = d; k = idx + 1; } });
+      right = all.slice(0, k);
+      left = all.slice(k).reverse().map(blk => ({ b: blk.b, lv: blk.lv.slice().reverse() }));  // clockwise: the chain runs down the right and up the left
+    }
+    const sideOf = new Map();
+    right.forEach(blk => { sideOf.set(blk.b.id, 1); blk.lv.forEach(l => sideOf.set(l.id, 1)); });
+    left.forEach(blk => { sideOf.set(blk.b.id, -1); blk.lv.forEach(l => sideOf.set(l.id, -1)); });
+    const sameSide = l => sideOf.get(l.from) === sideOf.get(l.to);
+
+    // stack the groups of one side, leaving room for each link label between neighbours
+    function stack(list) {
+      let y = 0; const rows = [];
+      list.forEach((blk, k) => {
+        const hb = N(blk.b.id).h, gaps = []; let span = 0;
+        blk.lv.forEach((l, j) => {
+          span += N(l.id).h;
+          if (j < blk.lv.length - 1) { const g = Math.max(G.leafGap, need(chainLink(l.id, blk.lv[j + 1].id))); gaps.push(g); span += g; }
+        });
+        const tl = treeLink(root.id, blk.b.id);
+        const H = Math.max(hb, span, tl ? L(tl).h : 0);
+        if (k > 0) {
+          const p = rows[k - 1]; let sep = G.blockGap;
+          const bl = chainLink(p.blk.b.id, blk.b.id);
+          if (bl) sep = Math.max(sep, need(bl) - (p.H - p.hb) / 2 - (H - hb) / 2);
+          if (p.blk.lv.length && blk.lv.length) {
+            const ll = chainLink(p.blk.lv[p.blk.lv.length - 1].id, blk.lv[0].id);
+            sep = Math.max(sep, (ll ? need(ll) : G.leafGap) - (p.H - p.span) / 2 - (H - span) / 2);
+          }
+          y += sep;
+        }
+        rows.push({ blk, hb, span, gaps, H, y }); y += H;
+      });
+      return { rows, H: y };
+    }
+    // the columns of one side, as distances outward from the root's edge
+    function cols(list) {
+      if (!list.length) return null;
+      const ids = new Set(); list.forEach(blk => { ids.add(blk.b.id); blk.lv.forEach(l => ids.add(l.id)); });
+      const tlW = Math.max(0, ...list.map(blk => { const l = treeLink(root.id, blk.b.id); return l ? L(l).w : 0; }));
+      const uB = G.curve + (tlW ? tlW + G.stub : 24);
+      let wB = Math.max(...list.map(blk => N(blk.b.id).w)), wL = 0;
+      list.forEach(blk => blk.lv.forEach(l => { wL = Math.max(wL, N(l.id).w); }));
+      links.forEach(l => {
+        if (isTree(l) || !ids.has(l.from) || !ids.has(l.to)) return;
+        if (byId.get(l.from).kind === 'leaf') wL = Math.max(wL, G.labelIn + L(l).w); else wB = Math.max(wB, G.labelIn + L(l).w);
+      });
+      const uL = uB + wB + G.bl, hasLeaves = list.some(blk => blk.lv.length);
+      return { tlW, uB, wB, uL, wL, ext: hasLeaves ? uL + wL : uB + wB };
+    }
+
+    const R = N(root.id), sR = stack(right), sL = stack(left), cR = cols(right), cL = cols(left);
+    const bodyH = Math.max(R.h, sR.H, sL.H);
+    const rx = G.pad + (cL ? cL.ext : 0), cy = G.pad + bodyH / 2;
+    const nodes = Object.create(null), labels = Object.create(null), edges = [];
+    nodes[root.id] = { x: rx, y: cy - R.h / 2, w: R.w, h: R.h, side: 0, col: 'root' };
+    const X = (side, u, w) => (side > 0 ? rx + R.w + u : rx - u - w);
+
+    function place(st, c, side) {
+      const top = cy - st.H / 2, n = st.rows.length;
+      st.rows.forEach((row, i) => {
+        const b = row.blk.b, sb = N(b.id);
+        const nb = nodes[b.id] = { x: X(side, c.uB, c.wB), y: top + row.y + (row.H - row.hb) / 2, w: c.wB, h: sb.h, side, col: 'branch', u: c.uB };
+        const by = nb.y + nb.h / 2;
+        // root to group: a fan inside the first 74 px, then straight through the label to the group
+        const sx = side > 0 ? rx + R.w : rx, zx = side > 0 ? sx + G.curve : sx - G.curve;
+        const sy = cy + (i - (n - 1) / 2) * Math.min(12, (R.h - 30) / Math.max(1, n - 1));
+        const ex = side > 0 ? nb.x : nb.x + nb.w, tl = treeLink(root.id, b.id);
+        const segs = [['c', sx, sy, zx, by]];
+        if (tl) {
+          const s = L(tl), lx = side > 0 ? ex - G.stub - s.w : ex + G.stub;
+          labels[tl.i] = { x: lx, y: by - s.h / 2, w: s.w, h: s.h };
+          const inner = side > 0 ? lx : lx + s.w, outer = side > 0 ? lx + s.w : lx;
+          if (Math.abs(inner - zx) > 1) segs.push(['l', zx, by, inner, by]);
+          segs.push(['l', outer, by, ex, by]);
+        } else segs.push(['l', zx, by, ex, by]);
+        edges.push({ key: 't:' + b.id, cls: 'mm-tree', hue: b.hue, segs });
+        let ly = top + row.y + (row.H - row.span) / 2;
+        row.blk.lv.forEach((l, j) => {
+          const s = N(l.id);
+          const nl = nodes[l.id] = { x: X(side, c.uL, s.w), y: ly, w: s.w, h: s.h, side, col: 'leaf', u: c.uL };
+          edges.push({ key: 't:' + l.id, cls: 'mm-twig', hue: b.hue, segs: [['c', side > 0 ? nb.x + nb.w : nb.x, by, side > 0 ? nl.x : nl.x + nl.w, ly + s.h / 2]] });
+          ly += s.h + (row.gaps[j] || 0);
+        });
+      });
+    }
+    if (cR) place(sR, cR, 1);
+    if (cL) place(sL, cL, -1);
+
+    const relCls = l => (byId.get(l.from).kind === 'leaf' ? 'mm-dash' : 'mm-solid');
+    // links between neighbours in one column: a vertical arrow, with the label in the gap beside it
+    links.filter(l => !isTree(l) && sameSide(l)).forEach(l => {
+      const a = nodes[l.from], b = nodes[l.to], s = L(l), side = a.side;
+      const up = a.y <= b.y ? a : b, dn = up === a ? b : a;
+      const ax = side > 0 ? rx + R.w + a.u + G.arrowIn : rx - a.u - G.arrowIn;
+      const lx = side > 0 ? rx + R.w + a.u + G.labelIn : rx - a.u - G.labelIn - s.w;
+      labels[l.i] = { x: lx, y: (up.y + up.h + dn.y) / 2 - s.h / 2, w: s.w, h: s.h };
+      const down = a === up, y1 = down ? up.y + up.h + 2 : dn.y - 2, y2 = down ? dn.y - 4 : up.y + up.h + 4;
+      edges.push({ key: 'k:' + l.i, cls: relCls(l), hue: 'none', segs: [['l', ax, y1, ax, y2]], arrow: [ax, y2, down ? 90 : -90] });
+    });
+    // links that cross sides (two-sided only): under the map, the group link above, the leaf link below
+    let bandY = G.pad + bodyH + G.bandGap, bandH = 0;
+    links.filter(l => !isTree(l) && !sameSide(l)).sort((p, q) => (nodes[p.from].col === 'branch' ? 0 : 1) - (nodes[q.from].col === 'branch' ? 0 : 1)).forEach(l => {
+      const a = nodes[l.from], b = nodes[l.to], s = L(l);
+      const lx = rx + R.w / 2 - s.w / 2, my = bandY + s.h / 2;
+      labels[l.i] = { x: lx, y: bandY, w: s.w, h: s.h };
+      const aIn = a.side > 0 ? lx + s.w : lx, bIn = b.side > 0 ? lx + s.w : lx;
+      edges.push({ key: 'k:' + l.i, cls: relCls(l), hue: 'none', segs: [['d', a.x + a.w / 2, a.y + a.h + 2, aIn, my], ['u', bIn, my, b.x + b.w / 2, b.y + b.h + 4]], arrow: [b.x + b.w / 2, b.y + b.h + 4, -90] });
+      bandY += s.h + 16; bandH = bandY - (G.pad + bodyH) - 16;
+    });
+    return { W: Math.ceil(G.pad * 2 + (cL ? cL.ext : 0) + R.w + (cR ? cR.ext : 0)), H: Math.ceil(G.pad * 2 + bodyH + bandH), nodes, labels, edges, rootX: rx + R.w / 2 };
+  }
+
+  // The drawing: the same boxes and segments, smooth (clean) or with a wobble that is fixed by the key of each line.
+  function mindmapDraw(svg, P, byId, look) {
+    const sk = look !== 'clean', f1 = v => Math.round(v * 10) / 10;
+    const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+    const rng = seed => { let s = seed || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+    svg.setAttribute('width', P.W); svg.setAttribute('height', P.H); svg.setAttribute('viewBox', `0 0 ${P.W} ${P.H}`);
+    const segD = (s, r, a) => {
+      const j = () => (r() - .5) * 2 * a, [t, x1, y1, x2, y2] = s, dx = x2 - x1, dy = y2 - y1;
+      if (t === 'c') return `M${f1(x1 + j())},${f1(y1 + j())} C${f1(x1 + dx * .5 + j() * 2)},${f1(y1 + j() * 2)} ${f1(x2 - dx * .5 + j() * 2)},${f1(y2 + j() * 2)} ${f1(x2 + j())},${f1(y2 + j())}`;
+      if (t === 'd') return `M${f1(x1 + j())},${f1(y1)} C${f1(x1 + j() * 2)},${f1(y2 + j() * 2)} ${f1(x1 + dx * .3)},${f1(y2 + j())} ${f1(x2)},${f1(y2)}`;
+      if (t === 'u') return `M${f1(x1)},${f1(y1)} C${f1(x1 + dx * .7)},${f1(y1 + j())} ${f1(x2 + j() * 2)},${f1(y1 + j() * 2)} ${f1(x2 + j())},${f1(y2)}`;
+      return `M${f1(x1 + j())},${f1(y1 + j())} C${f1(x1 + dx / 3 + j())},${f1(y1 + dy / 3 + j())} ${f1(x1 + dx * 2 / 3 + j())},${f1(y1 + dy * 2 / 3 + j())} ${f1(x2 + j())},${f1(y2 + j())}`;
+    };
+    const rrect = (x, y, w, h, r) => `M${f1(x + r)},${f1(y)} H${f1(x + w - r)} Q${f1(x + w)},${f1(y)} ${f1(x + w)},${f1(y + r)} V${f1(y + h - r)} Q${f1(x + w)},${f1(y + h)} ${f1(x + w - r)},${f1(y + h)} H${f1(x + r)} Q${f1(x)},${f1(y + h)} ${f1(x)},${f1(y + h - r)} V${f1(y + r)} Q${f1(x)},${f1(y)} ${f1(x + r)},${f1(y)} Z`;
+    const sketchRect = (x, y, w, h, r, rnd, a) => {
+      const j = () => (rnd() - .5) * 2 * a, p = (px, py) => `${f1(px + j())},${f1(py + j())}`;
+      return `M${p(x + r, y)} C${p(x + w * .35, y)} ${p(x + w * .65, y)} ${p(x + w - r, y)} Q${p(x + w, y)} ${p(x + w, y + r)} C${p(x + w, y + h * .35)} ${p(x + w, y + h * .65)} ${p(x + w, y + h - r)} Q${p(x + w, y + h)} ${p(x + w - r, y + h)} C${p(x + w * .65, y + h)} ${p(x + w * .35, y + h)} ${p(x + r, y + h)} Q${p(x, y + h)} ${p(x, y + h - r)} C${p(x, y + h * .65)} ${p(x, y + h * .35)} ${p(x, y + r)} Q${p(x, y)} ${p(x + r + 3, y - .5)}`;
+    };
+    const out = [];
+    P.edges.forEach(e => {
+      const passes = sk && e.cls !== 'mm-dash' ? 2 : 1; let h = '';
+      e.segs.forEach((s, k) => { for (let p = 0; p < passes; p++) h += `<path class="${e.cls}${p ? ' p2' : ''}" d="${segD(s, rng(hash(e.key + ':' + k + ':' + p)), sk ? (s[0] === 'c' ? 2 : 1.3) : 0)}"/>`; });
+      if (e.arrow) {
+        const [x, y, deg] = e.arrow, t = deg * Math.PI / 180, r = rng(hash(e.key + 'a')), j = () => (sk ? (r() - .5) * 2.4 : 0);
+        const pt = k => `${f1(x - 11 * Math.cos(t + k) + j())},${f1(y - 11 * Math.sin(t + k) + j())}`;
+        h += `<path class="mm-head" d="M${pt(.48)} L${f1(x)},${f1(y)} L${pt(-.48)}"/>`;
+      }
+      out.push(`<g data-key="${esc(e.key)}" data-hue="${esc(e.hue)}">${h}</g>`);
+    });
+    Object.keys(P.nodes).forEach(id => {
+      const p = P.nodes[id], n = byId.get(id), r = n.kind === 'root' ? 16 : n.kind === 'branch' ? 13 : 10;
+      let h = '';
+      if (sk && n.kind !== 'leaf') h += `<path class="mm-shadow" d="${rrect(p.x + 3, p.y + 4, p.w, p.h, r)}"/>`;
+      h += `<path class="mm-fill" d="${rrect(p.x, p.y, p.w, p.h, r)}"/>`;
+      if (sk) for (let k = 0; k < 2; k++) h += `<path class="mm-out${n.kind === 'root' ? ' root' : ''}${k ? ' p2' : ''}" d="${sketchRect(p.x, p.y, p.w, p.h, r, rng(hash(id + ':o' + k)), 1.5)}"/>`;
+      else h += `<path class="mm-out${n.kind === 'root' ? ' root' : ''}" d="${rrect(p.x, p.y, p.w, p.h, r)}"/>`;
+      out.push(`<g class="mm-box mm-${n.kind}-box" data-key="n:${esc(id)}" data-hue="${esc(n.hue)}">${h}</g>`);
+    });
+    svg.innerHTML = out.join('');
+  }
+
+  const MM_HUES = ['blue', 'orange', 'teal', 'yellow', 'slate', 'violet'];
+  const MM_PICKS = { look: ['doodle', 'hand', 'clean'], layout: ['right', 'both'], labels: ['full', 'word'], depth: ['all', 'groups'] };
+  function mindmap(el, opts) {
+    if (el.vaMindmap) el.vaMindmap.off();
+    // the page's data is not trusted to have the right shape: a list that is not a list is empty, an entry that is not an object is skipped
+    const list = v => (Array.isArray(v) ? v : []), items = v => list(v).filter(x => x && typeof x === 'object');
+    const text = v => { try { return v == null || v !== v ? '' : String(v); } catch (e) { return ''; } };
+    const given = opts && typeof opts === 'object' ? opts : {}, o = { onFocus: typeof given.onFocus === 'function' ? given.onFocus : null };
+    const pick = (k, v) => (MM_PICKS[k].includes(v) ? v : MM_PICKS[k][0]);
+    Object.keys(MM_PICKS).forEach(k => { o[k] = pick(k, given[k]); });
+    const legendText = given.legend && typeof given.legend === 'object' ? given.legend : {};
+
+    // the model: the first node with no parent is the root, its children are the groups, their children are the leaves
+    const raw = new Map();
+    items(given.nodes).forEach(n => { const id = text(n.id); if (id && !raw.has(id)) raw.set(id, n); });
+    const norm = (n, kind, parent, hue) => ({ id: text(n.id), parent, kind, hue, label: text(n.label), eyebrow: text(n.eyebrow), note: text(n.note), marks: (Array.isArray(n.mark) ? n.mark : [n.mark]).map(text).filter(Boolean), badge: text(n.badge), sub: text(n.sub), num: text(n.num),
+      kicker: text(n.kicker), name: text(n.name), line: text(n.line), rows: items(n.rows).map(r => ({ label: text(r.label), text: text(r.text) })) });
+    const first = [...raw.values()].find(n => !raw.has(text(n.parent)) || text(n.parent) === text(n.id));
+    const dropped = [], byId = new Map(), blocks = [];
+    let root = null;
+    if (first) {
+      root = norm(first, 'root', '', 'root'); byId.set(root.id, root);
+      const kidsOf = id => [...raw.values()].filter(n => text(n.parent) === id && text(n.id) !== id && !byId.has(text(n.id)));
+      kidsOf(root.id).forEach((b, k) => {
+        const nb = norm(b, 'branch', root.id, MM_HUES.includes(b.hue) ? b.hue : MM_HUES[k % MM_HUES.length]); byId.set(nb.id, nb);
+        blocks.push({ b: nb, lv: [] });
+      });
+      blocks.forEach(blk => kidsOf(blk.b.id).forEach(l => { const nl = norm(l, 'leaf', blk.b.id, MM_HUES.includes(l.hue) ? l.hue : blk.b.hue); byId.set(nl.id, nl); blk.lv.push(nl); }));
+    }
+    raw.forEach((n, id) => { if (!byId.has(id)) dropped.push('node ' + id); });
+    // only three kinds of link have a place on the map: root to group, a leaf to the next leaf, a group to the next group
+    const leafOrder = blocks.flatMap(blk => blk.lv.map(l => l.id)), groupOrder = blocks.map(blk => blk.b.id), seen = new Set(), links = [];
+    const next = (order, a, b) => { const i = order.indexOf(a), j = order.indexOf(b); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; };
+    items(given.links).forEach((l, k) => {
+      const from = text(l.from), to = text(l.to), a = byId.get(from), b = byId.get(to), key = [from, to].sort().join('\u0000');
+      const ok = a && b && from !== to && !seen.has(key) && ((a.kind === 'root' && b.kind === 'branch') || next(leafOrder, from, to) || next(groupOrder, from, to));
+      if (!ok) return dropped.push(`link ${k} (${from} to ${to})`);
+      seen.add(key); links.push({ i: links.length, from, to, rel: text(l.rel), why: text(l.why), when: text(l.when) });
+    });
+    const isTree = l => byId.get(l.to).parent === l.from;
+    const model = { root, blocks, byId, links };
+
+    el.classList.add('mindmap');
+    el.innerHTML = '<div class="mm-scroll" tabindex="0" role="group" aria-label="Mind map. It scrolls sideways when it is wider than the page."><div class="mm-stage"></div></div><div class="mm-detail" aria-live="polite"></div><div class="mm-legend"></div>';
+    const scroll = el.firstChild, stage = scroll.firstChild, detail = el.children[1], legend = el.children[2];
+    let placed = null, focus = null, nodeEl = new Map(), labelEl = new Map();
+    const mark = (t, words) => {  // each phrase once, where it first stands; a phrase that overlaps an earlier one is skipped
+      const spans = words.map(w => [t.indexOf(w), w.length]).filter(([at, n]) => at >= 0 && n).sort((a, b) => a[0] - b[0]);
+      let out = '', pos = 0;
+      spans.forEach(([at, n]) => { if (at < pos) return; out += esc(t.slice(pos, at)) + '<mark>' + esc(t.slice(at, at + n)) + '</mark>'; pos = at + n; });
+      return out + esc(t.slice(pos));
+    };
+    const nodeHtml = n => (n.kind === 'root'
+      ? `${n.eyebrow ? `<span class="mm-eyebrow">${esc(n.eyebrow)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>${n.note ? `<span class="mm-note">${mark(n.note, n.marks)}</span>` : ''}`
+      : n.kind === 'branch'
+        ? `${n.badge ? `<span class="mm-badge">${esc(n.badge)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>${n.sub ? `<span class="mm-sub">${esc(n.sub)}</span>` : ''}`
+        : `${n.num ? `<span class="mm-num">${esc(n.num)}</span>` : ''}<span class="mm-title">${esc(n.label)}</span>`);
+    const labelHtml = l => `${l.when ? `<span class="mm-ln when"><b class="mm-rel">when</b><span class="mm-txt">${esc(l.when)}</span></span>` : ''}<span class="mm-ln"><b class="mm-rel">${esc(l.rel || 'so')}</b><span class="mm-txt">${esc(l.why)}</span></span>`;
+    const name = n => n.name || (n.num ? `${n.num} · ${n.label}` : n.badge ? `${n.badge} · ${n.label}` : n.label);
+
+    function build() {
+      placed = null; nodeEl = new Map(); labelEl = new Map();
+      stage.dataset.look = o.look; stage.dataset.labels = o.labels; stage.dataset.layout = o.layout;
+      stage.style.width = '4000px'; stage.style.height = '';
+      stage.innerHTML = '<svg class="mm-ink" aria-hidden="true"></svg>';
+      if (!root) { stage.style.width = ''; return showDetail(); }
+      const vis = [...byId.values()].filter(n => n.kind !== 'leaf' || o.depth !== 'groups'), ids = new Set(vis.map(n => n.id));
+      vis.forEach(n => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mm-node mm-' + n.kind;
+        b.dataset.id = n.id; b.dataset.hue = n.hue; b.innerHTML = nodeHtml(n); stage.appendChild(b); nodeEl.set(n.id, b);
+      });
+      links.forEach(l => {
+        if (!ids.has(l.from) || !ids.has(l.to)) return;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mm-label';
+        b.dataset.link = l.i; b.dataset.kind = isTree(l) ? 'tree' : 'chain'; b.dataset.col = byId.get(l.to).kind;
+        b.dataset.hue = isTree(l) ? byId.get(l.to).hue : 'none';
+        b.setAttribute('aria-label', `${byId.get(l.from).label} to ${byId.get(l.to).label}: ${l.when ? 'when ' + l.when + ' ' : ''}${l.rel || 'so'} ${l.why}`);
+        b.innerHTML = labelHtml(l); stage.appendChild(b); labelEl.set(l.i, b);
+      });
+      const cache = new Map();
+      const size = (k, id) => {
+        const key = k + '\u0000' + id; if (cache.has(key)) return cache.get(key);
+        const r = (k === 'n' ? nodeEl.get(id) : labelEl.get(id)).getBoundingClientRect();
+        const s = { w: Math.ceil(r.width), h: Math.ceil(r.height) }; cache.set(key, s); return s;
+      };
+      placed = mindmapLayout(model, size, o);
+      stage.style.width = placed.W + 'px'; stage.style.height = placed.H + 'px';
+      const put = (e, p) => { e.style.left = p.x + 'px'; e.style.top = p.y + 'px'; e.style.width = p.w + 'px'; e.style.maxWidth = 'none'; };
+      Object.keys(placed.nodes).forEach(id => put(nodeEl.get(id), placed.nodes[id]));
+      Object.keys(placed.labels).forEach(i => put(labelEl.get(+i), placed.labels[i]));
+      mindmapDraw(stage.firstChild, placed, byId, o.look);
+      scroll.scrollLeft = o.layout === 'both' ? placed.rootX - scroll.clientWidth / 2 + parseFloat(getComputedStyle(scroll).paddingLeft || 0) : 0;
+      // the legend names only the kinds of line that this map draws
+      const kinds = [['tree', 'M2 5 H44', 'stroke-width: 3.6'], ['dash', 'M2 5 H44', 'stroke-width: 2; stroke-dasharray: 6 7'], ['solid', 'M2 5 H40 M34 1 L41 5 L34 9', 'stroke-width: 2.4']];
+      const kindOf = l => (isTree(l) ? 'tree' : byId.get(l.from).kind === 'leaf' ? 'dash' : 'solid');
+      legend.innerHTML = kinds.map(([k, d, style]) => {
+        const l = links.find(x => labelEl.has(x.i) && kindOf(x) === k);
+        return l ? `<span><svg width="46" height="10" viewBox="0 0 46 10" aria-hidden="true"><path d="${d}" style="${style}"/></svg><span><b>${esc((l.when ? 'when … ' : '') + (l.rel || 'so'))}</b>${text(legendText[k]) ? ': ' + esc(text(legendText[k])) : ''}</span></span>` : '';
+      }).join('');
+      if (focus && ((focus.node && !nodeEl.has(focus.node)) || (focus.link != null && !labelEl.has(focus.link)))) focus = null;
+      paint(); showDetail();
+    }
+
+    function lit(sel) {
+      const nodes = new Set(), keys = new Set();
+      if (sel.node) {
+        for (let n = byId.get(sel.node); n; n = byId.get(n.parent)) { nodes.add(n.id); if (n.parent) keys.add('t:' + n.id); }
+        links.forEach(l => {
+          if (isTree(l)) { if (nodes.has(l.to)) keys.add('k:' + l.i); }
+          else if (l.from === sel.node || l.to === sel.node) { keys.add('k:' + l.i); nodes.add(l.from); nodes.add(l.to); }
+        });
+      } else if (sel.link != null) {
+        const l = links[sel.link]; nodes.add(l.from); nodes.add(l.to); keys.add('k:' + l.i);
+        if (isTree(l)) keys.add('t:' + l.to);
+      }
+      return { nodes, keys };
+    }
+    function paint() {
+      const dim = focus && !(focus.node && focus.node === root.id);  // the root lights everything
+      const s = dim ? lit(focus) : null;
+      stage.classList.toggle('has-focus', !!dim);
+      nodeEl.forEach((e, id) => { e.classList.toggle('is-on', !!s && s.nodes.has(id)); e.classList.toggle('is-focus', !!focus && focus.node === id); e.setAttribute('aria-pressed', String(!!focus && focus.node === id)); });
+      labelEl.forEach((e, i) => { e.classList.toggle('is-on', !!s && s.keys.has('k:' + i)); e.setAttribute('aria-pressed', String(!!focus && focus.link === i)); });
+      $$('g[data-key]', stage).forEach(g => { const k = g.dataset.key; g.classList.toggle('is-on', !!s && (k.startsWith('n:') ? s.nodes.has(k.slice(2)) : s.keys.has(k))); });
+    }
+    const rowsHtml = rows => (rows.length ? `<dl>${rows.map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.text)}</dd>`).join('')}</dl>` : '');
+    function showDetail() {
+      let hue = 'none', kicker = '', title = 'The whole map', body = '<p>Click a node or a label on a line to light its path.</p>';
+      if (!root) { title = 'No map'; body = '<p>The map has no node to start from.</p>'; }
+      else if (focus && focus.link != null) {
+        const l = links[focus.link], a = byId.get(l.from), c = byId.get(l.to);
+        hue = c.hue; kicker = 'Link'; title = `${name(a)} → ${name(c)}`;
+        body = rowsHtml([...(l.when ? [{ label: 'when', text: l.when }] : []), { label: l.rel || 'so', text: l.why }]);
+      } else if (focus) {
+        const n = byId.get(focus.node), g = n.kind === 'leaf' ? byId.get(n.parent) : null;
+        hue = n.hue; title = n.label;
+        const into = links.find(l => l.to === n.id && !isTree(l)), out = links.find(l => l.from === n.id && !isTree(l)), open = links.find(l => l.to === n.id && isTree(l));
+        const say = l => (l.when ? l.when + ' ' : '') + l.why;
+        const auto = n.kind === 'branch' ? [...(open ? [{ label: 'Opens with', text: open.why }] : []), ...(into ? [{ label: 'Comes from ' + name(byId.get(into.from)), text: say(into) }] : []), ...(out ? [{ label: 'Leads to ' + name(byId.get(out.to)), text: say(out) }] : [])] : [];
+        kicker = n.kicker || (n.kind === 'leaf' ? name(g) : n.kind === 'branch' ? n.sub : n.eyebrow);
+        const line = n.line || (n.kind === 'root' ? n.note : '');
+        body = (line ? `<p>${esc(line)}</p>` : '') + rowsHtml([...auto, ...n.rows]);
+      }
+      const walkable = root && walkIds().length > 0;
+      const steps = walkable ? `<div class="mm-walk"><button class="btn sm" type="button" data-walk="-1">Prev</button><button class="btn sm primary" type="button" data-walk="1">${focus ? 'Next' : 'Walk the chain'}</button>${focus ? '<button class="btn sm ghost" type="button" data-walk="0">Show all</button>' : ''}</div>` : '';
+      detail.dataset.hue = hue; detail.classList.toggle('is-live', !!focus);
+      // the card is drawn again for each pick: a walk button that had keyboard focus gets it back, so Enter can go on
+      const at = document.activeElement, held = at && detail.contains(at) && ['-1', '0', '1'].includes(at.dataset.walk) ? at.dataset.walk : null;
+      detail.innerHTML = `<div class="mm-detail-head"><span class="mm-kicker">${esc(kicker)}</span>${steps}</div><h3>${esc(title)}</h3>${body}`;
+      const again = held && ($(`[data-walk="${held}"]`, detail) || $('[data-walk="1"]', detail));
+      if (again) again.focus({ preventScroll: true });
+    }
+    function setFocus(sel, center) {
+      let s = sel && typeof sel === 'object' ? (sel.node != null ? { node: text(sel.node) } : sel.link != null ? { link: +sel.link } : null) : null;
+      if (s && s.node != null && !nodeEl.has(s.node)) s = null;
+      if (s && s.link != null && !labelEl.has(s.link)) s = null;
+      focus = s; paint();
+      if (s && s.node) nodeEl.get(s.node).scrollIntoView({ block: center ? 'center' : 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      showDetail();
+      if (o.onFocus) o.onFocus(focus);
+    }
+    const walkIds = () => { const want = list(given.walk).map(text).filter(id => nodeEl.has(id)); return want.length ? want : (o.depth === 'groups' ? groupOrder : leafOrder.length ? leafOrder : groupOrder).filter(id => nodeEl.has(id)); };
+    function walk(step) {
+      const d = Math.sign(+step || 0), ids = walkIds();
+      if (!d || !ids.length) return setFocus(null);
+      const cur = focus && focus.node ? ids.indexOf(focus.node) : -1;
+      setFocus({ node: ids[cur < 0 ? (d > 0 ? 0 : ids.length - 1) : (cur + d + ids.length) % ids.length] }, true);
+    }
+
+    // every box against every other box, the smallest text, and any box whose real size differs from the placed one
+    function check() {
+      if (!placed) return { hits: [], out: [], resized: [], minFont: Infinity, W: 0, H: 0, boxes: 0 };
+      const boxes = [];
+      Object.keys(placed.nodes).forEach(id => boxes.push(Object.assign({ k: 'n:' + id }, placed.nodes[id])));
+      Object.keys(placed.labels).forEach(i => boxes.push(Object.assign({ k: 'l:' + i }, placed.labels[i])));
+      const hits = [], out = [], resized = [];
+      for (let i = 0; i < boxes.length; i++) {
+        const a = boxes[i];
+        if (a.x < 0 || a.y < 0 || a.x + a.w > placed.W + .5 || a.y + a.h > placed.H + .5) out.push(a.k);
+        for (let j = i + 1; j < boxes.length; j++) { const b = boxes[j]; if (a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1) hits.push(a.k + ' x ' + b.k); }
+      }
+      const real = (e, p, k) => { const r = e.getBoundingClientRect(); if (Math.abs(r.width - p.w) > 1.5 || Math.abs(r.height - p.h) > 1.5) resized.push(`${k} ${Math.round(r.width)}x${Math.round(r.height)} placed ${p.w}x${p.h}`); };
+      Object.keys(placed.nodes).forEach(id => real(nodeEl.get(id), placed.nodes[id], 'n:' + id));
+      Object.keys(placed.labels).forEach(i => real(labelEl.get(+i), placed.labels[i], 'l:' + i));
+      let minFont = Infinity;
+      $$('.mm-node, .mm-node *, .mm-label, .mm-label *', stage).forEach(e => {
+        if (getComputedStyle(e).display === 'none') return;
+        if ([...e.childNodes].some(c => c.nodeType === 3 && c.textContent.trim())) minFont = Math.min(minFont, parseFloat(getComputedStyle(e).fontSize));
+      });
+      return { hits, out, resized, minFont, W: placed.W, H: placed.H, boxes: boxes.length };
+    }
+
+    const off = new AbortController(), on = (target, type, fn) => target.addEventListener(type, fn, { signal: off.signal });
+    on(stage, 'click', e => {
+      const n = e.target.closest('.mm-node'), l = e.target.closest('.mm-label');
+      setFocus(n ? { node: n.dataset.id } : l ? { link: +l.dataset.link } : null);
+    });
+    on(detail, 'click', e => { const b = e.target.closest('[data-walk]'); if (b) walk(+b.dataset.walk); });
+    on(el, 'keydown', e => {
+      if (e.key === 'Escape') setFocus(null);
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { walk(e.key === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
+    });
+    build();
+    // the boxes are measured, so a font that arrives at any time changes them: place the map again, once for each batch of fonts
+    let again = 0;
+    const refit = () => {
+      cancelAnimationFrame(again);
+      again = requestAnimationFrame(() => {
+        if (off.signal.aborted || !el.isConnected) return;
+        // a font used elsewhere on the page also ends here: the reader keeps the place in the map and the focused box
+        const left = scroll.scrollLeft, at = document.activeElement, inMap = !!at && stage.contains(at), isNode = inMap && at.dataset.id != null;
+        const key = isNode ? at.dataset.id : inMap ? +at.dataset.link : null;
+        build(); scroll.scrollLeft = left;  // build() makes new boxes, so the focused one is found again by its id
+        const back = inMap && (isNode ? nodeEl : labelEl).get(key);
+        if (back) back.focus({ preventScroll: true });
+      });
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit, { signal: off.signal });
+    return (el.vaMindmap = {
+      set(more) {
+        const m = more && typeof more === 'object' ? more : {}, had = focus;
+        Object.keys(MM_PICKS).forEach(k => { if (k in m) o[k] = pick(k, m[k]); });
+        build();
+        if (focus) setFocus(focus); else if (had && o.onFocus) o.onFocus(null);  // the pick left the map
+      },
+      focus: setFocus, walk, check, dropped, off: () => off.abort(),
+      get placed() { return placed; }, get current() { return focus; }, get opts() { return Object.assign({}, o); },
+    });
+  }
+
+  function init(root = document) { icons(root); copy(root); gloss(root); decide(root); math(root); foldLabels(root); routes(root); $$('.fig.codeblock', root).forEach(code); $$('.fig.calls', root).forEach(calls); }
+
+  global.Kit = { $, $$, clamp, esc, ready, reducedMotion, css, isDark, onTheme, store, fmt, icon, icons, status, seg, tabs, range, hotkeys, toast, copy, clip, stepper, depth, gloss, toc, docs, plan, code, trace, stageMap, calls, decide, math, tex, mark, loop, lineChart, stackBar, niceTicks, pane, paneCard, rail, scenarios, openQuestions, quiz, strip, mindmap, init };
 })(window);
